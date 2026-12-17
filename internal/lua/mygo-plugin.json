@@ -1,0 +1,8 @@
+{
+  "libraries": [
+    {
+      "name": "textendlua",
+      "build": { "zig": "./native", "args": ["-Doptimize=ReleaseSmall"] }
+    }
+  ]
+}
