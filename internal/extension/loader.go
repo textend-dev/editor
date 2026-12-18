@@ -217,11 +217,20 @@ func (loader *Loader) Switch(ctx context.Context, id string, source Source) erro
 	}
 	next := current.Installation
 	next.Source = source
+	return loader.changeSource(ctx, id, current, next)
+}
+
+// changeSource 一次保存关联和选择。只解除未选中的开发目录时，正式版无需重载。
+func (loader *Loader) changeSource(ctx context.Context, id string, current *entry, next Installation) error {
 	if err := loader.saveIndex(id, &next); err != nil {
 		return err
 	}
+	previous := current.Source
 	current.Installation = next
 
+	if previous == next.Source {
+		return nil
+	}
 	if !current.IsEnabled {
 		current.hasLoadError = false
 		return nil

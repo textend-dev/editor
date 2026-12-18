@@ -307,6 +307,7 @@ func TestUnavailableSource(t *testing.T) {
 		loader.Enable(ctx, id),
 		loader.Enable(ctx, "other"), loader.Reload(ctx, "other"),
 		loader.Disable("other"), loader.Switch(ctx, "other", Release),
+		loader.Unlink(ctx, id), loader.Unlink(ctx, "other"), loader.Uninstall("other"),
 	} {
 		if err == nil {
 			t.Fatal("invalid operation succeeded")

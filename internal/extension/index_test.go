@@ -287,6 +287,12 @@ func TestIndexWriteFailure(t *testing.T) {
 	if err := loader.Switch(ctx, id, Release); err == nil {
 		t.Fatal("Switch succeeded without saving")
 	}
+	if err := loader.Unlink(ctx, id); err == nil {
+		t.Fatal("Unlink succeeded without saving")
+	}
+	if err := loader.Uninstall(id); err == nil {
+		t.Fatal("Uninstall succeeded without saving")
+	}
 	status := checkStatus(t, loader, id, Development, true, false)
 
 	if _, err := os.Stat(filepath.Join(status.Release.Directory, "main.lua")); err != nil {
