@@ -8,13 +8,13 @@
 ## 介绍
 
 > [!NOTE]
-> 扩展系统正在开发中。
+> 扩展系统正在开发中。关于用 TSX 为扩展编写原生界面的讨论，见 [MyGo #3227](https://github.com/egoist/mygo/pull/3227)。
 
-Textend 专注于纯文本编辑，采用原生 UI，不依赖 WebView 或脚本运行时。
+Textend 专注于纯文本编辑，采用原生 UI，不依赖 WebView 或外部脚本运行时。
 
 你可以通过安装扩展自定义编辑器功能，例如启用代码语法高亮、预览 Markdown 文档、检查拼写，或通过语言服务器协议（LSP）实现代码补全和定义跳转。
 
-编辑器和扩展系统都不绑定特定的运行时，你可以自行选择并安装语言服务器及其所需的运行时。
+你可以自行选择并安装语言服务器及其所需的运行时。
 
 ## 下载与安装
 
@@ -71,6 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/xueelf/textend/master/scripts/insta
 ## 开发与构建
 
 - [Go](https://go.dev/) 1.27.4+
+- [Zig](https://ziglang.org/download/) 0.16.0（用于编译随应用分发的 Lua 运行时）
 - [Bun](https://bun.com/) 1.4.4+（仅构建时需要）
 - Xcode 26+（仅用于在 macOS 上编译 Icon Composer 图标）
 

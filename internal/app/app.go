@@ -32,11 +32,12 @@ const (
 
 // App 持有窗口所需的服务、主题和界面状态。
 type App struct {
-	documents *document.Service
-	settings  *settings.Service
-	theme     theme.Variant
-	window    *mygo.Window
-	dialogs   dialogs
+	extensions *extensionHost
+	documents  *document.Service
+	settings   *settings.Service
+	theme      theme.Variant
+	window     *mygo.Window
+	dialogs    dialogs
 
 	sessionStore     *session.Store
 	isSessionHandled bool
@@ -111,6 +112,8 @@ func (a *App) Run() error {
 // onReady 恢复设置和会话，再处理启动时传入的文件。
 func (a *App) onReady() {
 	dataDir, settingsErr := mygo.App.Path(mygo.PathUserData)
+	a.initExtensions(dataDir)
+
 	if settingsErr != nil {
 		settingsErr = fmt.Errorf("settings: locate settings.json: %w", settingsErr)
 	} else {
@@ -122,6 +125,9 @@ func (a *App) onReady() {
 		return
 	}
 
+	if a.extensions != nil {
+		mygo.App.OnQuit(a.extensions.start())
+	}
 	mygo.App.OnBeforeQuit(a.onBeforeQuit)
 	mygo.App.OnQuitCanceled(func() {
 		a.isSessionHandled = false

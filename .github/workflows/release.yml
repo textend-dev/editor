@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
 
       - name: Install NSIS
         if: startsWith(matrix.platform, 'windows/')
@@ -41,6 +44,30 @@ jobs:
 
       - name: Build package
         run: bun --no-install scripts/build.ts "${{ matrix.platform }}" -version "$GITHUB_REF_NAME"
+
+      - name: Check bundled Lua runtime
+        env:
+          TARGET: ${{ matrix.platform }}
+          CGO_ENABLED: '0'
+        run: |
+          resource_directory="build/${TARGET/\//-}"
+
+          case "$TARGET" in
+            darwin/*)
+              resource_directory="$resource_directory/Textend.app/Contents/Resources"
+              library="$resource_directory/libtextendlua.dylib"
+              # 签名通过仍可能损坏 Mach-O 头，确认签名后能读取入口符号。
+              nm -gU "$library" | grep ' _textend_run$'
+              ;;
+            windows/*) library="$resource_directory/textendlua.dll" ;;
+            linux/*) library="$resource_directory/libtextendlua.so" ;;
+          esac
+          test -s "$library"
+          cmp resources/Lua-LICENSE.txt "$resource_directory/Lua-LICENSE.txt"
+
+          if [[ "$TARGET" == "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" ]]; then
+            MYGO_NATIVE_TEXTENDLUA="$PWD/$library" go test -count=1 -timeout 30s ./internal/lua
+          fi
 
       # 固定 Release 附件名，供 latest/download 链接跨版本复用。
       - name: Set download filename

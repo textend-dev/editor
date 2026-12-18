@@ -18,16 +18,16 @@ const work = `${output}/.package-${crypto.randomUUID()}`;
 
 $.cwd(root);
 
-const go: GoEnvironment = await $`go env -json`.json();
-const [platform = `${go.GOOS}/${go.GOARCH}`, ...args] = argv.slice(2);
-const { destination, flags } = parseBuildOptions(args);
+const goEnvironment: GoEnvironment = await $`go env -json`.json();
+const [platform = `${goEnvironment.GOOS}/${goEnvironment.GOARCH}`, ...args] = argv.slice(2);
+const { destination, flags } = parseOptions(args);
 
 // 工具在宿主机运行，只有许可扫描和应用编译使用目标平台。
 const env = {
   ...import.meta.env,
-  GOOS: go.GOHOSTOS,
-  GOARCH: go.GOHOSTARCH,
-  GOROOT: go.GOROOT,
+  GOOS: goEnvironment.GOHOSTOS,
+  GOARCH: goEnvironment.GOHOSTARCH,
+  GOROOT: goEnvironment.GOROOT,
   GOFLAGS: '-tags=mygo_nowebview',
   CGO_ENABLED: '0',
   MYGO_INSPECTOR: '0',
@@ -40,7 +40,7 @@ await $`mkdir -p ${work}`;
 try {
   await $`cp -R resources ${work}/resources`;
 
-  const licenses = await collectLicenses({ platform, output, work, env, goVersion: go.GOVERSION });
+  const licenses = await collectLicenses({ platform, output, work, env, goVersion: goEnvironment.GOVERSION });
   const project = {
     ...config,
     main: root,
@@ -59,7 +59,7 @@ try {
 }
 
 // 提前解析 -o，避免 MyGo 把相对路径解析到构建后会被清理的临时项目中。
-function parseBuildOptions(args: string[]) {
+function parseOptions(args: string[]) {
   let destination = output;
   const flags: string[] = [];
   const options = args.values();

@@ -8,13 +8,13 @@
 ## Introduction
 
 > [!NOTE]
-> The extension system is under development.
+> The extension system is under development. See [MyGo #3227](https://github.com/egoist/mygo/pull/3227) for the discussion on using TSX to build native UIs for extensions.
 
-Textend focuses on plain text editing, uses a native UI, and runs without a WebView or a scripting runtime.
+Textend focuses on plain text editing, uses a native UI, and runs without a WebView or an external scripting runtime.
 
 You can customize the editor with extensions, for example by enabling syntax highlighting for code, previewing Markdown documents, spell-checking text, or using the Language Server Protocol (LSP) for code completion and go-to-definition support.
 
-Neither the editor nor the extension system is tied to a specific runtime, so you can choose and install your own language servers and the runtimes they need.
+You can choose and install your own language servers and the runtimes they need.
 
 ## Download and installation
 
@@ -71,6 +71,7 @@ On macOS, `Mod` means `Cmd`. On Windows and Linux, `Mod` means `Ctrl`.
 ## Development and build
 
 - [Go](https://go.dev/) 1.27.4+
+- [Zig](https://ziglang.org/download/) 0.16.0 (to build the bundled Lua runtime)
 - [Bun](https://bun.com/) 1.4.4+ (only required for builds)
 - Xcode 26+ (only for compiling the Icon Composer app icon on macOS)
 
