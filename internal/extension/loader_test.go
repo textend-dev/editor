@@ -12,29 +12,6 @@ import (
 	"github.com/xueelf/textend/internal/lua"
 )
 
-// openTestLoader 为测试创建独立的加载器，结束时释放所有实例。
-func openTestLoader(t *testing.T, directory string) *Loader {
-	t.Helper()
-	loader, err := Open(directory)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(loader.Close)
-	return loader
-}
-
-// releaseDir 将测试用正式版放入安装目录下以 ID 命名的子目录。
-func releaseDir(t *testing.T, directory, id string) string {
-	t.Helper()
-	path := filepath.Join(directory, id)
-
-	if err := os.Rename(extensionDir(t, id, "1.0.0"), path); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 // extensionDir 创建实际的扩展目录。空版本号用于测试未发布的开发版。
 func extensionDir(t *testing.T, id, version string) string {
 	t.Helper()
@@ -123,12 +100,16 @@ func TestEnableFailure(t *testing.T) {
 		t.Fatalf("Enable = %v", err)
 	}
 	checkStatus(t, loader, id, Release, false, true)
+	loader.Close()
+
+	loader = openTestLoader(t, extensions)
+	checkStatus(t, loader, id, Release, false, false)
 	writeFile(t, directory, "main.lua", "return {}")
 
 	if err := loader.Reload(t.Context(), id); err == nil {
 		t.Fatal("Reload enabled a disabled extension")
 	}
-	checkStatus(t, loader, id, Release, false, true)
+	checkStatus(t, loader, id, Release, false, false)
 
 	if err := loader.Enable(t.Context(), id); err != nil {
 		t.Fatal(err)
@@ -225,6 +206,56 @@ func TestSwitchFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRestoreAfterFailure 重载失败后从索引恢复所选来源，用户可以切回或禁用。
+func TestRestoreAfterFailure(t *testing.T) {
+	ctx := t.Context()
+	extensions := t.TempDir()
+	loader := openTestLoader(t, extensions)
+	id := addSource(t, loader, releaseDir(t, extensions, "git"), Release)
+	development := extensionDir(t, "git", "")
+	addSource(t, loader, development, Development)
+	writeFile(t, development, "main.lua", `error("broken")`)
+
+	if err := loader.Reload(ctx, id); err == nil {
+		t.Fatal("expected a failed reload")
+	}
+	checkStatus(t, loader, id, Development, true, true)
+	loader.Close()
+
+	loader, err := Open(extensions)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(loader.Close)
+
+	if err := loader.LoadEnabled(ctx); err == nil || !strings.Contains(err.Error(), "broken") {
+		t.Fatalf("LoadEnabled = %v, want failed development load", err)
+	}
+	checkStatus(t, loader, id, Development, true, true)
+
+	if err := loader.Switch(ctx, id, Release); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(t, loader, id, Release, true, false)
+
+	if err := loader.Switch(ctx, id, Development); err == nil {
+		t.Fatal("expected a failed switch")
+	}
+	if err := loader.Disable(id); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(t, loader, id, Development, false, false)
+	writeFile(t, development, "main.lua", "return {}")
+
+	if err := loader.Enable(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(t, loader, id, Development, true, false)
+	loader.Close()
+	checkStatus(t, openTestLoader(t, extensions), id, Development, true, false)
 }
 
 // TestDisabledSwitch 禁用时关联和切换都不执行入口，已关联的目录丢失也可以选中。

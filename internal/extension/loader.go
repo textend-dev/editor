@@ -33,7 +33,7 @@ type Status struct {
 	HasLoadError bool
 }
 
-// Loader 按扩展 ID 管理实例。宿主串行调用，耗时的入口可通过 context 取消。
+// Loader 由 Open 创建，按扩展 ID 管理实例。宿主串行调用，耗时的入口可通过 context 取消。
 type Loader struct {
 	directory string
 	entries   map[string]*entry
@@ -44,19 +44,6 @@ type entry struct {
 	Installation
 	state        *lua.State
 	hasLoadError bool
-}
-
-// Open 指定正式版所在目录，为每个扩展维护一条记录。
-func Open(directory string) (*Loader, error) {
-	if directory == "" {
-		return nil, errors.New("open extensions: missing directory")
-	}
-	directory, err := filepath.Abs(directory)
-
-	if err != nil {
-		return nil, fmt.Errorf("locate extensions: %w", err)
-	}
-	return &Loader{directory: directory, entries: make(map[string]*entry)}, nil
 }
 
 // Add 关联已解包的正式版或开发目录。首次添加时尝试启用，另一个来源沿用原启用状态。
@@ -92,7 +79,14 @@ func (loader *Loader) attach(ctx context.Context, candidate Package, source Sour
 	if current == nil {
 		current = loader.register(id, Installation{Source: source})
 		*current.origin(source) = candidate
-		return id, current.start(ctx, root)
+		loadErr := current.start(ctx, root)
+
+		if err := loader.saveIndex(id, &current.Installation); err != nil {
+			current.stop()
+			delete(loader.entries, id)
+			return "", errors.Join(loadErr, err)
+		}
+		return id, loadErr
 	}
 	if current.origin(source).Directory != "" {
 		root.Close()
@@ -104,8 +98,15 @@ func (loader *Loader) attach(ctx context.Context, candidate Package, source Sour
 		root.Close()
 		return id, nil
 	}
-	current.Development = candidate
-	current.Source = Development
+	next := current.Installation
+	next.Development = candidate
+	next.Source = Development
+
+	if err := loader.saveIndex(id, &next); err != nil {
+		root.Close()
+		return "", err
+	}
+	current.Installation = next
 
 	if !current.IsEnabled {
 		root.Close()
@@ -156,7 +157,15 @@ func (loader *Loader) Enable(ctx context.Context, id string) error {
 	if current.IsEnabled {
 		return fmt.Errorf("extension %q is already enabled", id)
 	}
-	return current.load(ctx, id)
+	if err := current.load(ctx, id); err != nil {
+		return err
+	}
+	if err := loader.saveIndex(id, &current.Installation); err != nil {
+		current.stop()
+		current.IsEnabled = false
+		return err
+	}
+	return nil
 }
 
 // Disable 停止当前实例并清除本次加载失败标记，保留两个来源。
@@ -167,8 +176,14 @@ func (loader *Loader) Disable(id string) error {
 		return err
 	}
 	if current.IsEnabled {
+		next := current.Installation
+		next.IsEnabled = false
+
+		if err := loader.saveIndex(id, &next); err != nil {
+			return err
+		}
 		current.stop()
-		current.IsEnabled = false
+		current.Installation = next
 	}
 	current.hasLoadError = false
 	return nil
@@ -200,7 +215,12 @@ func (loader *Loader) Switch(ctx context.Context, id string, source Source) erro
 	if current.Source == source {
 		return nil
 	}
-	current.Source = source
+	next := current.Installation
+	next.Source = source
+	if err := loader.saveIndex(id, &next); err != nil {
+		return err
+	}
+	current.Installation = next
 
 	if !current.IsEnabled {
 		current.hasLoadError = false
