@@ -71,7 +71,7 @@ func (loader *Loader) Add(ctx context.Context, directory string, source Source) 
 	return loader.attach(ctx, Package{Directory: directory, Manifest: manifest}, source, root)
 }
 
-// attach 接管已校验的目录句柄，处理新来源的启用与共存。
+// attach 接管已校验的目录句柄，归档安装和直接关联目录共用启用、共存及索引写入逻辑。
 func (loader *Loader) attach(ctx context.Context, candidate Package, source Source, root *os.Root) (string, error) {
 	id := candidate.ID
 	current := loader.entries[id]
@@ -300,6 +300,7 @@ func (current *entry) start(ctx context.Context, root *os.Root) error {
 	current.hasLoadError = err != nil
 
 	if err != nil {
+		// 安装时目录已重命名，句柄仍记着临时路径。错误应指向用户能找到的目录。
 		return fmt.Errorf("load extension %q: %w", current.origin(current.Source).Directory, err)
 	}
 	current.state = state
