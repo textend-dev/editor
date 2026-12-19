@@ -22,6 +22,17 @@ type session struct {
 	newEditor func() *editor.State
 }
 
+// tabContent 的挂载仅在可见布局变化时执行，内容的生命周期跟随标签。
+type tabContent interface {
+	title() string
+	mount() ui.Element
+}
+
+type textPage struct{ doc *text.Document }
+
+// title 返回文件名或未命名文档的标题。
+func (page *textPage) title() string { return page.doc.DisplayName }
+
 // New 优先激活已有的空白未命名标签，找不到时再新建。
 func (s *session) New() *text.Document {
 

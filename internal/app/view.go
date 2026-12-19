@@ -78,3 +78,8 @@ func (app *App) handleKeys() {
 		})
 	}
 }
+
+// mount 复用文档的编辑器状态和撤销历史。
+func (page *textPage) mount() ui.Element {
+	return editor.View(page.doc.Editor)
+}
