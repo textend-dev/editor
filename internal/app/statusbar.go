@@ -28,7 +28,25 @@ func (app *App) statusBar() {
 		style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 	).Children(func() {
 		ui.Box().Style(style.Grow(1))
-		app.statusItems()
+		ui.Show(func() bool {
+			app.window.revision.Get()
+			return app.session.activeDoc() != nil
+		}, app.statusItems, func() {
+			ui.DynamicOn(func() *extensionsPage {
+				app.window.revision.Get()
+				item := app.session.layout.current()
+
+				if item == nil {
+					return nil
+				}
+				page, _ := item.content.(*extensionsPage)
+				return page
+			}, func(page *extensionsPage) {
+				if page != nil {
+					statusStaticItem(page.counts)
+				}
+			})
+		})
 	})
 }
 

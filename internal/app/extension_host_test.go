@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
 )
 
@@ -84,6 +85,202 @@ func TestExtensionLifecycle(t *testing.T) {
 	}
 }
 
+// TestUninstallBeforeStartup 取消卸载 A、确认卸载 B、解除 C 的未选中开发目录，只启动 A 和 C。
+func TestUninstallBeforeStartup(t *testing.T) {
+	dataDir := t.TempDir()
+	app, dialogs := newTestApp(t)
+	app.initExtensions(dataDir)
+	callbacks := extensionCallbacks(app.extensions)
+
+	for id, version := range map[string]string{"a": "1.0.0", "b": "2.0.0", "c": "3.0.0"} {
+		pkg := extension.Manifest{PackageName: "textend-extension-" + id, ID: id, Version: version}
+		dialogs.openPath = releaseArchive(t, pkg)
+		app.installExtension(extension.Release)
+		receiveExtension(t, callbacks)
+		receiveExtension(t, callbacks)
+	}
+	development := t.TempDir()
+	writeExtensionFile(t, development, "package.json", `{"name":"textend-extension-c","textend":{"id":"c","name":"Local C"}}`)
+	writeExtensionFile(t, development, "index.ts", "export {}")
+	loader := app.extensions.loader
+	name, err := loader.Add(t.Context(), development, extension.Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Switch(t.Context(), name, extension.Release); err != nil {
+		t.Fatal(err)
+	}
+	app.extensions.stop()
+
+	// 如果仍启动 B，串行队列将停在它的入口，无法启动 C 或完成卸载。
+	writeExtensionFile(t, filepath.Join(dataDir, "extensions", "textend-extension-b"), "index.ts", "while (true) {}")
+	app.initExtensions(dataDir)
+	host := app.extensions
+	defer host.stop()
+	callbacks = extensionCallbacks(host)
+	app.openExtensions(nil)
+	tester := ui.NewTester(app.View, 920, 560)
+	defer tester.Close()
+
+	// 暂不交付队首任务的结果，确保用户确认卸载时启动任务尚未取得加载器。
+	host.run("", manageExtension, func(context.Context, *extension.Loader) (string, error) {
+		return "", nil
+	}, app.showExtensionError)
+	host.start()
+
+	// 归档里的示例扩展同名，用版本号定位各自的行。
+	remove := func(version, command string, button int) {
+		t.Helper()
+
+		if err := tester.RightClick(version); err != nil {
+			t.Fatal(err)
+		}
+		dialogs.confirmResult.Button = button
+		clickExtension(t, tester, command)
+	}
+	remove("1.0.0", "Uninstall…", 1)
+	remove("2.0.0", "Uninstall…", 0)
+	remove("3.0.0", "Unlink Development Folder…", 0)
+
+	if !tester.HasExactText("Uninstalling…") {
+		t.Fatal(tester.Texts())
+	}
+	for host.isBusy.Peek() {
+		receiveExtension(t, callbacks)
+	}
+	statuses := host.statuses.Peek()
+
+	if len(statuses) != 2 || statuses[0].Selected().ID != "a" || statuses[1].Selected().ID != "c" ||
+		!statuses[0].IsActive || !statuses[1].IsActive || statuses[1].Development.Directory != "" || len(dialogs.errors) != 0 {
+		t.Fatalf("启动与卸载结果错误：%+v，%v", statuses, dialogs.errors)
+	}
+}
+
+// TestDisableQueuedReload 在 A 重载期间禁用等候重载的 B，B 的入口不应再执行。
+func TestDisableQueuedReload(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	dir := t.TempDir()
+	app.initExtensions(dir)
+	host := app.extensions
+	defer host.stop()
+	callbacks := extensionCallbacks(host)
+
+	for id, version := range map[string]string{"a": "1.0.0", "b": "2.0.0"} {
+		dialogs.openPath = releaseArchive(t, extension.Manifest{PackageName: "textend-extension-" + id, ID: id, Version: version})
+		app.installExtension(extension.Release)
+		receiveExtension(t, callbacks)
+		receiveExtension(t, callbacks)
+	}
+	writeExtensionFile(t, filepath.Join(dir, "extensions", "textend-extension-b"), "index.ts", `throw new Error("unexpected reload")`)
+	app.openExtensions(nil)
+	tester := ui.NewTester(app.View, 920, 560)
+	defer tester.Close()
+	action := func(version, label string) {
+		t.Helper()
+
+		if err := tester.RightClick(version); err != nil {
+			t.Fatal(err)
+		}
+		clickExtension(t, tester, label)
+	}
+
+	// 暂不交付 A 的结果，让 B 的两次操作稳定落在同一段排队时间内。
+	action("1.0.0", "Reload")
+	action("2.0.0", "Reload")
+	action("2.0.0", "Disable")
+
+	for host.isBusy.Peek() {
+		receiveExtension(t, callbacks)
+	}
+	tester.Frame()
+	first, _ := host.loader.Status("textend-extension-a")
+	second, ok := host.loader.Status("textend-extension-b")
+
+	if !first.IsActive || !ok || second.IsEnabled || second.IsActive || second.HasLoadError || len(dialogs.errors) != 0 ||
+		len(host.progress.Peek()) != 0 || !tester.HasExactText("2 installed, 1 enabled") {
+		t.Fatalf("禁用排队中的扩展后：%v，%v", tester.Texts(), dialogs.errors)
+	}
+}
+
+// TestQueuedEnable 取消排队的首次启用后，保留安装记录，下一次手动启用可以立即排队。
+func TestQueuedEnable(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	host := app.extensions
+	defer host.stop()
+	callbacks := extensionCallbacks(host)
+	const name = "textend-extension-demo"
+	dialogs.openPath = releaseArchive(t, extension.Manifest{PackageName: name, ID: "demo", Version: "1.0.0"})
+	app.installExtension(extension.Release)
+
+	// 后一项已经排队，安装完成后自动启用要等它交回加载器。
+	host.run("", manageExtension, func(context.Context, *extension.Loader) (string, error) {
+		return "", nil
+	}, app.showExtensionError)
+	receiveExtension(t, callbacks)
+	job := host.progress.Peek()[name]
+
+	if job == nil || job.operation != enableExtension || len(host.queue) != 1 {
+		t.Fatal("首次启用未排队")
+	}
+	host.cancelJob(job)
+
+	if len(host.progress.Peek()) != 0 || len(host.queue) != 0 || host.statuses.Peek()[0].IsEnabled {
+		t.Fatal("取消排队的启用未恢复到禁用状态")
+	}
+	host.enable(name, app.showExtensionError)
+	receiveExtension(t, callbacks)
+	receiveExtension(t, callbacks)
+
+	if host.isBusy.Peek() || !host.statuses.Peek()[0].IsActive || len(dialogs.errors) != 0 {
+		t.Fatalf("取消后重试失败：%v, %v", host.statuses.Peek(), dialogs.errors)
+	}
+}
+
+// TestCancelQueuedRetry 取消重试后立即清掉上次的错误，另一项安装完成时也不能带回旧错误。
+func TestCancelQueuedRetry(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	host := app.extensions
+	defer host.stop()
+	callbacks := extensionCallbacks(host)
+	const name = "textend-extension-retry"
+	dialogs.openPath = t.TempDir()
+	writeExtensionFile(t, dialogs.openPath, "package.json", `{"name":"textend-extension-retry","textend":{"id":"retry","name":"Retry"}}`)
+	writeExtensionFile(t, dialogs.openPath, "index.ts", `throw new Error("failed")`)
+	app.installExtension(extension.Development)
+	receiveExtension(t, callbacks)
+	receiveExtension(t, callbacks)
+	app.openExtensions(nil)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+
+	// Demo 排在 Retry 前面，安装完成后 Retry 的下标会改变。
+	dialogs.openPath = releaseArchive(t, extension.Manifest{PackageName: "textend-extension-demo", ID: "demo", Version: "1.0.0"})
+	app.installExtension(extension.Release)
+	clickExtension(t, tester, "Load Failed")
+	clickExtension(t, tester, "Enable")
+	clickExtension(t, tester, "Cancel")
+
+	if !tester.HasExactText("Disabled") || tester.HasExactText("Load Failed") || len(host.queue) != 0 {
+		t.Fatalf("取消排队后未立即恢复禁用状态：%v", tester.Texts())
+	}
+	receiveExtension(t, callbacks)
+	tester.Frame()
+
+	if !tester.HasExactText("Disabled") || tester.HasExactText("Load Failed") {
+		t.Fatalf("安装完成后旧错误再次出现：%v", tester.Texts())
+	}
+	receiveExtension(t, callbacks)
+	tester.Frame()
+	status, ok := host.loader.Status(name)
+
+	if !ok || status.IsEnabled || status.HasLoadError || !tester.HasExactText("Disabled") || !tester.HasExactText("Enabled") || len(dialogs.errors) != 1 {
+		t.Fatalf("另一扩展安装后状态错误：%+v，%v，%v", status, tester.Texts(), dialogs.errors)
+	}
+}
+
 // TestExtensionQuit 中途退出时取消任务，不阻塞主线程等待回调，也不弹出迟到的错误。
 func TestExtensionQuit(t *testing.T) {
 	app := New()
@@ -109,14 +306,5 @@ func receiveExtension(t *testing.T, callbacks <-chan func()) {
 		apply()
 	case <-time.After(4 * time.Second):
 		t.Fatal("missing extension callback")
-	}
-}
-
-// writeExtensionFile 写入测试扩展的清单、脚本或配置。
-func writeExtensionFile(t *testing.T, folder, file, contents string) {
-	t.Helper()
-
-	if err := os.WriteFile(filepath.Join(folder, file), []byte(contents), 0600); err != nil {
-		t.Fatal(err)
 	}
 }

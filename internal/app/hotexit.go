@@ -14,6 +14,8 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+const extensionsPageID = "extensions"
+
 func (app *App) hotExit() string {
 	return app.settings.Current().Files.HotExit
 }
@@ -36,6 +38,8 @@ func (app *App) saveSession() error {
 		switch page := item.content.(type) {
 		case *textPage:
 			state.Tabs = append(state.Tabs, saveTextTab(item.id, page.doc))
+		case *extensionsPage:
+			state.Tabs = append(state.Tabs, hotexit.Tab{TabID: item.id, Page: extensionsPageID})
 		default:
 			return fmt.Errorf("session: unsupported content for tab %q", item.id)
 		}
@@ -96,6 +100,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 
 	// 先按 ID 核对内容和布局，所有草稿与磁盘文件都可恢复后才替换当前会话。
 	tabs := make(map[string]*tab, len(state.Tabs))
+	pages := make(map[string]string)
 
 	for index, saved := range state.Tabs {
 		if saved.TabID == "" {
@@ -106,6 +111,13 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		}
 		tabs[saved.TabID] = nil
 
+		if saved.Page != "" {
+			if saved.Page != extensionsPageID || saved.Text != nil || saved.DraftID != "" || pages[saved.Page] != "" {
+				return false, fmt.Errorf("session: invalid page %q for tab %q", saved.Page, saved.TabID)
+			}
+			pages[saved.Page] = saved.TabID
+			continue
+		}
 		if saved.Text == nil {
 			return false, fmt.Errorf("session: missing content for tab %q", saved.TabID)
 		}
@@ -150,6 +162,10 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		}
 		restoreView(doc, saved.Text)
 	}
+	if id := pages[extensionsPageID]; id != "" {
+		tabs[id].content = app.newExtensionsPage()
+	}
+
 	app.session.watcher.close()
 	app.session.layout = restored.layout
 	app.session.notify()

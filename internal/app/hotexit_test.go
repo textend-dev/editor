@@ -1160,6 +1160,9 @@ func TestSessionRejectsInvalidTabs(t *testing.T) {
 		{"missing ID", hotexit.Tab{Text: &hotexit.Text{Encoding: "UTF-8"}}},
 		{"duplicate ID", hotexit.Tab{TabID: "first", Text: &hotexit.Text{Encoding: "UTF-8"}}},
 		{"missing content", hotexit.Tab{TabID: "second"}},
+		{"unknown page", hotexit.Tab{TabID: "second", Page: "unknown"}},
+		{"mixed content", hotexit.Tab{TabID: "second", Page: extensionsPageID, Text: &hotexit.Text{Encoding: "UTF-8"}}},
+		{"page with a draft", hotexit.Tab{TabID: "second", Page: extensionsPageID, WriteDraft: func(io.Writer) error { return nil }}},
 		{"missing encoding", hotexit.Tab{TabID: "second", Text: &hotexit.Text{}}},
 		{"unknown encoding", hotexit.Tab{TabID: "second", Text: &hotexit.Text{Encoding: "unknown"}}},
 	} {

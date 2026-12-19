@@ -218,6 +218,12 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Run:       app.detectActiveEncoding,
 		},
 		{
+			Name:      "extensions",
+			Doc:       locales.CommandExtensions(),
+			IsEnabled: true,
+			Run:       app.openExtensions,
+		},
+		{
 			Name:      "find",
 			Doc:       locales.CommandFind(ui.ShortcutText(ui.Cmd, ui.KeyF)),
 			IsEnabled: state.hasDocument,

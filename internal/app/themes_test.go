@@ -23,13 +23,8 @@ func installTestTheme(t *testing.T, app *App, dialogs *fakeDialogs, callbacks <-
 	writeExtensionFile(t, folder, "main.ts", `import { defineTheme } from "@textend/core"
 		defineTheme({ id: "ayu-mirage", name: "Ayu Mirage", appearance: "dark", src: import.meta.resolve("./colors.json") })`)
 	writeExtensionFile(t, folder, "colors.json", `{"ui":{"background":"#123"},"syntax":{"keyword":{"color":"#fed","bold":true}}}`)
-	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return loader.Add(ctx, folder, extension.Development)
-	}, func(err error) {
-		if err != nil {
-			t.Fatal(err)
-		}
-	})
+	dialogs.openPath = folder
+	app.installExtension(extension.Development)
 	receiveExtension(t, callbacks)
 	receiveExtension(t, callbacks)
 	return folder
@@ -79,11 +74,7 @@ func TestExtensionTheme(t *testing.T) {
 	reload := func() {
 		app.extensions.run(testThemePackage, reloadExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 			return testThemePackage, loader.Reload(ctx, testThemePackage)
-		}, func(err error) {
-			if err != nil {
-				dialogs.errors = append(dialogs.errors, err.Error())
-			}
-		})
+		}, app.showExtensionError)
 		receiveExtension(t, callbacks)
 	}
 	writeExtensionFile(t, folder, "colors.json", `{"ui":{"background":"#321"}}`)
@@ -115,13 +106,8 @@ func TestExtensionTheme(t *testing.T) {
 	if app.window.theme.ID != "ayu-mirage" {
 		t.Fatal("修复配色后未恢复原选择")
 	}
-	app.extensions.run(testThemePackage, uninstallExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return testThemePackage, loader.Uninstall(testThemePackage)
-	}, func(err error) {
-		if err != nil {
-			t.Fatal(err)
-		}
-	})
+	dialogs.confirmResult.Button = 0
+	app.removeExtension(app.extensions.statuses.Peek()[0], false)
 	receiveExtension(t, callbacks)
 	checkFallback()
 	installTestTheme(t, app, dialogs, callbacks)
@@ -148,13 +134,8 @@ func TestPaletteThemeIdentity(t *testing.T) {
 	writeExtensionFile(t, folder, "index.ts", `import { defineTheme } from "@textend/core"
 		defineTheme({ id: "another", name: "Ayu Mirage", appearance: "light", src: import.meta.resolve("./colors.json") })`)
 	writeExtensionFile(t, folder, "colors.json", "{}")
-	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return loader.Add(ctx, folder, extension.Development)
-	}, func(err error) {
-		if err != nil {
-			t.Fatal(err)
-		}
-	})
+	dialogs.openPath = folder
+	app.installExtension(extension.Development)
 	receiveExtension(t, callbacks)
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("theme ")

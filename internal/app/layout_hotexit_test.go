@@ -14,6 +14,107 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+// TestSessionRestoresExtensionsSplit 验证界面页与草稿同屏时各自保留身份，重新打开扩展页只切换焦点。
+func TestSessionRestoresExtensionsSplit(t *testing.T) {
+	original, _ := newTestApp(t)
+	draft := original.session.activeDoc()
+	draft.Editor.Buffer.Set("unsaved text")
+	draft.Editor.Select(1, 4)
+	layout := &original.session.layout
+	textTab := layout.current()
+
+	if err := original.openExtensions(nil); err != nil {
+		t.Fatal(err)
+	}
+	extensionsTab := layout.current()
+
+	if !layout.split(extensionsTab, textTab, splitLeft) {
+		t.Fatal("could not split Extensions beside the draft")
+	}
+	layout.visible().split.firstPercent = 38
+	expected := layout.saveGroups()
+
+	if err := original.saveSession(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _ := newTestApp(t)
+	restarted.sessionStore = original.sessionStore
+
+	if isRestored, err := restarted.restoreSession(); err != nil || !isRestored {
+		t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
+	}
+	layout = &restarted.session.layout
+	restoredExtensionsTab := layout.current()
+
+	if _, ok := restoredExtensionsTab.content.(*extensionsPage); !ok || restarted.session.activeDoc() != nil || !reflect.DeepEqual(layout.saveGroups(), expected) {
+		t.Fatal("lost Extensions, split order, divider position or focus")
+	}
+	restoredTextTab := layout.visible().split.second.tab
+	doc := restoredTextTab.document()
+
+	if doc == nil || !doc.IsDirty() || doc.Editor.Buffer.String() != "unsaved text" || doc.Editor.Selection() != draft.Editor.Selection() {
+		t.Fatal("the neighboring draft or selection was not restored")
+	}
+	tester := ui.NewTester(restarted.View, 1000, 600)
+	defer tester.Close()
+
+	if !tester.Focused(locales.ExtensionsTitle()) || doc.Editor.Focused() {
+		t.Fatal("the restored Extensions pane did not receive keyboard focus")
+	}
+	tester.ClickAt(tabCenter(1))
+
+	if !doc.Editor.Focused() {
+		t.Fatal("could not focus the restored draft")
+	}
+	if err := restarted.openExtensions(nil); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+
+	if layout.current() != restoredExtensionsTab || !tester.Focused(locales.ExtensionsTitle()) || !reflect.DeepEqual(layout.saveGroups(), expected) {
+		t.Fatal("opening Extensions again did not focus the restored pane")
+	}
+}
+
+// TestSessionRestoresOnlyExtensions 验证只保留扩展页时，退出不清空会话，重开不生成空白文档。
+func TestSessionRestoresOnlyExtensions(t *testing.T) {
+	original, _ := newTestApp(t)
+
+	if err := original.openExtensions(nil); err != nil {
+		t.Fatal(err)
+	}
+	extensionsTab := original.session.layout.current()
+
+	if err := original.closeOtherTabs(nil, extensionsTab); err != nil {
+		t.Fatal(err)
+	}
+	if !original.prepareQuit(false) {
+		t.Fatal("could not quit with only Extensions open")
+	}
+	state, err := original.sessionStore.Load()
+
+	if err != nil || state == nil || len(state.Tabs) != 1 {
+		t.Fatalf("expected one saved page, got (%+v, %v)", state, err)
+	}
+	saved := state.Tabs[0]
+
+	if saved.TabID != extensionsTab.id || saved.Page != extensionsPageID || saved.Text != nil || saved.DraftID != "" {
+		t.Fatalf("unexpected data in saved Extensions tab: %+v", saved)
+	}
+	restarted, _ := newTestApp(t)
+	restarted.sessionStore = original.sessionStore
+
+	if isRestored, err := restarted.restoreSession(); err != nil || !isRestored {
+		t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
+	}
+	restarted.ensureTab()
+	current := restarted.session.layout.current()
+
+	if _, ok := current.content.(*extensionsPage); !ok || current.id != extensionsTab.id || restarted.session.tabCount() != 1 {
+		t.Fatal("expected only the original Extensions tab after restart")
+	}
+}
+
 // TestSessionRestoresSplitGroups 验证后台和活动组合的层级、比例、焦点及监听启动顺序。
 func TestSessionRestoresSplitGroups(t *testing.T) {
 	original, _ := newTestApp(t)
@@ -217,6 +318,12 @@ func TestSessionRejectsBrokenLayouts(t *testing.T) {
 		{"unknown group", func(state *hotexit.State) { state.Active = 2 }},
 		{"mixed node", func(state *hotexit.State) { state.Groups[0].Root.TabID = "one" }},
 		{"invalid percentage", func(state *hotexit.State) { state.Groups[0].Root.Split.FirstPercent = 100 }},
+		{"duplicate extensions page", func(state *hotexit.State) {
+			for index := range 2 {
+				state.Tabs[index].Page = extensionsPageID
+				state.Tabs[index].Text = nil
+			}
+		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app, _ := newTestApp(t)

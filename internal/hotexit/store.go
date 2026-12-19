@@ -43,10 +43,11 @@ type Split struct {
 	FirstPercent  float32
 }
 
-// Tab 保存单个标签的元数据。TabID 标识标签，DraftID 指向本次会话保存的正文版本。
+// Tab 用 TabID 关联布局。文本页保存 Text 和可选的 DraftID，界面页只保存 Page 标识。
 type Tab struct {
 	TabID   string
 	Text    *Text
+	Page    string
 	DraftID string
 	// WriteDraft 在 Save 时将缓冲区快照流式写入草稿文件，gob 会跳过函数字段。
 	WriteDraft func(w io.Writer) error

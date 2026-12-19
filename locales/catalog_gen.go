@@ -104,6 +104,18 @@ func (msgs Messages) CommandDetectEncoding() string {
 	return Catalog.Format(msgs.locale, "commandDetectEncoding", nil)
 }
 
+// CommandExtensions says "Browse and manage extensions."
+// in the language the app shows.
+func CommandExtensions() string {
+	return Catalog.Say("commandExtensions", nil)
+}
+
+// CommandExtensions says "Browse and manage extensions."
+// in the language of msgs.
+func (msgs Messages) CommandExtensions() string {
+	return Catalog.Format(msgs.locale, "commandExtensions", nil)
+}
+
 // CommandFind says "Find text in the active file ({shortcut})."
 // in the language the app shows.
 func CommandFind(shortcut string) string {
@@ -296,6 +308,18 @@ func (msgs Messages) DialogCloseTab() string {
 	return Catalog.Format(msgs.locale, "dialogCloseTab", nil)
 }
 
+// DialogDeleteExtensionSettings says "Also delete extension settings"
+// in the language the app shows.
+func DialogDeleteExtensionSettings() string {
+	return Catalog.Say("dialogDeleteExtensionSettings", nil)
+}
+
+// DialogDeleteExtensionSettings says "Also delete extension settings"
+// in the language of msgs.
+func (msgs Messages) DialogDeleteExtensionSettings() string {
+	return Catalog.Format(msgs.locale, "dialogDeleteExtensionSettings", nil)
+}
+
 // DialogDontSave says "Don't Save"
 // in the language the app shows.
 func DialogDontSave() string {
@@ -380,6 +404,30 @@ func (msgs Messages) DialogKeepOpen() string {
 	return Catalog.Format(msgs.locale, "dialogKeepOpen", nil)
 }
 
+// DialogKeepRelease says "Release {version} will stay installed. Your source files and settings will be kept."
+// in the language the app shows.
+func DialogKeepRelease(version string) string {
+	return Catalog.Say("dialogKeepRelease", map[string]any{"version": version})
+}
+
+// DialogKeepRelease says "Release {version} will stay installed. Your source files and settings will be kept."
+// in the language of msgs.
+func (msgs Messages) DialogKeepRelease(version string) string {
+	return Catalog.Format(msgs.locale, "dialogKeepRelease", map[string]any{"version": version})
+}
+
+// DialogKeepSource says "Your source files and settings will be kept."
+// in the language the app shows.
+func DialogKeepSource() string {
+	return Catalog.Say("dialogKeepSource", nil)
+}
+
+// DialogKeepSource says "Your source files and settings will be kept."
+// in the language of msgs.
+func (msgs Messages) DialogKeepSource() string {
+	return Catalog.Format(msgs.locale, "dialogKeepSource", nil)
+}
+
 // DialogNoFileContents says "No file contents were available when the session was restored."
 // in the language the app shows.
 func DialogNoFileContents() string {
@@ -462,6 +510,18 @@ func DialogReload() string {
 // in the language of msgs.
 func (msgs Messages) DialogReload() string {
 	return Catalog.Format(msgs.locale, "dialogReload", nil)
+}
+
+// DialogRemoveRelease says "The release will be uninstalled and the development folder unlinked. Your source files will be kept."
+// in the language the app shows.
+func DialogRemoveRelease() string {
+	return Catalog.Say("dialogRemoveRelease", nil)
+}
+
+// DialogRemoveRelease says "The release will be uninstalled and the development folder unlinked. Your source files will be kept."
+// in the language of msgs.
+func (msgs Messages) DialogRemoveRelease() string {
+	return Catalog.Format(msgs.locale, "dialogRemoveRelease", nil)
 }
 
 // DialogRestoreDefaults says "Restore Defaults"
@@ -572,6 +632,54 @@ func (msgs Messages) DialogSessionKept() string {
 	return Catalog.Format(msgs.locale, "dialogSessionKept", nil)
 }
 
+// DialogUninstall says "Uninstall"
+// in the language the app shows.
+func DialogUninstall() string {
+	return Catalog.Say("dialogUninstall", nil)
+}
+
+// DialogUninstall says "Uninstall"
+// in the language of msgs.
+func (msgs Messages) DialogUninstall() string {
+	return Catalog.Format(msgs.locale, "dialogUninstall", nil)
+}
+
+// DialogUninstallExtension says "Uninstall {name}?"
+// in the language the app shows.
+func DialogUninstallExtension(name string) string {
+	return Catalog.Say("dialogUninstallExtension", map[string]any{"name": name})
+}
+
+// DialogUninstallExtension says "Uninstall {name}?"
+// in the language of msgs.
+func (msgs Messages) DialogUninstallExtension(name string) string {
+	return Catalog.Format(msgs.locale, "dialogUninstallExtension", map[string]any{"name": name})
+}
+
+// DialogUnlink says "Unlink"
+// in the language the app shows.
+func DialogUnlink() string {
+	return Catalog.Say("dialogUnlink", nil)
+}
+
+// DialogUnlink says "Unlink"
+// in the language of msgs.
+func (msgs Messages) DialogUnlink() string {
+	return Catalog.Format(msgs.locale, "dialogUnlink", nil)
+}
+
+// DialogUnlinkExtension says "Unlink the development folder for {name}?"
+// in the language the app shows.
+func DialogUnlinkExtension(name string) string {
+	return Catalog.Say("dialogUnlinkExtension", map[string]any{"name": name})
+}
+
+// DialogUnlinkExtension says "Unlink the development folder for {name}?"
+// in the language of msgs.
+func (msgs Messages) DialogUnlinkExtension(name string) string {
+	return Catalog.Format(msgs.locale, "dialogUnlinkExtension", map[string]any{"name": name})
+}
+
 // EditorLabel says "Textend editor"
 // in the language the app shows.
 func EditorLabel() string {
@@ -642,6 +750,18 @@ func ErrorDetectEncoding() string {
 // in the language of msgs.
 func (msgs Messages) ErrorDetectEncoding() string {
 	return Catalog.Format(msgs.locale, "errorDetectEncoding", nil)
+}
+
+// ErrorExtension says "Extension Error"
+// in the language the app shows.
+func ErrorExtension() string {
+	return Catalog.Say("errorExtension", nil)
+}
+
+// ErrorExtension says "Extension Error"
+// in the language of msgs.
+func (msgs Messages) ErrorExtension() string {
+	return Catalog.Format(msgs.locale, "errorExtension", nil)
 }
 
 // ErrorLoadSettings says "Could Not Load Settings"
@@ -800,6 +920,258 @@ func (msgs Messages) ErrorShowUpdate() string {
 	return Catalog.Format(msgs.locale, "errorShowUpdate", nil)
 }
 
+// ExtensionsAdd says "Add Extension"
+// in the language the app shows.
+func ExtensionsAdd() string {
+	return Catalog.Say("extensionsAdd", nil)
+}
+
+// ExtensionsAdd says "Add Extension"
+// in the language of msgs.
+func (msgs Messages) ExtensionsAdd() string {
+	return Catalog.Format(msgs.locale, "extensionsAdd", nil)
+}
+
+// ExtensionsCount says "{installed} installed, {enabled} enabled"
+// in the language the app shows.
+func ExtensionsCount(installed string, enabled string) string {
+	return Catalog.Say("extensionsCount", map[string]any{"installed": installed, "enabled": enabled})
+}
+
+// ExtensionsCount says "{installed} installed, {enabled} enabled"
+// in the language of msgs.
+func (msgs Messages) ExtensionsCount(installed string, enabled string) string {
+	return Catalog.Format(msgs.locale, "extensionsCount", map[string]any{"installed": installed, "enabled": enabled})
+}
+
+// ExtensionsDevelopment says "Development"
+// in the language the app shows.
+func ExtensionsDevelopment() string {
+	return Catalog.Say("extensionsDevelopment", nil)
+}
+
+// ExtensionsDevelopment says "Development"
+// in the language of msgs.
+func (msgs Messages) ExtensionsDevelopment() string {
+	return Catalog.Format(msgs.locale, "extensionsDevelopment", nil)
+}
+
+// ExtensionsDisable says "Disable"
+// in the language the app shows.
+func ExtensionsDisable() string {
+	return Catalog.Say("extensionsDisable", nil)
+}
+
+// ExtensionsDisable says "Disable"
+// in the language of msgs.
+func (msgs Messages) ExtensionsDisable() string {
+	return Catalog.Format(msgs.locale, "extensionsDisable", nil)
+}
+
+// ExtensionsDisabled says "Disabled"
+// in the language the app shows.
+func ExtensionsDisabled() string {
+	return Catalog.Say("extensionsDisabled", nil)
+}
+
+// ExtensionsDisabled says "Disabled"
+// in the language of msgs.
+func (msgs Messages) ExtensionsDisabled() string {
+	return Catalog.Format(msgs.locale, "extensionsDisabled", nil)
+}
+
+// ExtensionsEmpty says "No extensions installed"
+// in the language the app shows.
+func ExtensionsEmpty() string {
+	return Catalog.Say("extensionsEmpty", nil)
+}
+
+// ExtensionsEmpty says "No extensions installed"
+// in the language of msgs.
+func (msgs Messages) ExtensionsEmpty() string {
+	return Catalog.Format(msgs.locale, "extensionsEmpty", nil)
+}
+
+// ExtensionsEnable says "Enable"
+// in the language the app shows.
+func ExtensionsEnable() string {
+	return Catalog.Say("extensionsEnable", nil)
+}
+
+// ExtensionsEnable says "Enable"
+// in the language of msgs.
+func (msgs Messages) ExtensionsEnable() string {
+	return Catalog.Format(msgs.locale, "extensionsEnable", nil)
+}
+
+// ExtensionsEnabled says "Enabled"
+// in the language the app shows.
+func ExtensionsEnabled() string {
+	return Catalog.Say("extensionsEnabled", nil)
+}
+
+// ExtensionsEnabled says "Enabled"
+// in the language of msgs.
+func (msgs Messages) ExtensionsEnabled() string {
+	return Catalog.Format(msgs.locale, "extensionsEnabled", nil)
+}
+
+// ExtensionsEnabling says "Enabling…"
+// in the language the app shows.
+func ExtensionsEnabling() string {
+	return Catalog.Say("extensionsEnabling", nil)
+}
+
+// ExtensionsEnabling says "Enabling…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsEnabling() string {
+	return Catalog.Format(msgs.locale, "extensionsEnabling", nil)
+}
+
+// ExtensionsFailed says "Load Failed"
+// in the language the app shows.
+func ExtensionsFailed() string {
+	return Catalog.Say("extensionsFailed", nil)
+}
+
+// ExtensionsFailed says "Load Failed"
+// in the language of msgs.
+func (msgs Messages) ExtensionsFailed() string {
+	return Catalog.Format(msgs.locale, "extensionsFailed", nil)
+}
+
+// ExtensionsInstall says "Install from tar.gz…"
+// in the language the app shows.
+func ExtensionsInstall() string {
+	return Catalog.Say("extensionsInstall", nil)
+}
+
+// ExtensionsInstall says "Install from tar.gz…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsInstall() string {
+	return Catalog.Format(msgs.locale, "extensionsInstall", nil)
+}
+
+// ExtensionsInstalled says "Installed"
+// in the language the app shows.
+func ExtensionsInstalled() string {
+	return Catalog.Say("extensionsInstalled", nil)
+}
+
+// ExtensionsInstalled says "Installed"
+// in the language of msgs.
+func (msgs Messages) ExtensionsInstalled() string {
+	return Catalog.Format(msgs.locale, "extensionsInstalled", nil)
+}
+
+// ExtensionsLoadDevelopment says "Load Development Extension…"
+// in the language the app shows.
+func ExtensionsLoadDevelopment() string {
+	return Catalog.Say("extensionsLoadDevelopment", nil)
+}
+
+// ExtensionsLoadDevelopment says "Load Development Extension…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsLoadDevelopment() string {
+	return Catalog.Format(msgs.locale, "extensionsLoadDevelopment", nil)
+}
+
+// ExtensionsNoMatches says "No matching extensions"
+// in the language the app shows.
+func ExtensionsNoMatches() string {
+	return Catalog.Say("extensionsNoMatches", nil)
+}
+
+// ExtensionsNoMatches says "No matching extensions"
+// in the language of msgs.
+func (msgs Messages) ExtensionsNoMatches() string {
+	return Catalog.Format(msgs.locale, "extensionsNoMatches", nil)
+}
+
+// ExtensionsSearch says "Search installed"
+// in the language the app shows.
+func ExtensionsSearch() string {
+	return Catalog.Say("extensionsSearch", nil)
+}
+
+// ExtensionsSearch says "Search installed"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSearch() string {
+	return Catalog.Format(msgs.locale, "extensionsSearch", nil)
+}
+
+// ExtensionsSwitchDevelopment says "Switch to Development"
+// in the language the app shows.
+func ExtensionsSwitchDevelopment() string {
+	return Catalog.Say("extensionsSwitchDevelopment", nil)
+}
+
+// ExtensionsSwitchDevelopment says "Switch to Development"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSwitchDevelopment() string {
+	return Catalog.Format(msgs.locale, "extensionsSwitchDevelopment", nil)
+}
+
+// ExtensionsSwitchRelease says "Switch to Release"
+// in the language the app shows.
+func ExtensionsSwitchRelease() string {
+	return Catalog.Say("extensionsSwitchRelease", nil)
+}
+
+// ExtensionsSwitchRelease says "Switch to Release"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSwitchRelease() string {
+	return Catalog.Format(msgs.locale, "extensionsSwitchRelease", nil)
+}
+
+// ExtensionsTitle says "Extensions"
+// in the language the app shows.
+func ExtensionsTitle() string {
+	return Catalog.Say("extensionsTitle", nil)
+}
+
+// ExtensionsTitle says "Extensions"
+// in the language of msgs.
+func (msgs Messages) ExtensionsTitle() string {
+	return Catalog.Format(msgs.locale, "extensionsTitle", nil)
+}
+
+// ExtensionsUninstall says "Uninstall…"
+// in the language the app shows.
+func ExtensionsUninstall() string {
+	return Catalog.Say("extensionsUninstall", nil)
+}
+
+// ExtensionsUninstall says "Uninstall…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUninstall() string {
+	return Catalog.Format(msgs.locale, "extensionsUninstall", nil)
+}
+
+// ExtensionsUninstalling says "Uninstalling…"
+// in the language the app shows.
+func ExtensionsUninstalling() string {
+	return Catalog.Say("extensionsUninstalling", nil)
+}
+
+// ExtensionsUninstalling says "Uninstalling…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUninstalling() string {
+	return Catalog.Format(msgs.locale, "extensionsUninstalling", nil)
+}
+
+// ExtensionsUnlink says "Unlink Development Folder…"
+// in the language the app shows.
+func ExtensionsUnlink() string {
+	return Catalog.Say("extensionsUnlink", nil)
+}
+
+// ExtensionsUnlink says "Unlink Development Folder…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUnlink() string {
+	return Catalog.Format(msgs.locale, "extensionsUnlink", nil)
+}
+
 // MenuCheckUpdates says "Check for Updates…"
 // in the language the app shows.
 func MenuCheckUpdates() string {
@@ -822,6 +1194,18 @@ func MenuCloseTab() string {
 // in the language of msgs.
 func (msgs Messages) MenuCloseTab() string {
 	return Catalog.Format(msgs.locale, "menuCloseTab", nil)
+}
+
+// MenuExtensions says "Extensions…"
+// in the language the app shows.
+func MenuExtensions() string {
+	return Catalog.Say("menuExtensions", nil)
+}
+
+// MenuExtensions says "Extensions…"
+// in the language of msgs.
+func (msgs Messages) MenuExtensions() string {
+	return Catalog.Format(msgs.locale, "menuExtensions", nil)
 }
 
 // MenuFile says "File"
@@ -954,6 +1338,18 @@ func MenuTheme() string {
 // in the language of msgs.
 func (msgs Messages) MenuTheme() string {
 	return Catalog.Format(msgs.locale, "menuTheme", nil)
+}
+
+// MenuTools says "Tools"
+// in the language the app shows.
+func MenuTools() string {
+	return Catalog.Say("menuTools", nil)
+}
+
+// MenuTools says "Tools"
+// in the language of msgs.
+func (msgs Messages) MenuTools() string {
+	return Catalog.Format(msgs.locale, "menuTools", nil)
 }
 
 // PalettePlaceholder says "Type a command…"

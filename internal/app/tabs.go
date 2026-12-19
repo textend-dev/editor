@@ -1,11 +1,32 @@
 package app
 
 import (
+	"crypto/rand"
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/textend-dev/editor/internal/text"
 )
+
+// openPage 打开唯一的内置页面，已有页面时恢复它所在的分屏和焦点。
+func openPage[Page tabContent](app *App, create func() Page) Page {
+	app.closeOverlay()
+
+	if app.window.native == nil && mygo.App.IsReady() {
+		app.focusWindow()
+	}
+
+	for item := range app.session.layout.all {
+		if page, ok := item.content.(Page); ok {
+			app.selectTab(item)
+			return page
+		}
+	}
+	page := create()
+	app.session.layout.add(&tab{id: rand.Text(), content: page})
+	app.session.notify()
+	return page
+}
 
 // resetCaretBlink 重新设置空白标签的选区，重置光标闪烁。
 func resetCaretBlink(doc *text.Document) {

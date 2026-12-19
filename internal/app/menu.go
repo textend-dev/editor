@@ -79,6 +79,10 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 	items := []*mygo.MenuItem{
 		{Label: locales.MenuFile(), Submenu: fileMenu},
 		{Role: mygo.RoleEditMenu},
+		{Label: locales.MenuTools(), Submenu: []*mygo.MenuItem{{
+			ID: "extensions", Label: locales.MenuExtensions(),
+			Click: func(_ *mygo.MenuItem, window *mygo.Window) { _ = app.openExtensions(window) },
+		}}},
 		{Role: mygo.RoleWindowMenu},
 	}
 	update := &mygo.MenuItem{
