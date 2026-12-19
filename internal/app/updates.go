@@ -40,43 +40,43 @@ func latestRelease(releases string) (string, error) {
 }
 
 // checkForUpdates 复用正在进行的查询，将结果交给最后一次请求的窗口。
-func (a *App) checkForUpdates(win *mygo.Window) error {
-	a.updateWindow = a.parentWindow(win)
-	if a.isCheckingUpdates {
+func (app *App) checkForUpdates(window *mygo.Window) error {
+	app.updateWindow = app.parentWindow(window)
+	if app.isCheckingUpdates {
 		return nil
 	}
-	a.isCheckingUpdates = true
+	app.isCheckingUpdates = true
 	go func() {
 		latest, err := latestRelease(releasesURL)
-		mygo.RunOnMain(func() { a.finishUpdateCheck(latest, err) })
+		mygo.RunOnMain(func() { app.finishUpdateCheck(latest, err) })
 	}()
 	return nil
 }
 
 // finishUpdateCheck 在主线程显示结果，窗口已关闭时丢弃本次提示。
-func (a *App) finishUpdateCheck(latest string, err error) {
-	window := a.updateWindow
-	a.isCheckingUpdates = false
-	a.updateWindow = nil
-	if a.isQuitting || a.window != window {
+func (app *App) finishUpdateCheck(latest string, err error) {
+	window := app.updateWindow
+	app.isCheckingUpdates = false
+	app.updateWindow = nil
+	if app.isQuitting || app.window != window {
 		return
 	}
 	if err != nil {
-		_ = a.showError(window, "Could Not Check for Updates", err)
+		_ = app.showError(window, "Could Not Check for Updates", err)
 		return
 	}
 	current := mygo.App.Version()
 	if mygo.IsDev() {
 		current = ""
 	}
-	shouldOpen, err := a.dialogs.ShowUpdate(window, current, latest)
+	shouldOpen, err := app.dialogs.ShowUpdate(window, current, latest)
 	if err != nil {
-		_ = a.showError(window, "Could Not Show Update", err)
+		_ = app.showError(window, "Could Not Show Update", err)
 		return
 	}
 	if shouldOpen {
 		if err := mygo.Shell.OpenExternal(releasesURL + "/tag/" + latest); err != nil {
-			_ = a.showError(window, "Could Not Open Release", err)
+			_ = app.showError(window, "Could Not Open Release", err)
 		}
 	}
 }

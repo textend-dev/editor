@@ -9,9 +9,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/document"
 	"github.com/xueelf/textend/internal/fileio"
 	"github.com/xueelf/textend/internal/settings"
+	"github.com/xueelf/textend/internal/text"
 	"github.com/xueelf/textend/internal/theme"
 )
 
@@ -92,13 +92,13 @@ func (a *App) setTheme(win *mygo.Window, id string) error {
 	}
 	wasDirty := doc.IsDirty()
 	buffer := doc.Editor.Buffer
-	text := document.BufferText(buffer)
-	edit, err := a.settings.ThemeEdit(text, id)
+	source := text.WithLineEndings(buffer)
+	edit, err := a.settings.ThemeEdit(source, id)
 	if err != nil {
 		return a.showError(win, "Could not Change Theme", err)
 	}
-	if edit.Changes(text) {
-		applySettingsEdit(buffer, text, edit)
+	if edit.Changes(source) {
+		applySettingsEdit(buffer, source, edit)
 		a.invalidateWindow()
 	}
 	if wasDirty {
@@ -110,14 +110,14 @@ func (a *App) setTheme(win *mygo.Window, id string) error {
 }
 
 // applySettingsEdit 将 JSON 的磁盘字节范围转换为缓冲区中以 LF 计的偏移。
-func applySettingsEdit(buffer *editor.Buffer, text string, edit settings.TextEdit) {
-	start := edit.Start - strings.Count(text[:edit.Start], "\r\n")
-	end := edit.End - strings.Count(text[:edit.End], "\r\n")
+func applySettingsEdit(buffer *editor.Buffer, source string, edit settings.TextEdit) {
+	start := edit.Start - strings.Count(source[:edit.Start], "\r\n")
+	end := edit.End - strings.Count(source[:edit.End], "\r\n")
 	buffer.Edit(editor.Edit{Start: start, End: end, Text: edit.Text})
 }
 
 // isSettingsFile 按当前软链接目标识别配置文件。
-func (a *App) isSettingsFile(doc *document.Document) bool {
+func (a *App) isSettingsFile(doc *text.Document) bool {
 	if doc == nil || doc.Path == "" {
 		return false
 	}
@@ -130,7 +130,7 @@ func (a *App) isSettingsFile(doc *document.Document) bool {
 }
 
 // onDocumentSynced 在文档内容和磁盘确认同步后刷新应用使用的配置。
-func (a *App) onDocumentSynced(doc *document.Document) {
+func (a *App) onDocumentSynced(doc *text.Document) {
 	if !a.isSettingsFile(doc) {
 		return
 	}

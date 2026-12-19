@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 const (
@@ -65,21 +65,21 @@ func (a *App) tabSidebar() {
 
 // tabList 绘制纵向滚动、支持拖拽重排的标签列表。活动标签变化时自动滚进视口。
 func (a *App) tabList() {
-	items := func() []*document.Document {
+	items := func() []*text.Document {
 		a.documentRevision.Get()
 		return a.documents.Documents()
 	}
-	list := ui.List(items, func(doc *document.Document) *document.Document { return doc }, a.tabRow).
+	list := ui.List(items, func(doc *text.Document) *text.Document { return doc }, a.tabRow).
 		RowHeight(tabRowHeight).
 		Reorder(a.documents.Reorder).
 		Style(style.Grow(1), style.Width(style.Fill)).
 		KeepFocus()
 	list.Scrollbars(false)
 
-	ui.Watch(func() *document.Document {
+	ui.Watch(func() *text.Document {
 		a.documentRevision.Get()
 		return a.documents.Active()
-	}, func(doc, _ *document.Document) {
+	}, func(doc, _ *text.Document) {
 		if index := slices.Index(a.documents.Documents(), doc); index >= 0 {
 			list.ScrollTo(index, 0)
 		}
@@ -87,7 +87,7 @@ func (a *App) tabList() {
 }
 
 // tabRow 绘制整行标签，文件名样式反映未保存、文件缺失和只读状态。
-func (a *App) tabRow(doc *document.Document, listRow ui.ListRow) {
+func (a *App) tabRow(doc *text.Document, listRow ui.ListRow) {
 	isHovered := ui.NewSignal(false)
 	isActive := func() bool {
 		a.documentRevision.Get()
@@ -175,7 +175,7 @@ func (a *App) tabRow(doc *document.Document, listRow ui.ListRow) {
 }
 
 // tabClose 绘制选中或悬停行的关闭按钮，保留最后一个空白标签的点击反馈。
-func (a *App) tabClose(doc *document.Document) {
+func (a *App) tabClose(doc *text.Document) {
 	canClose := ui.NewMemo(func() bool {
 		a.documentRevision.Get()
 		doc.Editor.Version()
@@ -203,7 +203,7 @@ func (a *App) tabClose(doc *document.Document) {
 }
 
 // tabMenu 注册右键菜单，并按打开菜单时的标签顺序禁用不可用的操作。
-func (a *App) tabMenu(menu *ui.Menu, doc *document.Document, index int) {
+func (a *App) tabMenu(menu *ui.Menu, doc *text.Document, index int) {
 	count := a.documents.Count()
 	menu.Item("Close").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { _ = a.closeTab(nil, doc) })
 	menu.Item("Close Others").Disabled(count <= 1).OnClick(func() { _ = a.closeOtherTabs(nil, doc) })

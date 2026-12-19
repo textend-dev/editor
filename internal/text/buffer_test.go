@@ -1,4 +1,4 @@
-package document
+package text
 
 import (
 	"strings"
@@ -40,10 +40,10 @@ func TestReloadTextPreservesView(t *testing.T) {
 	if matches, _ := state.FindMatches(); matches != 2 || state.Selection() != selection || state.ScrollX() != x || state.ScrollY() != y {
 		t.Errorf("after reload: matches=%d, selection=%v, scroll=(%g,%g), want 2, %v, (%g,%g)", matches, state.Selection(), state.ScrollX(), state.ScrollY(), selection, x, y)
 	}
-	if BufferText(state.Buffer) != updated || doc.IsDirty() {
+	if WithLineEndings(state.Buffer) != updated || doc.IsDirty() {
 		t.Fatal("reload did not adopt the new disk contents and line endings")
 	}
-	if !state.Buffer.Undo() || BufferText(state.Buffer) != original || !doc.IsDirty() {
+	if !state.Buffer.Undo() || WithLineEndings(state.Buffer) != original || !doc.IsDirty() {
 		t.Fatal("one undo should restore the original text and mixed line endings")
 	}
 }

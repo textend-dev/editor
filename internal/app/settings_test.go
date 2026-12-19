@@ -13,8 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/document"
 	"github.com/xueelf/textend/internal/settings"
+	"github.com/xueelf/textend/internal/text"
 )
 
 func TestRestoreStartupSettings(t *testing.T) {
@@ -359,7 +359,7 @@ func TestThemeCommandPreservesSavedSettingsUndoHistory(t *testing.T) {
 	}
 	assertBuffer := func(want string, wantDirty bool) {
 		t.Helper()
-		if actual := document.BufferText(tab.Editor.Buffer); actual != want || tab.IsDirty() != wantDirty {
+		if actual := text.WithLineEndings(tab.Editor.Buffer); actual != want || tab.IsDirty() != wantDirty {
 			t.Fatalf("settings buffer = %q, dirty = %v, want %q, dirty = %v", actual, tab.IsDirty(), want, wantDirty)
 		}
 	}
@@ -428,15 +428,15 @@ func TestSetThemePreservesDirtySettingsSelectionAndLineEndings(t *testing.T) {
 	}
 	readText := func() string {
 		t.Helper()
-		var text bytes.Buffer
-		if _, err := buffer.WriteTo(&text); err != nil {
+		var actual bytes.Buffer
+		if _, err := buffer.WriteTo(&actual); err != nil {
 			t.Fatal(err)
 		}
-		return text.String()
+		return actual.String()
 	}
 	expected := strings.Replace(precedingEdit, "ayu-light", "ayu-mirage", 1)
-	if text := readText(); text != expected {
-		t.Errorf("patched buffer = %q, want %q", text, expected)
+	if actual := readText(); actual != expected {
+		t.Errorf("patched buffer = %q, want %q", actual, expected)
 	}
 	if !buffer.Undo() || readText() != precedingEdit {
 		t.Fatalf("undo of theme patch should preserve previous edit and its line endings")

@@ -1,4 +1,4 @@
-package document
+package text
 
 import (
 	"bytes"
@@ -100,9 +100,9 @@ func EncodingLabel(doc *Document) string {
 	return doc.Encoding
 }
 
-// decodeDocument 自动检测 BOM、UTF-8 或 UTF-16；其余非 UTF-8 字节按
+// decodeAuto 自动检测 BOM、UTF-8 或 UTF-16；其余非 UTF-8 字节按
 // ISO-8859-1 逐字节映射，保证未修改字节在普通保存时可原样写回。
-func decodeDocument(data []byte) (text, encodingID string, hasBOM bool) {
+func decodeAuto(data []byte) (text, encodingID string, hasBOM bool) {
 	switch {
 	case bytes.HasPrefix(data, []byte(utf8BOM)):
 		encodingID = "UTF-8"
@@ -217,8 +217,8 @@ func encodeText(text []byte, encodingID string, hasBOM bool) ([]byte, error) {
 	}
 }
 
-// DecodeDiskBytes 按当前文档的编码读取磁盘正文，并报告是否含有 BOM。
-func DecodeDiskBytes(encodingID string, data []byte) (string, bool, error) {
+// Decode 按指定编码解码正文，并报告是否含有 BOM。
+func Decode(encodingID string, data []byte) (string, bool, error) {
 	info, ok := FindEncoding(encodingID)
 	if !ok {
 		return "", false, fmt.Errorf("document: unsupported encoding %q", encodingID)

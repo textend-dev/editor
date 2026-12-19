@@ -10,35 +10,37 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // applyLineEnding 在行尾转换后刷新状态栏和标签。
-func (a *App) applyLineEnding(doc *document.Document, ending string) {
+func (a *App) applyLineEnding(doc *text.Document, ending string) {
 	if doc != nil && doc.ConvertLineEndings(ending) {
 		a.invalidateWindow()
 	}
 }
 
 // applyDocumentEncoding 对当前活动文档应用编码（重开、预设或另存）。
-func (a *App) applyDocumentEncoding(win *mygo.Window, isSave bool, encodingID string) error {
-	doc := a.documents.Active()
+func (app *App) applyDocumentEncoding(win *mygo.Window, isSave bool, encodingID string) error {
+	doc := app.session.Active()
+
 	if doc == nil || doc.Editor.ReadOnly {
 		return nil
 	}
 	if isSave {
-		_, err := a.saveDocument(win, doc, encodingID)
+		_, err := app.saveDocument(win, doc, encodingID)
 		return err
 	}
 	if doc.Path == "" {
-		if info, ok := document.FindEncoding(encodingID); ok {
+		if info, ok := text.FindEncoding(encodingID); ok {
 			doc.SetEncodingPreset(info)
 		}
 		return nil
 	}
-	if err := a.documents.ReopenWithEncoding(doc, encodingID); err != nil {
-		return a.showError(win, "Could not Reopen with Encoding", err)
+	if err := doc.ReopenWithEncoding(encodingID); err != nil {
+		return app.showError(win, "Could not Reopen with Encoding", err)
 	}
+	app.session.notify()
 	return nil
 }
 
@@ -102,7 +104,7 @@ func (a *App) openDocument(win *mygo.Window, path, errorTitle string) error {
 }
 
 // recordRecent 只记录用户主动打开或另存的文件。历史写入失败不影响文件操作。
-func (a *App) recordRecent(doc *document.Document) {
+func (a *App) recordRecent(doc *text.Document) {
 	if a.isSettingsFile(doc) {
 		return
 	}
@@ -132,7 +134,7 @@ func (a *App) saveActiveAs(win *mygo.Window) error {
 }
 
 // saveDocument 保存文档，encodingID 为空时保留当前编码。
-func (a *App) saveDocument(win *mygo.Window, doc *document.Document, encodingID string) (bool, error) {
+func (a *App) saveDocument(win *mygo.Window, doc *text.Document, encodingID string) (bool, error) {
 	if doc.Path == "" || doc.Editor.ReadOnly {
 		return a.saveDocumentAs(win, doc, encodingID)
 	}
@@ -140,7 +142,7 @@ func (a *App) saveDocument(win *mygo.Window, doc *document.Document, encodingID 
 }
 
 // saveOriginal 核对原路径的磁盘版本。saveAsPath 是已在系统另存窗口确认的目标。
-func (a *App) saveOriginal(win *mygo.Window, doc *document.Document, encodingID, saveAsPath string) (bool, error) {
+func (a *App) saveOriginal(win *mygo.Window, doc *text.Document, encodingID, saveAsPath string) (bool, error) {
 	title := "Could not Save"
 	if encodingID != "" && saveAsPath == "" {
 		title = "Could not Save with Encoding"
@@ -154,7 +156,7 @@ func (a *App) saveOriginal(win *mygo.Window, doc *document.Document, encodingID,
 	case isDiskFileMissing(err):
 		return a.saveDocumentAs(win, doc, encodingID)
 	case errors.Is(err, os.ErrPermission):
-		err = fmt.Errorf("%w: %w", document.ErrFileAccessDenied, err)
+		err = fmt.Errorf("%w: %w", text.ErrFileAccessDenied, err)
 	}
 	if err != nil {
 		return a.finishSave(win, doc, title, err)
@@ -175,7 +177,7 @@ func (a *App) saveOriginal(win *mygo.Window, doc *document.Document, encodingID,
 }
 
 // saveDocumentAs 用原生对话框选择路径。encodingID 为空时沿用当前编码。
-func (a *App) saveDocumentAs(win *mygo.Window, doc *document.Document, encodingID string) (bool, error) {
+func (a *App) saveDocumentAs(win *mygo.Window, doc *text.Document, encodingID string) (bool, error) {
 	if !doc.CanSaveAs() {
 		return false, nil
 	}
@@ -201,7 +203,7 @@ func (a *App) saveDocumentAs(win *mygo.Window, doc *document.Document, encodingI
 }
 
 // writeSaveAs 写入已确认的目标，或聚焦已打开该目标的标签。
-func (a *App) writeSaveAs(win *mygo.Window, doc *document.Document, path, encodingID string) (bool, error) {
+func (a *App) writeSaveAs(win *mygo.Window, doc *text.Document, path, encodingID string) (bool, error) {
 	_, isAlreadyOpen, err := a.documents.SaveAs(doc, path, encodingID)
 	if isAlreadyOpen {
 		return false, nil
@@ -213,8 +215,8 @@ func (a *App) writeSaveAs(win *mygo.Window, doc *document.Document, path, encodi
 }
 
 // finishSave 统一显示保存失败，并在成功后更新监听和通知同步结果。
-func (a *App) finishSave(win *mygo.Window, doc *document.Document, title string, err error) (bool, error) {
-	if errors.Is(err, document.ErrFileAccessDenied) {
+func (a *App) finishSave(win *mygo.Window, doc *text.Document, title string, err error) (bool, error) {
+	if errors.Is(err, text.ErrFileAccessDenied) {
 		// 写入前确认权限不足，使用文件的只读提示。
 		a.applyDiskAccessFailure(doc, err)
 		return a.showFileAccessWarning(win, doc)
@@ -228,14 +230,16 @@ func (a *App) finishSave(win *mygo.Window, doc *document.Document, title string,
 }
 
 // detectActiveEncoding 重新检测当前活动文件的编码。
-func (a *App) detectActiveEncoding(win *mygo.Window) error {
-	doc := a.documents.Active()
+func (app *App) detectActiveEncoding(win *mygo.Window) error {
+	doc := app.session.Active()
+
 	if doc == nil || doc.Path == "" || doc.Editor.ReadOnly {
 		return nil
 	}
-	if err := a.documents.DetectEncoding(doc); err != nil {
-		return a.showError(win, "Could not Detect Encoding", err)
+	if err := doc.ReopenWithEncoding(""); err != nil {
+		return app.showError(win, "Could not Detect Encoding", err)
 	}
+	app.session.notify()
 	return nil
 }
 

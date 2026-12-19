@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
-	"github.com/xueelf/textend/internal/document"
 	"github.com/xueelf/textend/internal/fileio"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // watchFunc 订阅一个路径的文件变更。
@@ -14,7 +14,7 @@ type watchFunc func(path string, onChange func()) (stop func(), err error)
 
 // watchEntry 记录一个打开文档的关联监听路径及其释放函数。
 type watchEntry struct {
-	document *document.Document
+	document *text.Document
 	path     string
 	stop     func()
 }
@@ -29,7 +29,7 @@ func (entry *watchEntry) close() {
 // diskVersion 是一次磁盘读取取得的正文和对应指纹。
 type diskVersion struct {
 	text  string
-	stamp document.FileStamp
+	stamp text.Stamp
 }
 
 // diskCheckResult 表示保存前核对后如何继续。
@@ -42,12 +42,12 @@ const (
 )
 
 // watchDocument 监听文档路径。另存为改变路径后，先建立新监听，再释放旧监听。
-func (a *App) watchDocument(doc *document.Document) {
+func (a *App) watchDocument(doc *text.Document) {
 	a.registerDocumentWatch(doc, "")
 }
 
 // registerDocumentWatch 从指定祖先重新监听时，还会用正文补查重新注册前的改动。
-func (a *App) registerDocumentWatch(doc *document.Document, watchRoot string) {
+func (a *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
 	if doc == nil || doc.Path == "" {
 		return
 	}
@@ -92,7 +92,7 @@ func (a *App) registerDocumentWatch(doc *document.Document, watchRoot string) {
 }
 
 // unwatchDocument 停止指定文档的文件监听。
-func (a *App) unwatchDocument(doc *document.Document) {
+func (a *App) unwatchDocument(doc *text.Document) {
 	entry := a.watchers[doc]
 	delete(a.watchers, doc)
 	entry.close()
@@ -125,15 +125,15 @@ func (a *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo)
 	if err != nil {
 		return diskVersion{}, err
 	}
-	text, hasBOM, err := document.DecodeDiskBytes(encodingID, data)
+	body, hasBOM, err := text.Decode(encodingID, data)
 	if err != nil {
 		return diskVersion{}, err
 	}
-	return diskVersion{text: text, stamp: document.NewFileStamp(info, text, hasBOM)}, nil
+	return diskVersion{text: body, stamp: text.NewStamp(info, body, hasBOM)}, nil
 }
 
 // handleDiskChange 处理监听发现的磁盘变化，区分文件缺失与权限不足。
-func (a *App) handleDiskChange(doc *document.Document, path string) {
+func (a *App) handleDiskChange(doc *text.Document, path string) {
 	if doc.Path != path || !a.documents.Contains(doc) {
 		return
 	}
@@ -147,7 +147,7 @@ func (a *App) handleDiskChange(doc *document.Document, path string) {
 }
 
 // applyDiskAccessFailure 共用监听与激活检查的文件状态更新，保留已有正文。
-func (a *App) applyDiskAccessFailure(doc *document.Document, err error) {
+func (a *App) applyDiskAccessFailure(doc *text.Document, err error) {
 	switch {
 	case isDiskFileMissing(err):
 		doc.DiskChangePending = false
@@ -156,7 +156,7 @@ func (a *App) applyDiskAccessFailure(doc *document.Document, err error) {
 		}
 		doc.Missing = true
 		doc.SetAccessLocked(false)
-		doc.HasPendingFileReadWarning = !doc.HasFileContents()
+		doc.HasPendingAccessWarning = !doc.HasFileContents()
 		a.updateSaveMenu()
 		a.invalidateWindow()
 	case errors.Is(err, os.ErrPermission):
@@ -166,7 +166,7 @@ func (a *App) applyDiskAccessFailure(doc *document.Document, err error) {
 }
 
 // reconcileDiskChange 共用于文件监听和保存前核对，返回本次保存能否继续。
-func (a *App) reconcileDiskChange(win *mygo.Window, doc *document.Document, path string, version diskVersion) (diskCheckResult, error) {
+func (a *App) reconcileDiskChange(win *mygo.Window, doc *text.Document, path string, version diskVersion) (diskCheckResult, error) {
 	a.clearDiskUnavailable(doc)
 
 	if doc.Stamp.Hash == version.stamp.Hash {
@@ -180,7 +180,7 @@ func (a *App) reconcileDiskChange(win *mygo.Window, doc *document.Document, path
 	}
 
 	choice := classifyDiskChange(doc.IsDirty(), version.text, func() string {
-		return document.BufferText(doc.Editor.Buffer)
+		return text.WithLineEndings(doc.Editor.Buffer)
 	})
 	result := diskCheckSynced
 	if choice == diskChangeNeedsConfirmation {
@@ -222,10 +222,10 @@ func (a *App) reconcileDiskChange(win *mygo.Window, doc *document.Document, path
 }
 
 // clearDiskUnavailable 在确认文件可读写后恢复标签的可用状态。
-func (a *App) clearDiskUnavailable(doc *document.Document) {
+func (a *App) clearDiskUnavailable(doc *text.Document) {
 	if doc.Missing || doc.Editor.ReadOnly {
 		doc.Missing = false
-		doc.HasPendingFileReadWarning = false
+		doc.HasPendingAccessWarning = false
 		doc.SetAccessLocked(false)
 		a.updateSaveMenu()
 		a.invalidateWindow()
@@ -244,7 +244,7 @@ func classifyDiskChange(isDirty bool, diskText string, currentText func() string
 }
 
 // lockFileAccess 将权限错误反映到现有标签和编辑器，保留正文与草稿。
-func (a *App) lockFileAccess(doc *document.Document) {
+func (a *App) lockFileAccess(doc *text.Document) {
 	if !doc.Editor.ReadOnly {
 		doc.Missing = false
 		doc.SetAccessLocked(true)
@@ -254,7 +254,7 @@ func (a *App) lockFileAccess(doc *document.Document) {
 }
 
 // canShowFileDialog 要求文件所在的标签和窗口同时激活。
-func (a *App) canShowFileDialog(doc *document.Document) bool {
+func (a *App) canShowFileDialog(doc *text.Document) bool {
 	return !a.isQuitting && a.documents.Active() == doc && a.windowHasFocus()
 }
 
@@ -283,11 +283,11 @@ func (a *App) checkActiveFile() {
 }
 
 // showFileAccessWarning 只为活动标签显示一次原生提示，并返回另存为的结果。
-func (a *App) showFileAccessWarning(win *mygo.Window, doc *document.Document) (bool, error) {
-	if a.isFileDialogOpen || !doc.HasPendingFileReadWarning || !a.canShowFileDialog(doc) {
+func (a *App) showFileAccessWarning(win *mygo.Window, doc *text.Document) (bool, error) {
+	if a.isFileDialogOpen || !doc.HasPendingAccessWarning || !a.canShowFileDialog(doc) {
 		return false, nil
 	}
-	doc.HasPendingFileReadWarning = false
+	doc.HasPendingAccessWarning = false
 	path := doc.Path
 	hasContents := doc.HasFileContents()
 	a.isFileDialogOpen = true
@@ -308,7 +308,7 @@ func (a *App) showFileAccessWarning(win *mygo.Window, doc *document.Document) (b
 }
 
 // acceptDiskChange 接受磁盘基线和 BOM，按选择重载正文或保留草稿。
-func (a *App) acceptDiskChange(doc *document.Document, diskText string, diskStamp document.FileStamp, choice diskChangeChoice) {
+func (a *App) acceptDiskChange(doc *text.Document, diskText string, diskStamp text.Stamp, choice diskChangeChoice) {
 	switch choice {
 	case diskChangeReload:
 		// 更新磁盘基线前区分真实空文件与空占位。首次读到正文时，空占位不进入撤销历史。
@@ -319,7 +319,7 @@ func (a *App) acceptDiskChange(doc *document.Document, diskText string, diskStam
 		}
 	case diskChangeAlreadyMatched, diskChangeKeepChanges:
 		// 系统确认框等待期间，正文可能已变。
-		doc.IsMarkedDirty = choice == diskChangeKeepChanges && document.BufferText(doc.Editor.Buffer) != diskText
+		doc.IsMarkedDirty = choice == diskChangeKeepChanges && text.WithLineEndings(doc.Editor.Buffer) != diskText
 		if !doc.IsMarkedDirty {
 			doc.Editor.Buffer.MarkSaved()
 		}

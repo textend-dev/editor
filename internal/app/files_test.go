@@ -376,9 +376,7 @@ func TestWritePermissionLossLocksTabAndKeepsDraft(t *testing.T) {
 			buffer := doc.Editor.Buffer
 			buffer.Set(draft)
 			if trigger == "tab activation" {
-				if _, err := a.documents.New(); err != nil {
-					t.Fatal(err)
-				}
+				a.session.New()
 			}
 			removeWritePermission(t, path)
 			if trigger == "tab activation" {

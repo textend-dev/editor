@@ -1,4 +1,4 @@
-package document
+package text
 
 import (
 	"bytes"
@@ -17,8 +17,8 @@ var ErrNoPath = errors.New("document: no save path")
 // ErrFileAccessDenied 表示文件权限不足，未进入普通保存的写入阶段。
 var ErrFileAccessDenied = fmt.Errorf("file access denied: %w", os.ErrPermission)
 
-// RestoreState 是从会话恢复文本页所需的内容与磁盘基线。
-type RestoreState struct {
+// Content 保存新建、打开或恢复文档时载入的正文、格式与磁盘基线。
+type Content struct {
 	TabID string
 	Path  string
 	// Text 是调用方已准备好的缓冲区文本，包含逐行行尾。
@@ -28,59 +28,59 @@ type RestoreState struct {
 	Dirty             bool
 	Missing           bool
 	AccessLocked      bool
-	Stamp             FileStamp
+	Stamp             Stamp
 	DiskChangePending bool
 }
 
 // Read 读取已解析的路径。指定编码时按用户选择解码，否则检测编码。
-func Read(path, encoding string) (RestoreState, error) {
+func Read(path, encoding string) (Content, error) {
 	data, info, err := fileio.ReadRegular(path)
 
 	if err != nil {
-		return RestoreState{}, fmt.Errorf("document: open %q: %w", path, err)
+		return Content{}, fmt.Errorf("document: open %q: %w", path, err)
 	}
-	state := RestoreState{Path: path}
+	content := Content{Path: path}
 	var diskBOM bool
 
 	if encoding == "" {
-		state.Text, state.Encoding, state.BOM = decodeDocument(data)
-		diskBOM = state.BOM
+		content.Text, content.Encoding, content.BOM = decodeAuto(data)
+		diskBOM = content.BOM
 	} else {
 		format, ok := FindEncoding(encoding)
 
 		if !ok {
-			return RestoreState{}, fmt.Errorf("document: unsupported encoding %q", encoding)
+			return Content{}, fmt.Errorf("document: unsupported encoding %q", encoding)
 		}
-		state.Text, diskBOM, err = decodeWith(format, data)
+		content.Text, diskBOM, err = decodeWith(format, data)
 
 		if err != nil {
-			return RestoreState{}, err
+			return Content{}, err
 		}
-		state.Encoding, state.BOM = format.preset()
+		content.Encoding, content.BOM = format.preset()
 		// UTF-8 有独立的 BOM 选项，重开 UTF-16 时保留原文件的 BOM。
-		state.BOM = state.BOM || (diskBOM && format.ID != "UTF-8")
+		content.BOM = content.BOM || (diskBOM && format.ID != "UTF-8")
 	}
-	state.Stamp = NewFileStamp(info, state.Text, diskBOM)
+	content.Stamp = NewStamp(info, content.Text, diskBOM)
 	_, accessErr := fileio.CheckAccess(path)
-	state.AccessLocked = errors.Is(accessErr, os.ErrPermission)
-	return state, nil
+	content.AccessLocked = errors.Is(accessErr, os.ErrPermission)
+	return content, nil
 }
 
 // Load 将已解码的文件或草稿交给当前编辑器，保留已挂载的 State。
-func (doc *Document) Load(state RestoreState) {
-	doc.Path = state.Path
+func (doc *Document) Load(content Content) {
+	doc.Path = content.Path
 	doc.DisplayName = "Untitled"
 
-	if state.Path != "" {
-		doc.DisplayName = filepath.Base(state.Path)
+	if content.Path != "" {
+		doc.DisplayName = filepath.Base(content.Path)
 	}
-	doc.Editor.Buffer = editor.NewBuffer(state.Text)
-	doc.setDiskBaseline(state.Stamp, state.Encoding, state.BOM)
-	doc.IsMarkedDirty = state.Dirty
-	doc.Missing = state.Missing
-	doc.DiskChangePending = state.DiskChangePending
-	doc.Editor.ReadOnly = state.AccessLocked
-	doc.HasPendingFileReadWarning = state.AccessLocked
+	doc.Editor.Buffer = editor.NewBuffer(content.Text)
+	doc.setDiskBaseline(content.Stamp, content.Encoding, content.BOM)
+	doc.IsMarkedDirty = content.Dirty
+	doc.Missing = content.Missing
+	doc.DiskChangePending = content.DiskChangePending
+	doc.Editor.ReadOnly = content.AccessLocked
+	doc.HasPendingAccessWarning = content.AccessLocked
 	doc.Editor.Refresh()
 }
 
@@ -92,13 +92,13 @@ func (doc *Document) ReopenWithEncoding(encodingID string) error {
 	if doc.Editor.ReadOnly {
 		return fmt.Errorf("document: reopen %q: %w", doc.Path, os.ErrPermission)
 	}
-	state, err := Read(doc.Path, encodingID)
+	content, err := Read(doc.Path, encodingID)
 
 	if err != nil {
 		return err
 	}
-	doc.Editor.Buffer.Reset(state.Text)
-	doc.setDiskBaseline(state.Stamp, state.Encoding, state.BOM)
+	doc.Editor.Buffer.Reset(content.Text)
+	doc.setDiskBaseline(content.Stamp, content.Encoding, content.BOM)
 	doc.Editor.Refresh()
 	return nil
 }
@@ -188,22 +188,22 @@ func (doc *Document) SaveAs(path, encodingID string) error {
 // Big5、CP932 有些字符对应多种字节写法。编辑后保存会重新编码全文，未改字符的字节写法也可能改变。
 // 等 MyGo 公开实际编辑和撤销范围后，才能识别未改部分并保留其原始字节。
 // https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/buffer.go#L856-L881
-func writeDocument(buffer *editor.Buffer, path, encodingID string, hasBOM bool, writeFile func(string, []byte) error) (FileStamp, error) {
+func writeDocument(buffer *editor.Buffer, path, encodingID string, hasBOM bool, writeFile func(string, []byte) error) (Stamp, error) {
 	snapshot := buffer.Snapshot()
 	var text bytes.Buffer
 	text.Grow(snapshot.Len() + snapshot.LineCount() - 1)
 
 	if _, err := snapshot.WriteTo(&text); err != nil {
-		return FileStamp{}, fmt.Errorf("document: encode: %w", err)
+		return Stamp{}, fmt.Errorf("document: encode: %w", err)
 	}
 	data, err := encodeText(text.Bytes(), encodingID, hasBOM)
 
 	if err != nil {
-		return FileStamp{}, err
+		return Stamp{}, err
 	}
 	if err := writeFile(path, data); err != nil {
-		return FileStamp{}, fmt.Errorf("document: save %q: %w", path, err)
+		return Stamp{}, fmt.Errorf("document: save %q: %w", path, err)
 	}
 	info, _ := os.Stat(path)
-	return newFileStamp(info, text.Bytes(), hasBOM), nil
+	return newStamp(info, text.Bytes(), hasBOM), nil
 }

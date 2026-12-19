@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
-	"github.com/xueelf/textend/internal/session"
+	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/xueelf/textend/internal/text"
 )
 
 type fakeDialogs struct {
@@ -29,67 +29,69 @@ type fakeDialogs struct {
 }
 
 // Open 返回测试预设的打开路径。
-func (f *fakeDialogs) Open(*mygo.Window) (string, error) {
-	return f.openPath, nil
+func (dialogs *fakeDialogs) Open(*mygo.Window) (string, error) {
+	return dialogs.openPath, nil
 }
 
 // Save 记录建议路径，允许测试模拟另存窗口打开期间的变化。
-func (f *fakeDialogs) Save(_ *mygo.Window, defaultPath string) (string, error) {
-	f.saveDefaultPath = defaultPath
-	if f.beforeSave != nil {
-		f.beforeSave()
+func (dialogs *fakeDialogs) Save(_ *mygo.Window, defaultPath string) (string, error) {
+	dialogs.saveDefaultPath = defaultPath
+
+	if dialogs.beforeSave != nil {
+		dialogs.beforeSave()
 	}
-	return f.savePath, nil
+	return dialogs.savePath, nil
 }
 
 // ConfirmClose 按顺序返回预设的关闭选项，未指定时取消关闭。
-func (f *fakeDialogs) ConfirmClose(_ *mygo.Window, name string) (closeChoice, error) {
-	if f.beforeClose != nil {
-		f.beforeClose(name)
+func (dialogs *fakeDialogs) ConfirmClose(_ *mygo.Window, name string) (closeChoice, error) {
+	if dialogs.beforeClose != nil {
+		dialogs.beforeClose(name)
 	}
-	if len(f.closeChoices) == 0 {
+	if len(dialogs.closeChoices) == 0 {
 		return closeCancel, nil
 	}
-	choice := f.closeChoices[0]
-	f.closeChoices = f.closeChoices[1:]
+	choice := dialogs.closeChoices[0]
+	dialogs.closeChoices = dialogs.closeChoices[1:]
 	return choice, nil
 }
 
 // ConfirmDiskChange 记录磁盘冲突提示，按顺序返回预设的选择。
-func (f *fakeDialogs) ConfirmDiskChange(*mygo.Window, string) (diskChangeChoice, error) {
-	f.diskChangePrompts++
-	if f.diskChangeError != nil {
-		return diskChangeKeepChanges, f.diskChangeError
+func (dialogs *fakeDialogs) ConfirmDiskChange(*mygo.Window, string) (diskChangeChoice, error) {
+	dialogs.diskChangePrompts++
+
+	if dialogs.diskChangeError != nil {
+		return diskChangeKeepChanges, dialogs.diskChangeError
 	}
-	if len(f.diskChangeChoices) == 0 {
+	if len(dialogs.diskChangeChoices) == 0 {
 		return diskChangeKeepChanges, nil
 	}
-	choice := f.diskChangeChoices[0]
-	f.diskChangeChoices = f.diskChangeChoices[1:]
+	choice := dialogs.diskChangeChoices[0]
+	dialogs.diskChangeChoices = dialogs.diskChangeChoices[1:]
 	return choice, nil
 }
 
 // ConfirmFileReadFailure 记录提示时文档是否有可用正文。
-func (f *fakeDialogs) ConfirmFileReadFailure(_ *mygo.Window, _ string, _ bool, hasContents bool) (fileReadChoice, error) {
-	f.fileReadPrompts = append(f.fileReadPrompts, hasContents)
-	return f.fileReadChoice, nil
+func (dialogs *fakeDialogs) ConfirmFileReadFailure(_ *mygo.Window, _ string, _ bool, hasContents bool) (fileReadChoice, error) {
+	dialogs.fileReadPrompts = append(dialogs.fileReadPrompts, hasContents)
+	return dialogs.fileReadChoice, nil
 }
 
 // ShowSettingsError 记录设置错误，并模拟用户是否选择恢复默认值。
-func (f *fakeDialogs) ShowSettingsError(_ string, _ error, isRestoreAvailable bool) (bool, error) {
-	f.settingsRestorePrompts = append(f.settingsRestorePrompts, isRestoreAvailable)
-	return isRestoreAvailable && f.isSettingsRestoreSelected, nil
+func (dialogs *fakeDialogs) ShowSettingsError(_ string, _ error, isRestoreAvailable bool) (bool, error) {
+	dialogs.settingsRestorePrompts = append(dialogs.settingsRestorePrompts, isRestoreAvailable)
+	return isRestoreAvailable && dialogs.isSettingsRestoreSelected, nil
 }
 
 // ShowUpdate 记录显示的版本并关闭提示。
-func (f *fakeDialogs) ShowUpdate(_ *mygo.Window, _, latest string) (bool, error) {
-	f.updatePrompts = append(f.updatePrompts, latest)
+func (dialogs *fakeDialogs) ShowUpdate(_ *mygo.Window, _, latest string) (bool, error) {
+	dialogs.updatePrompts = append(dialogs.updatePrompts, latest)
 	return false, nil
 }
 
 // Error 保留错误标题和内容供测试核对。
-func (f *fakeDialogs) Error(_ *mygo.Window, title string, err error) error {
-	f.errors = append(f.errors, title+": "+err.Error())
+func (dialogs *fakeDialogs) Error(_ *mygo.Window, title string, err error) error {
+	dialogs.errors = append(dialogs.errors, title+": "+err.Error())
 	return nil
 }
 
@@ -107,18 +109,19 @@ func newFakeWatcherHub() *fakeWatcherHub {
 }
 
 // watch 记录路径回调，并返回用于核对取消订阅次数的函数。
-func (h *fakeWatcherHub) watch(path string, onChange func()) (func(), error) {
-	h.callbacks[path] = onChange
+func (hub *fakeWatcherHub) watch(path string, onChange func()) (func(), error) {
+	hub.callbacks[path] = onChange
 	return func() {
-		h.unwatched[path]++
-		delete(h.callbacks, path)
+		hub.unwatched[path]++
+		delete(hub.callbacks, path)
 	}, nil
 }
 
 // notify 向指定路径投递一次文件变化事件，未注册监听时使测试失败。
-func (h *fakeWatcherHub) notify(t *testing.T, path string) {
+func (hub *fakeWatcherHub) notify(t *testing.T, path string) {
 	t.Helper()
-	callback := h.callbacks[path]
+	callback := hub.callbacks[path]
+
 	if callback == nil {
 		t.Fatalf("no active watcher for %q", path)
 	}
@@ -128,22 +131,23 @@ func (h *fakeWatcherHub) notify(t *testing.T, path string) {
 // newTestApp 使用临时目录和模拟对话框创建测试应用。
 func newTestApp(t *testing.T) (*App, *fakeDialogs) {
 	t.Helper()
-	a := New()
+	app := New()
 	dialogs := &fakeDialogs{}
-	a.dialogs = dialogs
-	a.addRecentDocument = func(string) error { return nil }
-	a.watchFile = newFakeWatcherHub().watch
-	t.Cleanup(a.unwatchAllDocuments)
-	a.settings.SetPath(filepath.Join(t.TempDir(), "settings.json"))
-	a.sessionStore = session.NewStore(filepath.Join(t.TempDir(), "session"))
-	a.prepareStartup()
-	return a, dialogs
+	app.dialogs = dialogs
+	app.addRecentDocument = func(string) error { return nil }
+	app.watchFile = newFakeWatcherHub().watch
+	t.Cleanup(app.unwatchAllDocuments)
+	app.settings.SetPath(filepath.Join(t.TempDir(), "settings.json"))
+	app.sessionStore = hotexit.NewStore(filepath.Join(t.TempDir(), "session"))
+	app.ensureTab()
+	return app, dialogs
 }
 
 // TestOpenRecentMenu 验证打开文件命令后紧跟原生最近文件子菜单。
 func TestOpenRecentMenu(t *testing.T) {
-	a, _ := newTestApp(t)
-	for _, menu := range a.menu().Items() {
+	app, _ := newTestApp(t)
+
+	for _, menu := range app.menu().Items() {
 		if menu.Label != "File" {
 			continue
 		}
@@ -156,42 +160,43 @@ func TestOpenRecentMenu(t *testing.T) {
 	t.Fatal("expected Open Recent after Open File")
 }
 
+// TestReadOnlyTabSaveMenu 验证只读文档的保存和另存菜单是否可用。
 func TestReadOnlyTabSaveMenu(t *testing.T) {
-	a, _ := newTestApp(t)
-	state := document.RestoreState{
-		TabID:        "locked-tab",
+	app, _ := newTestApp(t)
+	doc := app.session.Active()
+	doc.Load(text.Content{
 		Encoding:     "UTF-8",
 		Path:         filepath.Join(t.TempDir(), "locked.txt"),
 		AccessLocked: true,
-	}
-	doc, err := a.documents.Restore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	menu := a.menu()
+	})
+	menu := app.menu()
+
 	for _, label := range []string{saveMenuLabel, saveAsMenuLabel} {
 		if item := menu.ItemByID(label); item == nil || item.IsEnabled() {
 			t.Errorf("%s should be disabled on a read-only tab without contents", label)
 		}
 	}
 	// 已读到的空文件可以另存，恢复时从未读到正文的空标签不可以。
-	doc.Stamp = document.NewFileStamp(nil, "", false)
-	if item := a.menu().ItemByID(saveAsMenuLabel); item == nil || !item.IsEnabled() {
+	doc.Stamp = text.NewStamp(nil, "", false)
+
+	if item := app.menu().ItemByID(saveAsMenuLabel); item == nil || !item.IsEnabled() {
 		t.Fatal("Save As should be enabled on a read-only tab with cached contents")
 	}
 }
 
 // TestSidebarKeepsEditorFocused 验证侧栏空白区、活动标签和新建按钮都保留编辑器焦点。
 func TestSidebarKeepsEditorFocused(t *testing.T) {
-	application, _ := newTestApp(t)
-	tester := ui.NewTester(application.View, 900, 600)
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Frame()
-	editor := application.documents.Active().Editor
+	editor := app.session.Active().Editor
+
 	if !editor.Focused() {
 		t.Fatal("editor should be focused initially")
 	}
 	tester.ClickAt(ui.Point{X: 40, Y: 300})
+
 	if !editor.Focused() {
 		t.Error("clicking empty sidebar area lost editor focus")
 	}
@@ -207,38 +212,42 @@ func TestSidebarKeepsEditorFocused(t *testing.T) {
 
 // TestClickingOtherAreasKeepsEditorFocused 验证静态状态项和状态栏空白区都保留正文焦点。
 func TestClickingOtherAreasKeepsEditorFocused(t *testing.T) {
-	application, _ := newTestApp(t)
-	tester := ui.NewTester(application.View, 900, 600)
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
+
 	for _, label := range []string{"Ln 1, Col 1", "Spaces: 2", "Plain Text"} {
 		if err := tester.Click(label); err != nil {
 			t.Fatal(err)
 		}
-		if !application.documents.Active().Editor.Focused() {
+		if !app.session.Active().Editor.Focused() {
 			t.Fatalf("clicking %q lost editor focus", label)
 		}
 	}
 	tester.ClickAt(ui.Point{X: 200, Y: 585})
 	tester.Type("中文")
-	if got := application.documents.Active().Editor.Buffer.String(); got != "中文" {
+
+	if got := app.session.Active().Editor.Buffer.String(); got != "中文" {
 		t.Fatalf("typing after clicking the empty status area produced %q", got)
 	}
 }
 
 // TestTabMenuKeepsFindFocus 验证退出标签菜单后，输入仍进入查找框。
 func TestTabMenuKeepsFindFocus(t *testing.T) {
-	application, _ := newTestApp(t)
-	tester := ui.NewTester(application.View, 900, 600)
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("find")
 	tester.Key(0, ui.KeyEnter)
+
 	if err := tester.RightClick("Untitled"); err != nil {
 		t.Fatal(err)
 	}
 	tester.CloseMenu()
 	tester.Type("needle")
-	editor := application.documents.Active().Editor
+	editor := app.session.Active().Editor
+
 	if editor.FindQuery().Text != "needle" || editor.Buffer.Len() != 0 {
 		t.Fatal("typing after dismissing the tab menu should stay in the find field")
 	}

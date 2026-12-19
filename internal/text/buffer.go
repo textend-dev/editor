@@ -1,4 +1,4 @@
-package document
+package text
 
 import (
 	"strings"
@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// BufferText 导出缓冲区的完整文本，保留每行原有的行尾。
-func BufferText(buffer *editor.Buffer) string {
+// WithLineEndings 导出缓冲区的完整文本，保留每行原有的行尾。
+func WithLineEndings(buffer *editor.Buffer) string {
 	if buffer == nil {
 		return ""
 	}

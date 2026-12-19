@@ -1,5 +1,5 @@
-// Package document 管理单份文档、编码转换以及原子文件读写。
-package document
+// Package text 管理单份文档、编码转换以及原子文件读写。
+package text
 
 import (
 	"bufio"
@@ -10,28 +10,28 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// FileStamp 记录磁盘文件最后同步时的修改时间、大小、正文摘要和 BOM。
-type FileStamp struct {
+// Stamp 记录磁盘文件最后同步时的修改时间、大小、正文摘要和 BOM。
+type Stamp struct {
 	ModTime int64
 	Size    int64
 	Hash    [32]byte
 	HasBOM  bool
 }
 
-// NewFileStamp 由文件信息、解码后的文本和磁盘 BOM 构造 FileStamp。
-func NewFileStamp(info os.FileInfo, text string, hasBOM bool) FileStamp {
-	return newFileStamp(info, []byte(text), hasBOM)
+// NewStamp 由文件信息、解码后的文本和磁盘 BOM 构造 Stamp。
+func NewStamp(info os.FileInfo, text string, hasBOM bool) Stamp {
+	return newStamp(info, []byte(text), hasBOM)
 }
 
-// newFileStamp 同时支持从保存缓冲区和从磁盘解码得到的正文。
-func newFileStamp(info os.FileInfo, text []byte, hasBOM bool) FileStamp {
+// newStamp 同时支持从保存缓冲区和从磁盘解码得到的正文。
+func newStamp(info os.FileInfo, text []byte, hasBOM bool) Stamp {
 	var modTime, size int64
 
 	if info != nil {
 		modTime = info.ModTime().UnixNano()
 		size = info.Size()
 	}
-	return FileStamp{
+	return Stamp{
 		ModTime: modTime,
 		Size:    size,
 		Hash:    sha256.Sum256(text),
@@ -40,7 +40,7 @@ func newFileStamp(info os.FileInfo, text []byte, hasBOM bool) FileStamp {
 }
 
 // SaveBOMAfter 同步磁盘 BOM，同时保留与原磁盘 BOM 不同的显式保存预设。
-func (stamp FileStamp) SaveBOMAfter(latest FileStamp, saveWithBOM bool) bool {
+func (stamp Stamp) SaveBOMAfter(latest Stamp, saveWithBOM bool) bool {
 	if saveWithBOM != stamp.HasBOM {
 		return saveWithBOM
 	}
@@ -48,7 +48,7 @@ func (stamp FileStamp) SaveBOMAfter(latest FileStamp, saveWithBOM bool) bool {
 }
 
 // SameTimeAndSize 报告磁盘文件的修改时间和大小是否未发生变化。
-func (stamp FileStamp) SameTimeAndSize(info os.FileInfo) bool {
+func (stamp Stamp) SameTimeAndSize(info os.FileInfo) bool {
 	if info == nil {
 		return false
 	}
@@ -56,7 +56,7 @@ func (stamp FileStamp) SameTimeAndSize(info os.FileInfo) bool {
 }
 
 // matchesBuffer 流式比较包含逐行行尾的缓冲区内容与磁盘快照。
-func (stamp FileStamp) matchesBuffer(buffer *editor.Buffer) bool {
+func (stamp Stamp) matchesBuffer(buffer *editor.Buffer) bool {
 	hash := sha256.New()
 	// 复用 WriteTo 写出 LF 文本块时所需的字节缓存。
 	writer := bufio.NewWriter(hash)
@@ -78,14 +78,14 @@ type Document struct {
 	Encoding string
 	BOM      bool
 	// Stamp 是上次从磁盘读取、保存或接受外部更改时的文件指纹。
-	Stamp FileStamp
+	Stamp Stamp
 	// IsMarkedDirty 记录会话草稿或外部冲突留下的未保存状态。常规编辑由 Buffer.Modified 判断。
 	IsMarkedDirty bool
 	Missing       bool
 	// DiskChangePending 表示磁盘版本与未保存正文冲突，等待用户处理。
 	DiskChangePending bool
-	// HasPendingFileReadWarning 表示尚未告知用户文件缺失或权限不足。
-	HasPendingFileReadWarning bool
+	// HasPendingAccessWarning 表示尚未告知用户文件缺失或权限不足。
+	HasPendingAccessWarning bool
 }
 
 // SetEncodingPreset 设置选择器选中的编码及其 BOM 预设，不读取或写入文件。
@@ -94,24 +94,24 @@ func (doc *Document) SetEncodingPreset(info EncodingInfo) {
 }
 
 // SyncDiskStamp 接受最新的磁盘指纹并同步保存用的 BOM。
-func (doc *Document) SyncDiskStamp(stamp FileStamp) {
+func (doc *Document) SyncDiskStamp(stamp Stamp) {
 	doc.BOM = doc.Stamp.SaveBOMAfter(stamp, doc.BOM)
 	doc.Stamp = stamp
 }
 
 // setDiskBaseline 更新已同步的磁盘基线和编码。
-func (doc *Document) setDiskBaseline(stamp FileStamp, encodingID string, hasBOM bool) {
+func (doc *Document) setDiskBaseline(stamp Stamp, encodingID string, hasBOM bool) {
 	doc.Stamp = stamp
 	doc.Encoding = encodingID
 	doc.BOM = hasBOM
 	doc.IsMarkedDirty = false
 	doc.Missing = false
 	doc.DiskChangePending = false
-	doc.HasPendingFileReadWarning = false
+	doc.HasPendingAccessWarning = false
 }
 
 // markSaved 记录已经成功写入磁盘的基线，并保留编辑历史。
-func (doc *Document) markSaved(stamp FileStamp, encodingID string, hasBOM bool) {
+func (doc *Document) markSaved(stamp Stamp, encodingID string, hasBOM bool) {
 	doc.setDiskBaseline(stamp, encodingID, hasBOM)
 	doc.Editor.Buffer.MarkSaved()
 }
@@ -126,7 +126,7 @@ func (doc *Document) SetAccessLocked(isAccessLocked bool) {
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/state.go#L54-L55
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/mount.go#L1003-L1029
 	doc.Editor.ReadOnly = isAccessLocked
-	doc.HasPendingFileReadWarning = isAccessLocked
+	doc.HasPendingAccessWarning = isAccessLocked
 	doc.Editor.Refresh()
 }
 

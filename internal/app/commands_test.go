@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
@@ -265,16 +265,16 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	if a.overlaySignal.Peek() != overlayNone {
 		t.Errorf("overlay after choosing CRLF = %v, want overlayNone", a.overlaySignal.Peek())
 	}
-	if text := document.BufferText(doc.Editor.Buffer); text != crlfText {
-		t.Fatalf("converted text = %q, want %q", text, crlfText)
+	if actual := text.WithLineEndings(doc.Editor.Buffer); actual != crlfText {
+		t.Fatalf("converted text = %q, want %q", actual, crlfText)
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
-	if text := document.BufferText(doc.Editor.Buffer); text != mixedText || doc.IsDirty() || !tt.HasExactText("Mixed") || doc.Editor.Buffer.CanUndo() {
-		t.Fatalf("undo line ending conversion: text=%q dirty=%v canUndo=%v, want original clean Mixed text after one undo", text, doc.IsDirty(), doc.Editor.Buffer.CanUndo())
+	if actual := text.WithLineEndings(doc.Editor.Buffer); actual != mixedText || doc.IsDirty() || !tt.HasExactText("Mixed") || doc.Editor.Buffer.CanUndo() {
+		t.Fatalf("undo line ending conversion: text=%q dirty=%v canUndo=%v, want original clean Mixed text after one undo", actual, doc.IsDirty(), doc.Editor.Buffer.CanUndo())
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
-	if text := document.BufferText(doc.Editor.Buffer); text != crlfText || !doc.IsDirty() || !tt.HasExactText("CRLF") {
-		t.Fatalf("redo line ending conversion: text=%q dirty=%v, want CRLF text and dirty", text, doc.IsDirty())
+	if actual := text.WithLineEndings(doc.Editor.Buffer); actual != crlfText || !doc.IsDirty() || !tt.HasExactText("CRLF") {
+		t.Fatalf("redo line ending conversion: text=%q dirty=%v, want CRLF text and dirty", actual, doc.IsDirty())
 	}
 
 	// 打开编码选择器，检查它是否与状态项的左边缘对齐。
@@ -346,7 +346,7 @@ func TestPaletteExactLineEnding(t *testing.T) {
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("line-ending CR")
 	tester.Key(0, ui.KeyEnter)
-	if got := document.BufferText(buffer); got != "one\rtwo" {
+	if got := text.WithLineEndings(buffer); got != "one\rtwo" {
 		t.Fatalf("line-ending CR: got %q, want CR", got)
 	}
 
@@ -355,7 +355,7 @@ func TestPaletteExactLineEnding(t *testing.T) {
 	tester.Key(0, ui.KeyTab)
 	tester.Key(0, ui.KeyTab)
 	tester.Key(0, ui.KeyEnter)
-	if got := document.BufferText(buffer); got != "one\r\ntwo" {
+	if got := text.WithLineEndings(buffer); got != "one\r\ntwo" {
 		t.Fatalf("line-ending cr followed by two Tabs: got %q, want CRLF", got)
 	}
 }

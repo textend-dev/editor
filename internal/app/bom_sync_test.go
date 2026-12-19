@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 const testUTF8BOM = "\xef\xbb\xbf"
@@ -42,7 +42,7 @@ func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 			}
 			if test.hasWatcherEvent {
 				watcher.notify(t, doc.Path)
-				if label := document.EncodingLabel(doc); label != test.encodingLabel || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
+				if label := text.EncodingLabel(doc); label != test.encodingLabel || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 					t.Errorf("after external update, encoding = %q, buffer = %q, dirty = %t", label, doc.Editor.Buffer.String(), doc.IsDirty())
 				}
 			}
@@ -50,7 +50,7 @@ func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertUTF8BOMDiskText(t, path, test.externalPrefix+draft)
-			if label := document.EncodingLabel(doc); label != test.encodingLabel || doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
+			if label := text.EncodingLabel(doc); label != test.encodingLabel || doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
 				t.Errorf("after save, encoding = %q, dirty = %t, prompts = %d, errors = %v", label, doc.IsDirty(), dialogs.diskChangePrompts, dialogs.errors)
 			}
 		})
@@ -90,8 +90,8 @@ func TestSessionRestoreUsesCurrentDiskUTF8BOM(t *testing.T) {
 				t.Fatalf("restoreSession = (%v, %v), want (true, nil)", ok, err)
 			}
 			doc := restored.documents.Active()
-			if label, text := document.EncodingLabel(doc), document.BufferText(doc.Editor.Buffer); label != test.encodingLabel || text != body || doc.IsDirty() {
-				t.Errorf("after restore, encoding = %q, buffer = %q, dirty = %t", label, text, doc.IsDirty())
+			if label, actual := text.EncodingLabel(doc), text.WithLineEndings(doc.Editor.Buffer); label != test.encodingLabel || actual != body || doc.IsDirty() {
+				t.Errorf("after restore, encoding = %q, buffer = %q, dirty = %t", label, actual, doc.IsDirty())
 			}
 			if err := restored.saveActive(nil); err != nil {
 				t.Fatal(err)
@@ -128,7 +128,7 @@ func TestSavePreservesReopenedUTF8BOMOnUnchangedDisk(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertUTF8BOMDiskText(t, path, test.wantPrefix+body)
-			if label := document.EncodingLabel(application.documents.Active()); label != test.encoding || len(dialogs.errors) != 0 {
+			if label := text.EncodingLabel(application.documents.Active()); label != test.encoding || len(dialogs.errors) != 0 {
 				t.Errorf("chosen encoding = %q, want %q, errors = %v", label, test.encoding, dialogs.errors)
 			}
 		})

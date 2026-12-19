@@ -4,7 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // View 挂载标签侧栏、编辑器、状态栏和浮层。
@@ -32,10 +32,10 @@ func (a *App) View() {
 func (a *App) mainColumn() {
 	ui.Column().Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
-			ui.DynamicOn(func() *document.Document {
+			ui.DynamicOn(func() *text.Document {
 				a.documentRevision.Get()
 				return a.documents.Active()
-			}, func(doc *document.Document) {
+			}, func(doc *text.Document) {
 				if doc != nil {
 					a.mountEditor(doc.Editor)
 				}

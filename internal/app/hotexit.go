@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/document"
 	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/session"
+	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // hotExit 返回当前的 files.hotExit 值。
@@ -33,9 +33,9 @@ func (a *App) saveSession() error {
 		return a.sessionStore.Clear()
 	}
 	active := a.documents.Active()
-	state := session.State{Tabs: make([]session.Tab, 0, len(documents))}
+	state := hotexit.State{Tabs: make([]hotexit.Tab, 0, len(documents))}
 	for index, doc := range documents {
-		savedTab := session.Tab{
+		savedTab := hotexit.Tab{
 			TabID:    doc.TabID,
 			Path:     doc.Path,
 			Dirty:    doc.IsDirty(),
@@ -52,9 +52,9 @@ func (a *App) saveSession() error {
 			}
 		}
 		selections := doc.Editor.Selections()
-		savedTab.Selections = make([]session.Selection, len(selections))
+		savedTab.Selections = make([]hotexit.Selection, len(selections))
 		for i, selection := range selections {
-			savedTab.Selections[i] = session.Selection{Anchor: selection.Anchor, Head: selection.Head}
+			savedTab.Selections[i] = hotexit.Selection{Anchor: selection.Anchor, Head: selection.Head}
 		}
 		savedTab.ScrollX = doc.Editor.ScrollX()
 		savedTab.ScrollY = doc.Editor.ScrollY()
@@ -99,14 +99,14 @@ func (a *App) restoreSession() (isRestored bool, err error) {
 			return false, fmt.Errorf("session: duplicate tab ID %q", tab.TabID)
 		}
 		seenTabIDs[tab.TabID] = true
-		if encoding, ok := document.FindEncoding(tab.Encoding); !ok || encoding.ID != tab.Encoding || encoding.BOM {
+		if encoding, ok := text.FindEncoding(tab.Encoding); !ok || encoding.ID != tab.Encoding || encoding.BOM {
 			return false, fmt.Errorf("session: invalid encoding %q for tab %d", tab.Encoding, index+1)
 		}
-		text, err := a.sessionStore.ReadDraft(tab.DraftID)
+		savedText, err := a.sessionStore.ReadDraft(tab.DraftID)
 		if err != nil {
 			return false, err
 		}
-		drafts[index] = text
+		drafts[index] = savedText
 	}
 
 	a.resetDocuments()
@@ -120,7 +120,7 @@ func (a *App) restoreSession() (isRestored bool, err error) {
 			return false, err
 		}
 		if doc.Missing && tab.DraftID == "" {
-			doc.HasPendingFileReadWarning = true
+			doc.HasPendingAccessWarning = true
 		}
 		applyRestoredState(doc, tab)
 		a.watchDocument(doc)
@@ -139,8 +139,8 @@ func (a *App) restoreSession() (isRestored bool, err error) {
 
 // prepareRestoreState 核对草稿和磁盘内容。冲突时保留旧基线，等标签激活后再确认。
 // 文件缺失或权限不足时保留标签和草稿，其他读取错误中止会话恢复。
-func (a *App) prepareRestoreState(savedTab session.Tab, draftText string) (document.RestoreState, error) {
-	restored := document.RestoreState{
+func (a *App) prepareRestoreState(savedTab hotexit.Tab, draftText string) (text.Content, error) {
+	restored := text.Content{
 		TabID:    savedTab.TabID,
 		Path:     savedTab.Path,
 		Text:     draftText,
@@ -164,11 +164,11 @@ func (a *App) prepareRestoreState(savedTab session.Tab, draftText string) (docum
 		restored.Missing = isDiskFileMissing(err)
 		restored.AccessLocked = errors.Is(err, os.ErrPermission)
 		if !restored.Missing && !restored.AccessLocked {
-			return document.RestoreState{}, fmt.Errorf("read file %q for session restore: %w", savedTab.Path, err)
+			return text.Content{}, fmt.Errorf("read file %q for session restore: %w", savedTab.Path, err)
 		}
 		// 只有会话中保存了正文才能沿用基线，否则文件恢复时必须加载正文。
 		if savedTab.DraftID == "" {
-			restored.Stamp = document.FileStamp{HasBOM: savedTab.Stamp.HasBOM}
+			restored.Stamp = text.Stamp{HasBOM: savedTab.Stamp.HasBOM}
 		}
 		return restored, nil
 	}
@@ -187,7 +187,7 @@ func (a *App) prepareRestoreState(savedTab session.Tab, draftText string) (docum
 }
 
 // applyRestoredState 将会话选区转换为编辑器选区并恢复视图。
-func applyRestoredState(doc *document.Document, savedTab session.Tab) {
+func applyRestoredState(doc *text.Document, savedTab hotexit.Tab) {
 	selections := make([]editor.Selection, 0, len(savedTab.Selections))
 	for _, selection := range savedTab.Selections {
 		selections = append(selections, editor.Selection{
@@ -272,7 +272,7 @@ func (a *App) prepareSessionClose(shouldSave bool) bool {
 }
 
 // confirmDirtyTab 确认是否保存标签中的修改。用户取消或保存失败时中止关闭或退出。
-func (a *App) confirmDirtyTab(win *mygo.Window, doc *document.Document) bool {
+func (a *App) confirmDirtyTab(win *mygo.Window, doc *text.Document) bool {
 	if doc == nil || !doc.IsDirty() {
 		return true
 	}

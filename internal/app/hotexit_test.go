@@ -16,7 +16,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/session"
+	"github.com/xueelf/textend/internal/hotexit"
 )
 
 func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
@@ -76,7 +76,7 @@ func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.documents.ReopenWithEncoding(doc, "UTF-16 LE"); err != nil {
+	if err := doc.ReopenWithEncoding("UTF-16 LE"); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.saveSession(); err != nil {
@@ -206,15 +206,15 @@ func TestSessionCachesKnownMissingFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tabs := application.documents.Documents()
-	if err := os.Remove(tabs[0].Path); err != nil {
+	docs := application.documents.Documents()
+	if err := os.Remove(docs[0].Path); err != nil {
 		t.Fatal(err)
 	}
-	application.handleDiskChange(tabs[0], tabs[0].Path)
+	application.handleDiskChange(docs[0], docs[0].Path)
 	if err := application.saveSession(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(tabs[1].Path); err != nil {
+	if err := os.Remove(docs[1].Path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -223,11 +223,11 @@ func TestSessionCachesKnownMissingFiles(t *testing.T) {
 		if isRestored, err := application.restoreSession(); err != nil || !isRestored {
 			t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
 		}
-		tabs = application.documents.Documents()
-		if !tabs[0].Missing || tabs[0].IsDirty() || tabs[0].HasPendingFileReadWarning || tabs[0].Editor.Buffer.String() != "original" {
+		docs = application.documents.Documents()
+		if !docs[0].Missing || docs[0].IsDirty() || docs[0].HasPendingAccessWarning || docs[0].Editor.Buffer.String() != "original" {
 			t.Fatal("the known missing file should retain its clean contents without a warning")
 		}
-		if !tabs[1].Missing || tabs[1].HasFileContents() || !tabs[1].HasPendingFileReadWarning {
+		if !docs[1].Missing || docs[1].HasFileContents() || !docs[1].HasPendingAccessWarning {
 			t.Fatal("the file lost after exit should still have no draft")
 		}
 		if err := application.saveSession(); err != nil {
@@ -327,9 +327,7 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := original.documents.New(); err != nil {
-				t.Fatal(err)
-			}
+			original.session.New()
 			if err := original.saveSession(); err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +472,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			if count := len(restarted.documents.Documents()); count != 0 {
 				t.Errorf("restore with unreadable draft opened %d tabs, want 0", count)
 			}
-			restarted.prepareStartup()
+			restarted.ensureTab()
 			closeWasCanceled := func() bool {
 				if test.isWindowClose {
 					event := &mygo.CloseEvent{}
@@ -519,11 +517,11 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			if ok, err := recovered.restoreSession(); err != nil || !ok {
 				t.Fatalf("restore after repairing draft = (%v, %v), want (true, nil)", ok, err)
 			}
-			tabs := recovered.documents.Documents()
-			if len(tabs) != len(drafts) {
-				t.Fatalf("recovered %d tabs, want %d", len(tabs), len(drafts))
+			docs := recovered.documents.Documents()
+			if len(docs) != len(drafts) {
+				t.Fatalf("recovered %d tabs, want %d", len(docs), len(drafts))
 			}
-			for index, doc := range tabs {
+			for index, doc := range docs {
 				if got := doc.Editor.Buffer.String(); got != drafts[index] || !doc.IsDirty() {
 					t.Errorf("recovered tab %d: text = %q, dirty = %v, want %q and dirty", index, got, doc.IsDirty(), drafts[index])
 				}
@@ -617,7 +615,7 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 	}
 	// Run 清空部分恢复的标签，再以空白标签启动。
 	restarted.resetDocuments()
-	restarted.prepareStartup()
+	restarted.ensureTab()
 	quit := &mygo.QuitEvent{}
 	restarted.onBeforeQuit(quit)
 	if quit.DefaultPrevented() {
@@ -629,15 +627,15 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 	if ok, err := recovered.restoreSession(); !ok || err != nil {
 		t.Fatalf("restore after disk read recovers = (%t, %v), want (true, nil)", ok, err)
 	}
-	tabs := recovered.documents.Documents()
-	if len(tabs) != 2 || tabs[0].Path != draft.Path || tabs[1].Path != clean.Path {
+	docs := recovered.documents.Documents()
+	if len(docs) != 2 || docs[0].Path != draft.Path || docs[1].Path != clean.Path {
 		t.Fatal("quitting after the read error did not preserve the original session")
 	}
-	if got := tabs[0].Editor.Buffer.String(); got != draftText || !tabs[0].IsDirty() {
-		t.Errorf("restored draft = %q, dirty = %t, want %q and dirty", got, tabs[0].IsDirty(), draftText)
+	if got := docs[0].Editor.Buffer.String(); got != draftText || !docs[0].IsDirty() {
+		t.Errorf("restored draft = %q, dirty = %t, want %q and dirty", got, docs[0].IsDirty(), draftText)
 	}
-	if got := tabs[1].Editor.Buffer.String(); got != diskText || tabs[1].IsDirty() {
-		t.Errorf("restored file = %q, dirty = %t, want %q and clean", got, tabs[1].IsDirty(), diskText)
+	if got := docs[1].Editor.Buffer.String(); got != diskText || docs[1].IsDirty() {
+		t.Errorf("restored file = %q, dirty = %t, want %q and clean", got, docs[1].IsDirty(), diskText)
 	}
 }
 
@@ -692,19 +690,19 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 				dialogs.fileReadChoice = fileReadCloseTab
 			}
 			dialogs.closeChoices = []closeChoice{closeCancel}
-			if len(dialogs.fileReadPrompts) != 0 || !locked.HasPendingFileReadWarning {
+			if len(dialogs.fileReadPrompts) != 0 || !locked.HasPendingAccessWarning {
 				t.Fatal("restoring a locked tab should defer its warning until the window is focused")
 			}
 			restored.windowHasFocus = func() bool { return true }
 			for range 2 {
 				restored.checkActiveFile()
 			}
-			if len(dialogs.fileReadPrompts) != 1 || dialogs.fileReadPrompts[0] != hasContents || locked.HasPendingFileReadWarning || len(dialogs.closeChoices) != 1 || dialogs.saveDefaultPath != "" {
+			if len(dialogs.fileReadPrompts) != 1 || dialogs.fileReadPrompts[0] != hasContents || locked.HasPendingAccessWarning || len(dialogs.closeChoices) != 1 || dialogs.saveDefaultPath != "" {
 				t.Fatal("the warning should reflect available contents and appear once without another prompt")
 			}
 			if test.shouldClose {
-				tabs := restored.documents.Documents()
-				if len(tabs) != 1 || !tabs[0].IsBlankUntitled() || restored.documents.Active() != tabs[0] || hub.unwatched[locked.Path] != 1 || hub.callbacks[locked.Path] != nil {
+				docs := restored.documents.Documents()
+				if len(docs) != 1 || !docs[0].IsBlankUntitled() || restored.documents.Active() != docs[0] || hub.unwatched[locked.Path] != 1 || hub.callbacks[locked.Path] != nil {
 					t.Fatal("closing the restored tab should stop its watcher and activate a fresh blank tab")
 				}
 				return
@@ -720,7 +718,7 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 			if test.isDirty {
 				wantText = test.cachedText
 			}
-			if locked.Editor.ReadOnly || locked.HasPendingFileReadWarning || locked.Editor.Buffer.String() != wantText || locked.IsDirty() != test.isDirty || dialogs.diskChangePrompts != 0 {
+			if locked.Editor.ReadOnly || locked.HasPendingAccessWarning || locked.Editor.Buffer.String() != wantText || locked.IsDirty() != test.isDirty || dialogs.diskChangePrompts != 0 {
 				t.Fatalf("readable document: text=%q, dirty=%v, locked=%v, disk prompts=%d", locked.Editor.Buffer.String(), locked.IsDirty(), locked.Editor.ReadOnly, dialogs.diskChangePrompts)
 			}
 			if !hasContents && locked.Editor.Buffer.CanUndo() {
@@ -960,8 +958,8 @@ func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 	if _, err := a.documents.Open(cleanPath); err != nil {
 		t.Fatal(err)
 	}
-	tabs := a.documents.Documents()
-	tabs[0].Editor.Buffer.Reset("")
+	docs := a.documents.Documents()
+	docs[0].Editor.Buffer.Reset("")
 	if err := a.saveSession(); err != nil {
 		t.Fatalf("saveSession: %v", err)
 	}
@@ -972,20 +970,20 @@ func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 	if err != nil || !restored {
 		t.Fatalf("restoreSession = (%v, %v), want (true, nil)", restored, err)
 	}
-	restoredTabs := a2.documents.Documents()
-	if len(restoredTabs) != 2 {
-		t.Fatalf("restored tabs = %d, want 2", len(restoredTabs))
+	restoredDocs := a2.documents.Documents()
+	if len(restoredDocs) != 2 {
+		t.Fatalf("restored tabs = %d, want 2", len(restoredDocs))
 	}
-	for index, tab := range tabs {
-		if got := restoredTabs[index].TabID; got == "" || got != tab.TabID {
+	for index, tab := range docs {
+		if got := restoredDocs[index].TabID; got == "" || got != tab.TabID {
 			t.Errorf("restored tab %d ID = %q, want %q", index, got, tab.TabID)
 		}
 	}
-	if !restoredTabs[0].IsBlankUntitled() {
-		t.Errorf("tab 0 = %+v, want blank untitled", restoredTabs[0])
+	if !restoredDocs[0].IsBlankUntitled() {
+		t.Errorf("tab 0 = %+v, want blank untitled", restoredDocs[0])
 	}
-	if restoredTabs[1].Path != tabs[1].Path {
-		t.Errorf("tab 1 path = %q, want %q", restoredTabs[1].Path, tabs[1].Path)
+	if restoredDocs[1].Path != docs[1].Path {
+		t.Errorf("tab 1 path = %q, want %q", restoredDocs[1].Path, docs[1].Path)
 	}
 }
 
@@ -994,10 +992,7 @@ func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 	application, _ := newTestApp(t)
 	first := application.documents.Active()
 	first.Editor.Buffer.Set("first")
-	second, err := application.documents.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	second := application.documents.New()
 	second.Editor.Buffer.Set("second")
 	firstID, secondID := first.TabID, second.TabID
 	if firstID == "" || secondID == "" || firstID == secondID {
@@ -1016,11 +1011,11 @@ func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 	if isRestored, err := restarted.restoreSession(); err != nil || !isRestored {
 		t.Fatalf("restoreSession = (%t, %v)", isRestored, err)
 	}
-	tabs := restarted.documents.Documents()
-	if len(tabs) != 2 || tabs[0].TabID != secondID || tabs[1].TabID != firstID {
+	docs := restarted.documents.Documents()
+	if len(docs) != 2 || docs[0].TabID != secondID || docs[1].TabID != firstID {
 		t.Fatal("restoring reordered tabs lost their original IDs")
 	}
-	if tabs[0].Editor.Buffer.String() != "second" || tabs[1].Editor.Buffer.String() != "updated" {
+	if docs[0].Editor.Buffer.String() != "second" || docs[1].Editor.Buffer.String() != "updated" {
 		t.Fatal("restored tabs must reference their latest drafts")
 	}
 }
@@ -1029,18 +1024,18 @@ func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 func TestSessionRejectsInvalidTabs(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		tab  session.Tab
+		tab  hotexit.Tab
 	}{
-		{"missing ID", session.Tab{Encoding: "UTF-8"}},
-		{"duplicate ID", session.Tab{TabID: "first", Encoding: "UTF-8"}},
-		{"missing encoding", session.Tab{TabID: "second"}},
-		{"unknown encoding", session.Tab{TabID: "second", Encoding: "unknown"}},
+		{"missing ID", hotexit.Tab{Encoding: "UTF-8"}},
+		{"duplicate ID", hotexit.Tab{TabID: "first", Encoding: "UTF-8"}},
+		{"missing encoding", hotexit.Tab{TabID: "second"}},
+		{"unknown encoding", hotexit.Tab{TabID: "second", Encoding: "unknown"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			application, _ := newTestApp(t)
 			original := application.documents.Active()
-			tabs := []session.Tab{{TabID: "first", Encoding: "UTF-8"}, test.tab}
-			if err := application.sessionStore.Save(session.State{Tabs: tabs}); err != nil {
+			tabs := []hotexit.Tab{{TabID: "first", Encoding: "UTF-8"}, test.tab}
+			if err := application.sessionStore.Save(hotexit.State{Tabs: tabs}); err != nil {
 				t.Fatal(err)
 			}
 			if isRestored, err := application.restoreSession(); isRestored || err == nil {
@@ -1067,27 +1062,27 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tabs := a.documents.Documents()
-	tabs[0].Editor.Buffer.Set("draft 1")
-	tabs[1].Editor.Buffer.Set("matched text")
-	tabs[2].Editor.Buffer.Set("draft 3")
+	docs := a.documents.Documents()
+	docs[0].Editor.Buffer.Set("draft 1")
+	docs[1].Editor.Buffer.Set("matched text")
+	docs[2].Editor.Buffer.Set("draft 3")
 	if err := a.saveSession(); err != nil {
 		t.Fatal(err)
 	}
 
 	// 应用关闭后，第一个文件只变更内容，第二个文件与草稿一致，第三个文件被删除。
 	const external = "changed"
-	if err := os.WriteFile(tabs[0].Path, []byte(external), 0o644); err != nil {
+	if err := os.WriteFile(docs[0].Path, []byte(external), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	modified := time.Unix(0, tabs[0].Stamp.ModTime)
-	if err := os.Chtimes(tabs[0].Path, modified, modified); err != nil {
+	modified := time.Unix(0, docs[0].Stamp.ModTime)
+	if err := os.Chtimes(docs[0].Path, modified, modified); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(tabs[1].Path, []byte("matched text"), 0o644); err != nil {
+	if err := os.WriteFile(docs[1].Path, []byte("matched text"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(tabs[2].Path); err != nil {
+	if err := os.Remove(docs[2].Path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1107,7 +1102,7 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 	if len(rt) != 3 {
 		t.Fatalf("restored tabs = %d, want 3", len(rt))
 	}
-	if rt[0].Editor.Buffer.String() != "draft 1" || rt[0].Stamp != tabs[0].Stamp || !rt[0].IsDirty() {
+	if rt[0].Editor.Buffer.String() != "draft 1" || rt[0].Stamp != docs[0].Stamp || !rt[0].IsDirty() {
 		t.Errorf("restored tab 0 should keep its draft and baseline before activation: text=%q dirty=%v", rt[0].Editor.Buffer.String(), rt[0].IsDirty())
 	}
 	if rt[1].IsDirty() || rt[1].Stamp.Hash != sha256.Sum256([]byte("matched text")) {

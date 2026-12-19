@@ -1,5 +1,5 @@
-// Package session 将标签元数据保存在 index.gob，草稿正文单独写入 drafts 目录。
-package session
+// Package hotexit 将标签元数据保存在 index.gob，草稿正文单独写入 drafts 目录。
+package hotexit
 
 import (
 	"bytes"
@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/xueelf/textend/internal/document"
 	"github.com/xueelf/textend/internal/fileio"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // Version 是会话索引格式版本。
@@ -35,7 +35,7 @@ type Tab struct {
 	Dirty      bool
 	Encoding   string
 	BOM        bool
-	Stamp      document.FileStamp
+	Stamp      text.Stamp
 	Selections []Selection
 	ScrollX    float32
 	ScrollY    float64

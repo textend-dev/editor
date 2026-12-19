@@ -3,7 +3,7 @@ package app
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // eolOption 描述行尾选择器中的一个目标行尾。
@@ -59,7 +59,7 @@ func (a *App) attachPicker(anchor ui.Element, label string, width int, build fun
 // renderEOLPicker 绘制无内边距的行尾选择器。
 func (a *App) renderEOLPicker(anchor ui.Element) {
 	doc := a.documents.Active()
-	currentLabel := document.LineEndingLabel(doc.Editor.Buffer)
+	currentLabel := text.LineEndingLabel(doc.Editor.Buffer)
 	initial := 0
 	for index, option := range eolOptions {
 		if option.Label == currentLabel {
@@ -92,8 +92,8 @@ func (a *App) renderEOLPicker(anchor ui.Element) {
 
 // renderEncodingPicker 绘制无内边距的编码选择器。
 func (a *App) renderEncodingPicker(anchor ui.Element) {
-	currentLabel := document.EncodingLabel(a.documents.Active())
-	all := document.Encodings()
+	currentLabel := text.EncodingLabel(a.documents.Active())
+	all := text.Encodings()
 	initial := 0
 	for index, encoding := range all {
 		if encoding.ID == currentLabel {
@@ -103,11 +103,11 @@ func (a *App) renderEncodingPicker(anchor ui.Element) {
 	}
 	query := ui.NewSignal("")
 	selected := ui.NewSignal(initial)
-	matches := ui.NewMemoFunc(func() []document.EncodingInfo {
-		text := query.Get()
-		filtered := make([]document.EncodingInfo, 0, len(all))
+	matches := ui.NewMemoFunc(func() []text.EncodingInfo {
+		filter := query.Get()
+		filtered := make([]text.EncodingInfo, 0, len(all))
 		for _, encoding := range all {
-			if encoding.Matches(text) {
+			if encoding.Matches(filter) {
 				filtered = append(filtered, encoding)
 			}
 		}

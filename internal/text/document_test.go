@@ -1,4 +1,4 @@
-package document
+package text
 
 import (
 	"testing"
@@ -12,7 +12,7 @@ func TestIsDirtyComparesOriginalLineEndings(t *testing.T) {
 	doc := Document{
 		Path:          "sample.txt",
 		Editor:        &editor.State{Buffer: editor.NewBuffer("first\nsecond\nthird\n")},
-		Stamp:         NewFileStamp(nil, baseline, false),
+		Stamp:         NewStamp(nil, baseline, false),
 		IsMarkedDirty: true,
 	}
 
@@ -25,14 +25,5 @@ func TestIsDirtyComparesOriginalLineEndings(t *testing.T) {
 
 	if doc.IsDirty() || doc.Editor.Buffer.Modified() {
 		t.Fatal("matching per-line endings and text should update the clean baseline")
-	}
-}
-
-// TestDetectUTF8WithSingleNUL 验证单个空字节不会导致 UTF-8 被误判。
-func TestDetectUTF8WithSingleNUL(t *testing.T) {
-	const text = "\x00abc"
-
-	if decoded, encoding, hasBOM := decodeDocument([]byte(text)); decoded != text || encoding != "UTF-8" || hasBOM {
-		t.Errorf("decodeDocument(%q) = (%q, %q, %t), want UTF-8 text without BOM", text, decoded, encoding, hasBOM)
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 func TestWatchRegistrationReconcilesChangesSinceRead(t *testing.T) {
@@ -67,17 +67,17 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	if targetTab.Stamp.Hash != sha256.Sum256([]byte(updatedDiskText)) {
 		t.Errorf("reloaded stamp did not match %q", updatedDiskText)
 	}
-	if text := document.BufferText(targetTab.Editor.Buffer); text != updatedDiskText {
-		t.Errorf("clean reload text = %q, want %q", text, updatedDiskText)
+	if actual := text.WithLineEndings(targetTab.Editor.Buffer); actual != updatedDiskText {
+		t.Errorf("clean reload text = %q, want %q", actual, updatedDiskText)
 	}
 	if targetTab.IsDirty() || d.diskChangePrompts != 0 {
 		t.Errorf("clean reload: dirty=%v prompts=%d", targetTab.IsDirty(), d.diskChangePrompts)
 	}
 	buffer := targetTab.Editor.Buffer
-	if !buffer.Undo() || document.BufferText(buffer) != originalText || !targetTab.IsDirty() {
+	if !buffer.Undo() || text.WithLineEndings(buffer) != originalText || !targetTab.IsDirty() {
 		t.Fatal("undo must restore the original line endings as unsaved changes")
 	}
-	if !buffer.Redo() || document.BufferText(buffer) != updatedDiskText || targetTab.IsDirty() {
+	if !buffer.Redo() || text.WithLineEndings(buffer) != updatedDiskText || targetTab.IsDirty() {
 		t.Fatal("redo must restore the clean disk version")
 	}
 
@@ -245,10 +245,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	buffer := doc.Editor.Buffer
 	buffer.Set("open draft\n")
 	a.watchDocument(doc)
-	background, err := a.documents.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	background := a.documents.New()
 
 	// 权限错误由文件监听器提交，但打开在后台的标签不抢焦点。
 	denyOriginalRead := func(path string) ([]byte, error) {
@@ -280,8 +277,8 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	tester.Frame()
 	tester.Type("blocked input")
 	a.applyLineEnding(doc, "\r\n")
-	if text := document.BufferText(buffer); text != "open draft\n" {
-		t.Fatalf("read-only buffer was changed: %q", text)
+	if actual := text.WithLineEndings(buffer); actual != "open draft\n" {
+		t.Fatalf("read-only buffer was changed: %q", actual)
 	}
 	if err := a.saveActive(nil); err != nil || dialogs.saveDefaultPath != "" {
 		t.Fatalf("plain Save on a locked tab should have no effect: %v", err)
@@ -293,7 +290,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	// 权限恢复但磁盘内容相同时，不替换缓冲区或打断撤销历史。
 	a.readFile = os.ReadFile
 	hub.notify(t, originalPath)
-	if doc.Editor.ReadOnly || doc.HasPendingFileReadWarning || doc.Editor.Buffer != buffer || !buffer.CanUndo() || !doc.IsDirty() || dialogs.diskChangePrompts != 0 {
+	if doc.Editor.ReadOnly || doc.HasPendingAccessWarning || doc.Editor.Buffer != buffer || !buffer.CanUndo() || !doc.IsDirty() || dialogs.diskChangePrompts != 0 {
 		t.Fatal("rereading the same baseline should unlock without resynchronizing the draft")
 	}
 

@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 	"github.com/xueelf/textend/internal/theme"
 )
 
@@ -71,13 +71,13 @@ func (a *App) paletteContext() paletteContext {
 	state := paletteContext{
 		hasDocument: doc != nil,
 		hasDiskPath: doc != nil && doc.Path != "",
-		encoding:    document.EncodingLabel(doc),
+		encoding:    text.EncodingLabel(doc),
 		themeID:     a.committedThemeID(),
 	}
 	if doc != nil {
 		state.hasEditableDocument = !doc.Editor.ReadOnly
 		state.isSaveAsAvailable = doc.CanSaveAs()
-		state.lineEnding = document.LineEndingLabel(doc.Editor.Buffer)
+		state.lineEnding = text.LineEndingLabel(doc.Editor.Buffer)
 	}
 	return state
 }
@@ -101,7 +101,7 @@ func (a *App) themePaletteItems(current string) []paletteCell {
 
 // encodingPaletteItems 构造重开或保存编码所用的参数候选。
 func (a *App) encodingPaletteItems(current string, isSave bool) []paletteCell {
-	encodings := document.Encodings()
+	encodings := text.Encodings()
 	items := make([]paletteCell, 0, len(encodings))
 	for _, encoding := range encodings {
 		items = append(items, paletteCell{

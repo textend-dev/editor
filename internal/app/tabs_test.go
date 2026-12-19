@@ -112,15 +112,15 @@ func TestCloseTabsBelowWithCancel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tabs := a.documents.Documents()
-	if len(tabs) != 3 {
-		t.Fatalf("len(tabs) = %d, want 3", len(tabs))
+	docs := a.documents.Documents()
+	if len(docs) != 3 {
+		t.Fatalf("len(tabs) = %d, want 3", len(docs))
 	}
 
 	// 修改 two.txt 后不保存，测试 Close Below 在 Cancel 时中止后续关闭。
-	tabs[1].Editor.Buffer.Set("dirty two")
+	docs[1].Editor.Buffer.Set("dirty two")
 	d.closeChoices = []closeChoice{closeCancel}
-	if err := a.closeTabsBelow(nil, tabs[0]); err != nil {
+	if err := a.closeTabsBelow(nil, docs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.documents.Documents()) != 3 {
@@ -129,7 +129,7 @@ func TestCloseTabsBelowWithCancel(t *testing.T) {
 
 	// 选择 Don't Save 关闭 one.txt 下方的 two.txt 和 three.txt。
 	d.closeChoices = []closeChoice{closeDontSave}
-	if err := a.closeTabsBelow(nil, tabs[0]); err != nil {
+	if err := a.closeTabsBelow(nil, docs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.documents.Documents()) != 1 || a.documents.Documents()[0].DisplayName != "one.txt" {
@@ -137,8 +137,10 @@ func TestCloseTabsBelowWithCancel(t *testing.T) {
 	}
 }
 
+// TestClosingBackgroundDirtyTabRestoresActiveTab 验证关闭后台草稿后恢复原活动标签。
 func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 	const originalText, draftText = "original", "unsaved draft"
+
 	for _, testCase := range []struct {
 		name     string
 		choice   closeChoice
@@ -149,41 +151,47 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 		{"Cancel", closeCancel, originalText},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			application, dialogs := newTestApp(t)
+			app, dialogs := newTestApp(t)
 			directory := t.TempDir()
+
 			for _, name := range []string{"first.txt", "second.txt", "third.txt"} {
 				path := filepath.Join(directory, name)
+
 				if err := os.WriteFile(path, []byte(originalText), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := application.documents.Open(path); err != nil {
+				if _, err := app.session.Open(path); err != nil {
 					t.Fatal(err)
 				}
 			}
-			documents := application.documents.Documents()
+			documents := app.session.Documents()
 			original, background := documents[0], documents[1]
 			background.Editor.Buffer.Set(draftText)
 			dialogs.closeChoices = []closeChoice{testCase.choice}
 			dialogs.beforeClose = func(name string) {
-				if name != background.DisplayName || application.documents.Active() != background {
+				if name != background.DisplayName || app.session.Active() != background {
 					t.Errorf("close prompt for %q should activate %q", name, background.DisplayName)
 				}
 			}
 
-			tester := ui.NewTester(application.View, 900, 600)
+			tester := ui.NewTester(app.View, 900, 600)
 			t.Cleanup(tester.Close)
+
 			if err := tester.Click(original.DisplayName); err != nil {
 				t.Fatal(err)
 			}
-			if application.documents.Active() != original {
+			if app.session.Active() != original {
 				t.Fatalf("expected %q to be active before Close", original.DisplayName)
 			}
 			neighbor := documents[2]
-			application.documents.OnDidChange(func() {
-				if application.documents.Active() == neighbor {
+			onChange := app.session.changed
+			app.session.changed = func() {
+				onChange()
+
+				if app.session.Active() == neighbor {
 					t.Errorf("closing the background tab activated neighbor %q", neighbor.DisplayName)
 				}
-			})
+			}
 			if err := tester.RightClick(background.DisplayName); err != nil {
 				t.Fatal(err)
 			}
@@ -195,16 +203,19 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 			}
 			wantActive := original
 			isCanceled := testCase.choice == closeCancel
+
 			if isCanceled {
 				wantActive = background
+
 				if background.Editor.Buffer.String() != draftText || !background.IsDirty() {
 					t.Error("Cancel should preserve unsaved edits")
 				}
 			}
-			if application.documents.Contains(background) != isCanceled {
+			if app.session.Contains(background) != isCanceled {
 				t.Errorf("background tab should remain open only after Cancel")
 			}
-			active := application.documents.Active()
+			active := app.session.Active()
+
 			if active == nil {
 				t.Fatalf("no active tab after Close, want %q", wantActive.DisplayName)
 			}
@@ -326,8 +337,8 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tt.MoveTo(target)
 	tt.Release(target)
 
-	tabs := a.documents.Documents()
-	got := []string{tabs[0].DisplayName, tabs[1].DisplayName, tabs[2].DisplayName}
+	docs := a.documents.Documents()
+	got := []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 	if got[0] != "second.txt" || got[1] != "third.txt" || got[2] != "first.txt" {
 		t.Fatalf("after drag reorder, tabs = %v, want [second.txt third.txt first.txt]", got)
 	}
@@ -341,8 +352,8 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tt.MoveTo(target)
 	tt.Release(target)
 
-	tabs = a.documents.Documents()
-	got = []string{tabs[0].DisplayName, tabs[1].DisplayName, tabs[2].DisplayName}
+	docs = a.documents.Documents()
+	got = []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 	if got[0] != "third.txt" || got[1] != "second.txt" || got[2] != "first.txt" {
 		t.Fatalf("after drop above first tab, tabs = %v, want [third.txt second.txt first.txt]", got)
 	}
@@ -354,8 +365,8 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tt.MoveTo(ui.Point{X: start.X, Y: start.Y + 15})
 	tt.SetFocused(false)
 	tt.SetFocused(true)
-	tabs = a.documents.Documents()
-	got = []string{tabs[0].DisplayName, tabs[1].DisplayName, tabs[2].DisplayName}
+	docs = a.documents.Documents()
+	got = []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 	if got[0] != "third.txt" || got[1] != "second.txt" || got[2] != "first.txt" {
 		t.Errorf("canceled drag on window blur should not reorder tabs, got %v", got)
 	}

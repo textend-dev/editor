@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/xueelf/textend/internal/extension"
-	"github.com/xueelf/textend/internal/session"
+	"github.com/xueelf/textend/internal/hotexit"
 )
 
 // extensionCallbacks 让测试在主线程上接收后台结果，时机由调用方决定。
@@ -62,7 +62,7 @@ func TestExtensionLifecycle(t *testing.T) {
 	}
 
 	restartedApp := New()
-	restartedApp.sessionStore = session.NewStore(filepath.Join(dataDir, "session"))
+	restartedApp.sessionStore = hotexit.NewStore(filepath.Join(dataDir, "session"))
 
 	if err := restartedApp.sessionStore.Clear(); err != nil {
 		t.Fatal(err)

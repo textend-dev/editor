@@ -47,14 +47,14 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			if err := application.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			document := application.documents.Active()
-			document.Editor.Buffer.Set(draft)
+			doc := application.documents.Active()
+			doc.Editor.Buffer.Set(draft)
 			if test.isRecreated {
-				if err := os.Remove(document.Path); err != nil {
+				if err := os.Remove(doc.Path); err != nil {
 					t.Fatal(err)
 				}
-				watcher.notify(t, document.Path)
-				if !document.Missing {
+				watcher.notify(t, doc.Path)
+				if !doc.Missing {
 					t.Fatal("deleted file should mark the tab missing")
 				}
 			}
@@ -77,8 +77,8 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			t.Cleanup(tester.Close)
 			tester.Frame()
 			tester.Key(ui.Cmd, ui.KeyS)
-			if document.Missing || dialogs.saveDefaultPath != "" {
-				t.Errorf("saving the existing file: missing = %v, Save As path = %q", document.Missing, dialogs.saveDefaultPath)
+			if doc.Missing || dialogs.saveDefaultPath != "" {
+				t.Errorf("saving the existing file: missing = %v, Save As path = %q", doc.Missing, dialogs.saveDefaultPath)
 			}
 			assertDiskText(test.diskText)
 			if info, err := os.Stat(path); err != nil {
@@ -86,8 +86,8 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			} else if !info.ModTime().Equal(modifiedAt) {
 				t.Errorf("first save changed disk modification time to %v", info.ModTime())
 			}
-			if text, isDirty := document.Editor.Buffer.String(), document.IsDirty(); text != test.wantBuffer || isDirty != test.isDirty {
-				t.Errorf("after first save, buffer = %q, dirty = %t, want %q and %t", text, isDirty, test.wantBuffer, test.isDirty)
+			if actual, isDirty := doc.Editor.Buffer.String(), doc.IsDirty(); actual != test.wantBuffer || isDirty != test.isDirty {
+				t.Errorf("after first save, buffer = %q, dirty = %t, want %q and %t", actual, isDirty, test.wantBuffer, test.isDirty)
 			}
 			if dialogs.diskChangePrompts != test.wantPromptCount || len(dialogs.errors) != 0 {
 				t.Errorf("first save prompts = %d, errors = %v, want %d disk prompts only", dialogs.diskChangePrompts, dialogs.errors, test.wantPromptCount)
@@ -96,11 +96,11 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			if test.isDirty {
 				tester.Key(ui.Cmd, ui.KeyS)
 				assertDiskText(draft)
-				if document.IsDirty() {
+				if doc.IsDirty() {
 					t.Error("second save after Keep Changes left the buffer dirty")
 				}
 			}
-			watcher.notify(t, document.Path)
+			watcher.notify(t, doc.Path)
 			if dialogs.diskChangePrompts != test.wantPromptCount || len(dialogs.errors) != 0 {
 				t.Errorf("after subsequent save/watch, prompts = %d, errors = %v, want %d disk prompts only", dialogs.diskChangePrompts, dialogs.errors, test.wantPromptCount)
 			}

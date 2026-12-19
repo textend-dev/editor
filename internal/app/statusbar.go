@@ -5,7 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/text"
 )
 
 // statusBarHeight 与原型图的状态栏高度一致。
@@ -40,7 +40,7 @@ func (a *App) statusItems() {
 	})
 	encoding := func() string {
 		a.documentRevision.Get()
-		return document.EncodingLabel(a.documents.Active())
+		return text.EncodingLabel(a.documents.Active())
 	}
 	eol := ui.NewMemo(func() string {
 		a.documentRevision.Get()
@@ -49,7 +49,7 @@ func (a *App) statusItems() {
 			return ""
 		}
 		doc.Editor.Version()
-		return document.LineEndingLabel(doc.Editor.Buffer)
+		return text.LineEndingLabel(doc.Editor.Buffer)
 	})
 	encodingAnchor := statusActionItem(encoding, func() bool { return false },
 		func() bool { return a.overlaySignal.Get() == overlayEncoding },
@@ -77,16 +77,16 @@ func statusActionItem(label func() string, hasAccent, isSelected func() bool, on
 	return ui.Row().Label(label).OnClick(onClick).Style(
 		s.Height(s.Fill), s.Align(s.Center), s.Gap(3), s.Padding(0, 8), s.Cursor(s.CursorPointer),
 		s.Dynamic(func() s.Attr {
-			text, hover := s.Palette.TextMuted, s.Palette.Text
+			foreground, hover := s.Palette.TextMuted, s.Palette.Text
 			background, hoverBackground := s.Transparent, s.Palette.SurfaceHover
 			if isSelected() {
-				text = s.Palette.Text
+				foreground = s.Palette.Text
 				background, hoverBackground = s.Palette.Background, s.Palette.Background
 			}
 			if hasAccent() {
-				text, hover = s.Palette.Accent, s.Palette.Accent
+				foreground, hover = s.Palette.Accent, s.Palette.Accent
 			}
-			return s.Of(s.TextColor(text), s.Background(background),
+			return s.Of(s.TextColor(foreground), s.Background(background),
 				s.Hover(s.Background(hoverBackground), s.TextColor(hover)))
 		}),
 	).Children(func() {

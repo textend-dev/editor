@@ -1,4 +1,4 @@
-package session
+package hotexit
 
 import (
 	"encoding/gob"
