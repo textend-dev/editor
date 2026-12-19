@@ -13,7 +13,7 @@ const testUTF8BOM = "\xef\xbb\xbf"
 func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 	const body = "original text\n"
 	const draft = "edited text\n"
-	for _, test := range []struct {
+	for _, testCase := range []struct {
 		name            string
 		originalPrefix  string
 		externalPrefix  string
@@ -23,34 +23,34 @@ func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 		{name: "watcher receives addition", externalPrefix: testUTF8BOM, encodingLabel: "UTF-8 BOM", hasWatcherEvent: true},
 		{name: "save discovers removal", originalPrefix: testUTF8BOM, encodingLabel: "UTF-8"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			application, dialogs := newTestApp(t)
-			application.windowHasFocus = func() bool { return true }
+		t.Run(testCase.name, func(t *testing.T) {
+			app, dialogs := newTestApp(t)
+			app.windowHasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
-			application.watchFile = watcher.watch
+			app.watchFile = watcher.watch
 			path := filepath.Join(t.TempDir(), "notes.txt")
-			if err := os.WriteFile(path, []byte(test.originalPrefix+body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.originalPrefix+body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.openDocument(nil, path, "Could not Open"); err != nil {
+			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := application.documents.Active()
+			doc := app.session.Active()
 			doc.Editor.Buffer.Set(draft)
-			if err := os.WriteFile(path, []byte(test.externalPrefix+body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.externalPrefix+body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if test.hasWatcherEvent {
+			if testCase.hasWatcherEvent {
 				watcher.notify(t, doc.Path)
-				if label := text.EncodingLabel(doc); label != test.encodingLabel || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
+				if label := text.EncodingLabel(doc); label != testCase.encodingLabel || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 					t.Errorf("after external update, encoding = %q, buffer = %q, dirty = %t", label, doc.Editor.Buffer.String(), doc.IsDirty())
 				}
 			}
-			if err := application.saveActive(nil); err != nil {
+			if err := app.saveActive(nil); err != nil {
 				t.Fatal(err)
 			}
-			assertUTF8BOMDiskText(t, path, test.externalPrefix+draft)
-			if label := text.EncodingLabel(doc); label != test.encodingLabel || doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
+			assertUTF8BOMDiskText(t, path, testCase.externalPrefix+draft)
+			if label := text.EncodingLabel(doc); label != testCase.encodingLabel || doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
 				t.Errorf("after save, encoding = %q, dirty = %t, prompts = %d, errors = %v", label, doc.IsDirty(), dialogs.diskChangePrompts, dialogs.errors)
 			}
 		})
@@ -59,7 +59,7 @@ func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 
 func TestSessionRestoreUsesCurrentDiskUTF8BOM(t *testing.T) {
 	const body = "unchanged text\r\n"
-	for _, test := range []struct {
+	for _, testCase := range []struct {
 		name           string
 		originalPrefix string
 		externalPrefix string
@@ -68,19 +68,19 @@ func TestSessionRestoreUsesCurrentDiskUTF8BOM(t *testing.T) {
 		{name: "addition", externalPrefix: testUTF8BOM, encodingLabel: "UTF-8 BOM"},
 		{name: "removal", originalPrefix: testUTF8BOM, encodingLabel: "UTF-8"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			original, _ := newTestApp(t)
 			path := filepath.Join(t.TempDir(), "notes.txt")
-			if err := os.WriteFile(path, []byte(test.originalPrefix+body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.originalPrefix+body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := original.documents.Open(path); err != nil {
+			if _, err := original.session.Open(path); err != nil {
 				t.Fatal(err)
 			}
 			if err := original.saveSession(); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte(test.externalPrefix+body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.externalPrefix+body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 
@@ -89,21 +89,21 @@ func TestSessionRestoreUsesCurrentDiskUTF8BOM(t *testing.T) {
 			if ok, err := restored.restoreSession(); !ok || err != nil {
 				t.Fatalf("restoreSession = (%v, %v), want (true, nil)", ok, err)
 			}
-			doc := restored.documents.Active()
-			if label, actual := text.EncodingLabel(doc), text.WithLineEndings(doc.Editor.Buffer); label != test.encodingLabel || actual != body || doc.IsDirty() {
+			doc := restored.session.Active()
+			if label, actual := text.EncodingLabel(doc), text.WithLineEndings(doc.Editor.Buffer); label != testCase.encodingLabel || actual != body || doc.IsDirty() {
 				t.Errorf("after restore, encoding = %q, buffer = %q, dirty = %t", label, actual, doc.IsDirty())
 			}
 			if err := restored.saveActive(nil); err != nil {
 				t.Fatal(err)
 			}
-			assertUTF8BOMDiskText(t, path, test.externalPrefix+body)
+			assertUTF8BOMDiskText(t, path, testCase.externalPrefix+body)
 		})
 	}
 }
 
 func TestSavePreservesReopenedUTF8BOMOnUnchangedDisk(t *testing.T) {
 	const body = "original text\n"
-	for _, test := range []struct {
+	for _, testCase := range []struct {
 		encoding       string
 		originalPrefix string
 		wantPrefix     string
@@ -111,25 +111,25 @@ func TestSavePreservesReopenedUTF8BOMOnUnchangedDisk(t *testing.T) {
 		{encoding: "UTF-8", originalPrefix: testUTF8BOM},
 		{encoding: "UTF-8 BOM", wantPrefix: testUTF8BOM},
 	} {
-		t.Run(test.encoding, func(t *testing.T) {
-			application, dialogs := newTestApp(t)
+		t.Run(testCase.encoding, func(t *testing.T) {
+			app, dialogs := newTestApp(t)
 			path := filepath.Join(t.TempDir(), "notes.txt")
-			if err := os.WriteFile(path, []byte(test.originalPrefix+body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.originalPrefix+body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.openDocument(nil, path, "Could not Open"); err != nil {
+			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.applyDocumentEncoding(nil, false, test.encoding); err != nil {
+			if err := app.applyEncoding(nil, false, testCase.encoding); err != nil {
 				t.Fatal(err)
 			}
-			assertUTF8BOMDiskText(t, path, test.originalPrefix+body)
-			if err := application.saveActive(nil); err != nil {
+			assertUTF8BOMDiskText(t, path, testCase.originalPrefix+body)
+			if err := app.saveActive(nil); err != nil {
 				t.Fatal(err)
 			}
-			assertUTF8BOMDiskText(t, path, test.wantPrefix+body)
-			if label := text.EncodingLabel(application.documents.Active()); label != test.encoding || len(dialogs.errors) != 0 {
-				t.Errorf("chosen encoding = %q, want %q, errors = %v", label, test.encoding, dialogs.errors)
+			assertUTF8BOMDiskText(t, path, testCase.wantPrefix+body)
+			if label := text.EncodingLabel(app.session.Active()); label != testCase.encoding || len(dialogs.errors) != 0 {
+				t.Errorf("chosen encoding = %q, want %q, errors = %v", label, testCase.encoding, dialogs.errors)
 			}
 		})
 	}

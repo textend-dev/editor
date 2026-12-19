@@ -115,7 +115,7 @@ func (a *App) renderEncodingPicker(anchor ui.Element) {
 	}, nil)
 	apply := func(encodingID string) {
 		a.closeOverlay()
-		_ = a.applyDocumentEncoding(nil, false, encodingID)
+		_ = a.applyEncoding(nil, false, encodingID)
 		a.invalidateWindow()
 	}
 

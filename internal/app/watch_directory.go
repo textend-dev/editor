@@ -17,42 +17,42 @@ import (
 // directoryWatch 让同目录下的文件共享 MyGo 的快照和原生监听。
 // 订阅表只在主线程读写。后台 goroutine 只接收事件，再通过 RunOnMain 分发。
 type directoryWatch struct {
-	watcher       *mygo.FileWatcher
+	native        *mygo.FileWatcher
 	subscriptions map[*watchEntry]struct{}
 }
 
 // watchNativeFile 为文件加入父目录监听，最后一个订阅退出时关闭监听。
-func (a *App) watchNativeFile(subscription *watchEntry, watchRoot string) (func(), error) {
+func (app *App) watchNativeFile(subscription *watchEntry, watchRoot string) (func(), error) {
 	filePath := subscription.path
 	directory := filepath.Dir(filePath)
 	key := directory
-	watch := a.directoryWatches[key]
+	watch := app.directoryWatches[key]
 	if watch == nil {
-		watcher, err := openDirectoryWatch(directory, "", watchRoot)
+		native, err := openDirectoryWatch(directory, "", watchRoot)
 		if errors.Is(err, mygo.ErrWatchLimit) {
 			// 目录超出 MyGo 的快照上限时仍监听旧路径的写入和删除。
 			key = filePath
-			watcher, err = openDirectoryWatch(directory, filepath.Base(filePath), watchRoot)
+			native, err = openDirectoryWatch(directory, filepath.Base(filePath), watchRoot)
 		}
 		if err != nil {
 			return nil, err
 		}
 		// 等待快照期间，同目录的另一份文档可能已启动共享监听。
-		watch = a.directoryWatches[key]
+		watch = app.directoryWatches[key]
 		if watch == nil {
-			watch = &directoryWatch{watcher: watcher, subscriptions: make(map[*watchEntry]struct{})}
-			a.directoryWatches[key] = watch
-			go a.receiveDirectoryEvents(key, watch)
+			watch = &directoryWatch{native: native, subscriptions: make(map[*watchEntry]struct{})}
+			app.directoryWatches[key] = watch
+			go app.receiveDirectoryEvents(key, watch)
 		} else {
-			_ = watcher.Close()
+			_ = native.Close()
 		}
 	}
 	watch.subscriptions[subscription] = struct{}{}
 	return func() {
 		delete(watch.subscriptions, subscription)
-		if len(watch.subscriptions) == 0 && a.directoryWatches[key] == watch {
-			delete(a.directoryWatches, key)
-			_ = watch.watcher.Close()
+		if len(watch.subscriptions) == 0 && app.directoryWatches[key] == watch {
+			delete(app.directoryWatches, key)
+			_ = watch.native.Close()
 		}
 	}, nil
 }
@@ -91,11 +91,11 @@ func openDirectoryWatch(directory, fileName, root string) (*mygo.FileWatcher, er
 }
 
 // receiveDirectoryEvents 按原生事件顺序在主线程通知文档。
-func (a *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
-	defer watch.watcher.Close()
-	root := watch.watcher.Root()
+func (app *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
+	defer watch.native.Close()
+	root := watch.native.Root()
 	for {
-		events, err := watch.watcher.Next(context.Background())
+		events, err := watch.native.Next(context.Background())
 		// MyGo 在根目录移走后发出最后一个 FileRemove，再结束监听。
 		isRootRemoved := slices.ContainsFunc(events, func(event mygo.FileEvent) bool {
 			return event.Path == "." && event.Op == mygo.FileRemove
@@ -105,7 +105,7 @@ func (a *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
 			if isRootRemoved {
 				watchRoot = filepath.Dir(root)
 			}
-			mygo.RunOnMain(func() { a.endDirectoryWatch(key, watch, watchRoot, err) })
+			mygo.RunOnMain(func() { app.endDirectoryWatch(key, watch, watchRoot, err) })
 			return
 		}
 		mygo.RunOnMain(func() {
@@ -113,7 +113,7 @@ func (a *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
 			subscriptions := slices.Collect(maps.Keys(watch.subscriptions))
 			for _, subscription := range subscriptions {
 				if watchedFileChanged(root, subscription.path, events) {
-					a.handleDiskChange(subscription.document, subscription.path)
+					app.handleDiskChange(subscription.document, subscription.path)
 				}
 			}
 		})
@@ -121,21 +121,21 @@ func (a *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
 }
 
 // endDirectoryWatch 清除终止的订阅。根目录移走后从祖先继续监听同一路径。
-func (a *App) endDirectoryWatch(key string, watch *directoryWatch, watchRoot string, err error) {
-	if a.directoryWatches[key] != watch {
+func (app *App) endDirectoryWatch(key string, watch *directoryWatch, watchRoot string, err error) {
+	if app.directoryWatches[key] != watch {
 		return
 	}
-	delete(a.directoryWatches, key)
+	delete(app.directoryWatches, key)
 	for subscription := range watch.subscriptions {
 		doc := subscription.document
-		if a.watchers[doc] != subscription {
+		if app.watchers[doc] != subscription {
 			continue
 		}
-		delete(a.watchers, doc)
+		delete(app.watchers, doc)
 		// 祖先监听下的目录重建后也可能超限，重新注册会走现有的单文件回退。
 		if (watchRoot != "" || (errors.Is(err, mygo.ErrWatchLimit) && key != subscription.path)) &&
-			!a.isQuitting && doc.Path == subscription.path && a.documents.Contains(doc) {
-			a.registerDocumentWatch(doc, watchRoot)
+			!app.isQuitting && doc.Path == subscription.path && app.session.Contains(doc) {
+			app.registerDocumentWatch(doc, watchRoot)
 		}
 	}
 }

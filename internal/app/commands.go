@@ -109,7 +109,7 @@ func (a *App) encodingPaletteItems(current string, isSave bool) []paletteCell {
 			IsActive: encoding.ID == current,
 			Matches:  encoding.Matches,
 			Run: func(win *mygo.Window) error {
-				return a.applyDocumentEncoding(win, isSave, encoding.ID)
+				return a.applyEncoding(win, isSave, encoding.ID)
 			},
 		})
 	}

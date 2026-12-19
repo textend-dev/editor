@@ -10,92 +10,100 @@ import (
 	"github.com/xueelf/textend/internal/text"
 )
 
+// TestWatchRegistrationReconcilesChangesSinceRead 验证建立监听时补查首次读取后的磁盘变化。
 func TestWatchRegistrationReconcilesChangesSinceRead(t *testing.T) {
-	a, _ := newTestApp(t)
+	app, _ := newTestApp(t)
 	path := filepath.Join(t.TempDir(), "note.txt")
+
 	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.watchFile = func(path string, _ func()) (func(), error) {
+	app.watchFile = func(path string, _ func()) (func(), error) {
 		// 模拟初始快照只看到已经变化的版本，因此没有事件。
 		if err := os.WriteFile(path, []byte("updated before watch"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return func() {}, nil
 	}
-	if err := a.openDocument(nil, path, "Could not Open"); err != nil {
+	if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 		t.Fatal(err)
 	}
-	doc := a.documents.Active()
+	doc := app.session.Active()
+
 	if doc.Editor.Buffer.String() != "updated before watch" || doc.IsDirty() {
 		t.Fatal("a disk change before the first watch snapshot should reload the clean document")
 	}
 }
 
+// TestExternalFileChangesAndMissingState 验证外部修改、移除与重新出现时标签状态的变化。
 func TestExternalFileChangesAndMissingState(t *testing.T) {
-	a, d := newTestApp(t)
+	app, dialogs := newTestApp(t)
 	hub := newFakeWatcherHub()
-	a.watchFile = hub.watch
+	app.watchFile = hub.watch
 
 	dir := t.TempDir()
 	rawPath := filepath.Join(dir, "draft.txt")
 	const originalText = "saved\r\nline\rtext"
+
 	if err := os.WriteFile(rawPath, []byte(originalText), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d.openPath = rawPath
-	if err := a.openFile(nil); err != nil {
+	dialogs.openPath = rawPath
+
+	if err := app.openFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	targetTab := a.documents.Active()
-	canonicalPath := targetTab.Path
+	targetDoc := app.session.Active()
+	canonicalPath := targetDoc.Path
 
 	// 1. 后台无修改的标签在磁盘仅修改行尾时静默重载且不切换活动标签。
-	if err := a.newFile(nil); err != nil {
+	if err := app.newFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	activeBlank := a.documents.Active()
+	activeBlank := app.session.Active()
 	const updatedDiskText = "saved\nline\r\ntext"
+
 	if err := os.WriteFile(canonicalPath, []byte(updatedDiskText), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	hub.notify(t, canonicalPath)
 
-	if a.documents.Active() != activeBlank {
+	if app.session.Active() != activeBlank {
 		t.Errorf("background clean reload switched active tab")
 	}
-	if targetTab.Stamp.Hash != sha256.Sum256([]byte(updatedDiskText)) {
+	if targetDoc.Stamp.Hash != sha256.Sum256([]byte(updatedDiskText)) {
 		t.Errorf("reloaded stamp did not match %q", updatedDiskText)
 	}
-	if actual := text.WithLineEndings(targetTab.Editor.Buffer); actual != updatedDiskText {
+	if actual := text.WithLineEndings(targetDoc.Editor.Buffer); actual != updatedDiskText {
 		t.Errorf("clean reload text = %q, want %q", actual, updatedDiskText)
 	}
-	if targetTab.IsDirty() || d.diskChangePrompts != 0 {
-		t.Errorf("clean reload: dirty=%v prompts=%d", targetTab.IsDirty(), d.diskChangePrompts)
+	if targetDoc.IsDirty() || dialogs.diskChangePrompts != 0 {
+		t.Errorf("clean reload: dirty=%v prompts=%d", targetDoc.IsDirty(), dialogs.diskChangePrompts)
 	}
-	buffer := targetTab.Editor.Buffer
-	if !buffer.Undo() || text.WithLineEndings(buffer) != originalText || !targetTab.IsDirty() {
+	buffer := targetDoc.Editor.Buffer
+
+	if !buffer.Undo() || text.WithLineEndings(buffer) != originalText || !targetDoc.IsDirty() {
 		t.Fatal("undo must restore the original line endings as unsaved changes")
 	}
-	if !buffer.Redo() || text.WithLineEndings(buffer) != updatedDiskText || targetTab.IsDirty() {
+	if !buffer.Redo() || text.WithLineEndings(buffer) != updatedDiskText || targetDoc.IsDirty() {
 		t.Fatal("redo must restore the clean disk version")
 	}
 
 	// 2. 磁盘和编辑器都有修改时，选择 Keep Changes 保留本地文本并把 Stamp 更新为新磁盘内容。
-	a.windowHasFocus = func() bool { return true }
-	a.documents.Activate(targetTab)
-	targetTab.Editor.Buffer.Set("local draft")
-	d.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
+	app.windowHasFocus = func() bool { return true }
+	app.session.Activate(targetDoc)
+	targetDoc.Editor.Buffer.Set("local draft")
+	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
 	if err := os.WriteFile(canonicalPath, []byte("external v2"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	hub.notify(t, canonicalPath)
 
-	if d.diskChangePrompts != 1 {
-		t.Fatalf("diskChangePrompts = %d, want 1", d.diskChangePrompts)
+	if dialogs.diskChangePrompts != 1 {
+		t.Fatalf("diskChangePrompts = %d, want 1", dialogs.diskChangePrompts)
 	}
-	if targetTab.Editor.Buffer.String() != "local draft" || targetTab.Stamp.Hash != sha256.Sum256([]byte("external v2")) || !targetTab.IsDirty() {
-		t.Errorf("after Keep Changes: text=%q dirty=%v", targetTab.Editor.Buffer.String(), targetTab.IsDirty())
+	if targetDoc.Editor.Buffer.String() != "local draft" || targetDoc.Stamp.Hash != sha256.Sum256([]byte("external v2")) || !targetDoc.IsDirty() {
+		t.Errorf("after Keep Changes: text=%q dirty=%v", targetDoc.Editor.Buffer.String(), targetDoc.IsDirty())
 	}
 
 	// 3. 外部写入的内容与编辑器一致时，静默更新基线并清除未保存标记。
@@ -103,50 +111,55 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub.notify(t, canonicalPath)
-	if d.diskChangePrompts != 1 || targetTab.IsDirty() || targetTab.Stamp.Hash != sha256.Sum256([]byte("local draft")) {
-		t.Errorf("matching disk text should converge silently: prompts=%d dirty=%v", d.diskChangePrompts, targetTab.IsDirty())
+
+	if dialogs.diskChangePrompts != 1 || targetDoc.IsDirty() || targetDoc.Stamp.Hash != sha256.Sum256([]byte("local draft")) {
+		t.Errorf("matching disk text should converge silently: prompts=%d dirty=%v", dialogs.diskChangePrompts, targetDoc.IsDirty())
 	}
 
 	// 4. 磁盘和编辑器都有修改时，手动重载后仍能撤销到本地草稿及更早的版本。
-	targetTab.Editor.Buffer.Set("unsaved edit")
-	d.diskChangeChoices = []diskChangeChoice{diskChangeReload}
+	targetDoc.Editor.Buffer.Set("unsaved edit")
+	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
 	if err := os.WriteFile(canonicalPath, []byte("reloaded disk"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	hub.notify(t, canonicalPath)
-	if d.diskChangePrompts != 2 || targetTab.IsDirty() || targetTab.Editor.Buffer.String() != "reloaded disk" {
-		t.Errorf("after Reload: prompts=%d dirty=%v text=%q", d.diskChangePrompts, targetTab.IsDirty(), targetTab.Editor.Buffer.String())
+
+	if dialogs.diskChangePrompts != 2 || targetDoc.IsDirty() || targetDoc.Editor.Buffer.String() != "reloaded disk" {
+		t.Errorf("after Reload: prompts=%d dirty=%v text=%q", dialogs.diskChangePrompts, targetDoc.IsDirty(), targetDoc.Editor.Buffer.String())
 	}
 	for _, want := range []string{"unsaved edit", "local draft"} {
-		if !buffer.Undo() || buffer.String() != want || !targetTab.IsDirty() {
+		if !buffer.Undo() || buffer.String() != want || !targetDoc.IsDirty() {
 			t.Fatalf("after undo: got %q, want unsaved %q", buffer.String(), want)
 		}
 	}
-	if !buffer.Redo() || !buffer.Redo() || buffer.String() != "reloaded disk" || targetTab.IsDirty() {
+	if !buffer.Redo() || !buffer.Redo() || buffer.String() != "reloaded disk" || targetDoc.IsDirty() {
 		t.Fatal("redo must return to the reloaded disk version")
 	}
 
 	// 5. 文件仍存在但无读取权限时锁定编辑，文件名不标为缺失。
-	a.readFile = func(string) ([]byte, error) {
+	app.readFile = func(string) ([]byte, error) {
 		return nil, os.ErrPermission
 	}
 	hub.notify(t, canonicalPath)
-	if targetTab.Missing {
+
+	if targetDoc.Missing {
 		t.Errorf("permission error should not mark document missing")
 	}
-	if !targetTab.Editor.ReadOnly {
+	if !targetDoc.Editor.ReadOnly {
 		t.Error("read permission loss should lock the existing editor")
 	}
-	a.readFile = os.ReadFile
+	app.readFile = os.ReadFile
 	hub.notify(t, canonicalPath)
 
 	// 6. 切到已删除文件的标签时直接标记缺失，文件重新出现后清除标记。
-	a.documents.Activate(activeBlank)
+	app.session.Activate(activeBlank)
+
 	if err := os.Remove(canonicalPath); err != nil {
 		t.Fatal(err)
 	}
-	a.documents.Activate(targetTab)
-	if !targetTab.Missing {
+	app.session.Activate(targetDoc)
+
+	if !targetDoc.Missing {
 		t.Errorf("activating a deleted file should mark it Missing before the watcher reports it")
 	}
 
@@ -154,12 +167,13 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub.notify(t, canonicalPath)
-	if targetTab.Missing {
+
+	if targetDoc.Missing {
 		t.Errorf("recreated file with same baseline should clear Missing")
 	}
 
 	// 7. 关闭标签页时自动停止文件监听器。
-	if err := a.closeTab(nil, targetTab); err != nil {
+	if err := app.closeTab(nil, targetDoc); err != nil {
 		t.Fatal(err)
 	}
 	if hub.unwatched[canonicalPath] != 1 {
@@ -167,8 +181,9 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	}
 }
 
+// TestDiskConflictWaitsForFocusedActiveTab 验证冲突等待窗口和目标标签都激活后再提示。
 func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
-	for _, test := range []struct {
+	for _, testCase := range []struct {
 		name            string
 		isTabInactive   bool
 		latestText      string
@@ -178,74 +193,81 @@ func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
 		{name: "active tab in unfocused window", latestText: "latest disk text", wantPromptCount: 1},
 		{name: "disk and draft converge before focus", latestText: "draft"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			a, dialogs := newTestApp(t)
+		t.Run(testCase.name, func(t *testing.T) {
+			app, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			a.watchFile = hub.watch
-			isWindowFocused := test.isTabInactive
-			a.windowHasFocus = func() bool { return isWindowFocused }
+			app.watchFile = hub.watch
+			isWindowFocused := testCase.isTabInactive
+			app.windowHasFocus = func() bool { return isWindowFocused }
 			path := filepath.Join(t.TempDir(), "draft.txt")
+
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.openDocument(nil, path, "Could not Open"); err != nil {
+			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := a.documents.Active()
+			doc := app.session.Active()
 			stamp := doc.Stamp
 			doc.Editor.Buffer.Set("draft")
-			if test.isTabInactive {
-				if err := a.newFile(nil); err != nil {
+
+			if testCase.isTabInactive {
+				if err := app.newFile(nil); err != nil {
 					t.Fatal(err)
 				}
 			}
-			active := a.documents.Active()
+			active := app.session.Active()
 			dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
 			if err := os.WriteFile(path, []byte("first disk change"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			hub.notify(t, doc.Path)
-			if dialogs.diskChangePrompts != 0 || a.documents.Active() != active || doc.Editor.Buffer.String() != "draft" || doc.Stamp != stamp || !doc.IsDirty() {
+
+			if dialogs.diskChangePrompts != 0 || app.session.Active() != active || doc.Editor.Buffer.String() != "draft" || doc.Stamp != stamp || !doc.IsDirty() {
 				t.Fatal("a deferred disk conflict must keep the active tab, draft and baseline unchanged")
 			}
 
 			// 再次写盘但不投递文件监听器事件，聚焦时必须读取最新版本。
-			if err := os.WriteFile(path, []byte(test.latestText), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(testCase.latestText), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if test.isTabInactive {
-				a.documents.Activate(doc)
+			if testCase.isTabInactive {
+				app.session.Activate(doc)
 			} else {
 				isWindowFocused = true
-				a.checkActiveFile()
+				app.checkActiveFile()
 			}
-			a.checkActiveFile()
-			if dialogs.diskChangePrompts != test.wantPromptCount || a.documents.Active() != doc || doc.IsDirty() || doc.Editor.Buffer.String() != test.latestText || doc.Stamp.Hash != sha256.Sum256([]byte(test.latestText)) {
-				t.Fatalf("after focus: prompts=%d, dirty=%v, text=%q; want %d prompt(s) and %q", dialogs.diskChangePrompts, doc.IsDirty(), doc.Editor.Buffer.String(), test.wantPromptCount, test.latestText)
+			app.checkActiveFile()
+
+			if dialogs.diskChangePrompts != testCase.wantPromptCount || app.session.Active() != doc || doc.IsDirty() || doc.Editor.Buffer.String() != testCase.latestText || doc.Stamp.Hash != sha256.Sum256([]byte(testCase.latestText)) {
+				t.Fatalf("after focus: prompts=%d, dirty=%v, text=%q; want %d prompt(s) and %q", dialogs.diskChangePrompts, doc.IsDirty(), doc.Editor.Buffer.String(), testCase.wantPromptCount, testCase.latestText)
 			}
 		})
 	}
 }
 
+// TestReadAccessLossKeepsDraftAndCanSaveAs 验证失去读权限后保留草稿并允许另存。
 func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
-	a, dialogs := newTestApp(t)
+	app, dialogs := newTestApp(t)
 	hub := newFakeWatcherHub()
-	a.watchFile = hub.watch
+	app.watchFile = hub.watch
 	isWindowFocused := true
-	a.windowHasFocus = func() bool { return isWindowFocused }
+	app.windowHasFocus = func() bool { return isWindowFocused }
 	path := filepath.Join(t.TempDir(), "permission.txt")
+
 	if err := os.WriteFile(path, []byte("baseline\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := a.documents.Open(path)
+	doc, err := app.session.Open(path)
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	originalPath := doc.Path
 	buffer := doc.Editor.Buffer
 	buffer.Set("open draft\n")
-	a.watchDocument(doc)
-	background := a.documents.New()
+	app.watchDocument(doc)
+	background := app.session.New()
 
 	// 权限错误由文件监听器提交，但打开在后台的标签不抢焦点。
 	denyOriginalRead := func(path string) ([]byte, error) {
@@ -254,33 +276,37 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 		}
 		return os.ReadFile(path)
 	}
-	a.readFile = denyOriginalRead
+	app.readFile = denyOriginalRead
 	hub.notify(t, originalPath)
-	if !doc.Editor.ReadOnly || doc.Missing || a.documents.Active() != background || len(dialogs.fileReadPrompts) != 0 {
+
+	if !doc.Editor.ReadOnly || doc.Missing || app.session.Active() != background || len(dialogs.fileReadPrompts) != 0 {
 		t.Fatal("background document should lock without becoming active or prompting")
 	}
 	isWindowFocused = false
-	a.documents.Activate(doc)
+	app.session.Activate(doc)
 	hub.notify(t, originalPath)
+
 	if len(dialogs.fileReadPrompts) != 0 {
 		t.Fatal("active document in an unfocused window should not prompt")
 	}
 	isWindowFocused = true
-	a.checkActiveFile()
+	app.checkActiveFile()
 	hub.notify(t, originalPath)
+
 	if len(dialogs.fileReadPrompts) != 1 || doc.Editor.Buffer != buffer || !doc.IsDirty() || !buffer.CanUndo() {
 		t.Fatal("keeping the read-only tab open should preserve its dirty buffer and undo history, with one prompt")
 	}
 
-	tester := ui.NewTester(a.View, 900, 600)
+	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Frame()
 	tester.Type("blocked input")
-	a.applyLineEnding(doc, "\r\n")
+	app.applyLineEnding(doc, "\r\n")
+
 	if actual := text.WithLineEndings(buffer); actual != "open draft\n" {
 		t.Fatalf("read-only buffer was changed: %q", actual)
 	}
-	if err := a.saveActive(nil); err != nil || dialogs.saveDefaultPath != "" {
+	if err := app.saveActive(nil); err != nil || dialogs.saveDefaultPath != "" {
 		t.Fatalf("plain Save on a locked tab should have no effect: %v", err)
 	}
 	if data, err := os.ReadFile(originalPath); err != nil || string(data) != "baseline\n" {
@@ -288,29 +314,32 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	}
 
 	// 权限恢复但磁盘内容相同时，不替换缓冲区或打断撤销历史。
-	a.readFile = os.ReadFile
+	app.readFile = os.ReadFile
 	hub.notify(t, originalPath)
+
 	if doc.Editor.ReadOnly || doc.HasPendingAccessWarning || doc.Editor.Buffer != buffer || !buffer.CanUndo() || !doc.IsDirty() || dialogs.diskChangePrompts != 0 {
 		t.Fatal("rereading the same baseline should unlock without resynchronizing the draft")
 	}
 
 	// 窗口重新聚焦时权限已经恢复，不补弹过期提示。
 	isWindowFocused = false
-	a.readFile = denyOriginalRead
+	app.readFile = denyOriginalRead
 	hub.notify(t, originalPath)
-	a.readFile = os.ReadFile
+	app.readFile = os.ReadFile
 	isWindowFocused = true
-	a.checkActiveFile()
+	app.checkActiveFile()
+
 	if doc.Editor.ReadOnly || len(dialogs.fileReadPrompts) != 1 || doc.Editor.Buffer != buffer || !doc.IsDirty() {
 		t.Fatal("permission restored before focus should unlock silently and preserve the draft")
 	}
 
-	// 下一次读取失败可通过原生提示走另存；副本成功后同一标签恢复可编辑。
-	a.readFile = denyOriginalRead
+	// 下一次读取失败可通过原生提示另存，副本成功后同一标签恢复可编辑。
+	app.readFile = denyOriginalRead
 	dialogs.fileReadChoice = fileReadSaveAs
 	dialogs.savePath = filepath.Join(t.TempDir(), "copy.txt")
 	hub.notify(t, originalPath)
-	if doc.Editor.ReadOnly || doc.IsDirty() || doc.DisplayName != "copy.txt" || a.documents.Active() != doc || hub.unwatched[originalPath] != 1 {
+
+	if doc.Editor.ReadOnly || doc.IsDirty() || doc.DisplayName != "copy.txt" || app.session.Active() != doc || hub.unwatched[originalPath] != 1 {
 		t.Fatal("saving a copy should unlock the same tab and switch its watcher")
 	}
 	if data, err := os.ReadFile(doc.Path); err != nil || string(data) != "open draft\n" {
@@ -322,18 +351,20 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 func TestEditAfterDiskTextChanges(t *testing.T) {
 	for _, scenario := range []string{"reload", "restore"} {
 		t.Run(scenario, func(t *testing.T) {
-			application, _ := newTestApp(t)
+			app, _ := newTestApp(t)
 			path := filepath.Join(t.TempDir(), "note.txt")
+
 			if err := os.WriteFile(path, []byte("abc"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.openDocument(nil, path, "Open"); err != nil {
+			if err := app.openDocument(nil, path, "Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := application.documents.Active()
+			doc := app.session.Active()
 			doc.Editor.Select(1, 1)
+
 			if scenario == "restore" {
-				if err := application.saveSession(); err != nil {
+				if err := app.saveSession(); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -342,19 +373,21 @@ func TestEditAfterDiskTextChanges(t *testing.T) {
 			}
 			if scenario == "restore" {
 				restarted, _ := newTestApp(t)
-				restarted.sessionStore = application.sessionStore
+				restarted.sessionStore = app.sessionStore
+
 				if restored, err := restarted.restoreSession(); err != nil || !restored {
 					t.Fatalf("restoreSession = %v, %v", restored, err)
 				}
-				application = restarted
+				app = restarted
 			} else {
-				application.handleDiskChange(doc, doc.Path)
+				app.handleDiskChange(doc, doc.Path)
 			}
-			view := ui.NewTester(application.View, 900, 600)
+			view := ui.NewTester(app.View, 900, 600)
 			t.Cleanup(view.Close)
 			view.Frame()
 			view.Type("X")
 			view.Key(ui.Cmd, ui.KeyS)
+
 			if data, err := os.ReadFile(path); err != nil || string(data) != "X中文" {
 				t.Fatalf("saved %q, %v, want X中文", data, err)
 			}

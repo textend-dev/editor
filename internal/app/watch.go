@@ -42,40 +42,40 @@ const (
 )
 
 // watchDocument 监听文档路径。另存为改变路径后，先建立新监听，再释放旧监听。
-func (a *App) watchDocument(doc *text.Document) {
-	a.registerDocumentWatch(doc, "")
+func (app *App) watchDocument(doc *text.Document) {
+	app.registerDocumentWatch(doc, "")
 }
 
 // registerDocumentWatch 从指定祖先重新监听时，还会用正文补查重新注册前的改动。
-func (a *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
+func (app *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
 	if doc == nil || doc.Path == "" {
 		return
 	}
 	path := doc.Path
-	previous := a.watchers[doc]
+	previous := app.watchers[doc]
 	if previous != nil && previous.path == path {
 		return
 	}
 	if watchRoot != "" {
-		defer a.handleDiskChange(doc, path)
+		defer app.handleDiskChange(doc, path)
 	}
 
 	// WatchFiles 等待初始快照时会分发主线程事件。先记录订阅，避免重入时重复启动。
 	entry := &watchEntry{document: doc, path: path}
-	a.watchers[doc] = entry
+	app.watchers[doc] = entry
 	var err error
-	if a.watchFile == nil {
-		entry.stop, err = a.watchNativeFile(entry, watchRoot)
+	if app.watchFile == nil {
+		entry.stop, err = app.watchNativeFile(entry, watchRoot)
 	} else {
-		entry.stop, err = a.watchFile(path, func() { a.handleDiskChange(doc, path) })
+		entry.stop, err = app.watchFile(path, func() { app.handleDiskChange(doc, path) })
 	}
 	previous.close()
-	if a.watchers[doc] != entry {
+	if app.watchers[doc] != entry {
 		entry.close()
 		return
 	}
-	if err != nil || entry.stop == nil || doc.Path != path || !a.documents.Contains(doc) {
-		a.unwatchDocument(doc)
+	if err != nil || entry.stop == nil || doc.Path != path || !app.session.Contains(doc) {
+		app.unwatchDocument(doc)
 		return
 	}
 	if watchRoot != "" {
@@ -87,21 +87,21 @@ func (a *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
 	case err == nil && (doc.Missing || !doc.Stamp.SameTimeAndSize(info)),
 		isDiskFileMissing(err) && !doc.Missing,
 		errors.Is(err, os.ErrPermission) && !doc.Editor.ReadOnly:
-		a.handleDiskChange(doc, path)
+		app.handleDiskChange(doc, path)
 	}
 }
 
 // unwatchDocument 停止指定文档的文件监听。
-func (a *App) unwatchDocument(doc *text.Document) {
-	entry := a.watchers[doc]
-	delete(a.watchers, doc)
+func (app *App) unwatchDocument(doc *text.Document) {
+	entry := app.watchers[doc]
+	delete(app.watchers, doc)
 	entry.close()
 }
 
 // unwatchAllDocuments 停止全部打开文档的文件监听。
-func (a *App) unwatchAllDocuments() {
-	for doc := range a.watchers {
-		a.unwatchDocument(doc)
+func (app *App) unwatchAllDocuments() {
+	for doc := range app.watchers {
+		app.unwatchDocument(doc)
 	}
 }
 
@@ -111,17 +111,17 @@ func isDiskFileMissing(err error) bool {
 }
 
 // readDiskVersion 检查原文件仍能读写，再以文档当前编码解码正文。
-func (a *App) readDiskVersion(path, encodingID string) (diskVersion, error) {
+func (app *App) readDiskVersion(path, encodingID string) (diskVersion, error) {
 	info, err := fileio.CheckAccess(path)
 	if err != nil {
 		return diskVersion{}, err
 	}
-	return a.readDiskVersionWithInfo(path, encodingID, info)
+	return app.readDiskVersionWithInfo(path, encodingID, info)
 }
 
 // readDiskVersionWithInfo 读取已检查的普通文件，保留实际的编码标记和磁盘基线。
-func (a *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo) (diskVersion, error) {
-	data, err := a.readFile(path)
+func (app *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo) (diskVersion, error) {
+	data, err := app.readFile(path)
 	if err != nil {
 		return diskVersion{}, err
 	}
@@ -133,21 +133,21 @@ func (a *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo)
 }
 
 // handleDiskChange 处理监听发现的磁盘变化，区分文件缺失与权限不足。
-func (a *App) handleDiskChange(doc *text.Document, path string) {
-	if doc.Path != path || !a.documents.Contains(doc) {
+func (app *App) handleDiskChange(doc *text.Document, path string) {
+	if doc.Path != path || !app.session.Contains(doc) {
 		return
 	}
-	version, err := a.readDiskVersion(path, doc.Encoding)
+	version, err := app.readDiskVersion(path, doc.Encoding)
 	if err != nil {
-		a.applyDiskAccessFailure(doc, err)
-		a.showFileAccessWarning(a.window, doc)
+		app.applyDiskAccessFailure(doc, err)
+		app.showFileAccessWarning(app.window, doc)
 		return
 	}
-	_, _ = a.reconcileDiskChange(a.window, doc, path, version)
+	_, _ = app.reconcileDiskChange(app.window, doc, path, version)
 }
 
 // applyDiskAccessFailure 共用监听与激活检查的文件状态更新，保留已有正文。
-func (a *App) applyDiskAccessFailure(doc *text.Document, err error) {
+func (app *App) applyDiskAccessFailure(doc *text.Document, err error) {
 	switch {
 	case isDiskFileMissing(err):
 		doc.DiskChangePending = false
@@ -157,24 +157,24 @@ func (a *App) applyDiskAccessFailure(doc *text.Document, err error) {
 		doc.Missing = true
 		doc.SetAccessLocked(false)
 		doc.HasPendingAccessWarning = !doc.HasFileContents()
-		a.updateSaveMenu()
-		a.invalidateWindow()
+		app.updateSaveMenu()
+		app.invalidateWindow()
 	case errors.Is(err, os.ErrPermission):
 		doc.DiskChangePending = false
-		a.lockFileAccess(doc)
+		app.lockFileAccess(doc)
 	}
 }
 
 // reconcileDiskChange 共用于文件监听和保存前核对，返回本次保存能否继续。
-func (a *App) reconcileDiskChange(win *mygo.Window, doc *text.Document, path string, version diskVersion) (diskCheckResult, error) {
-	a.clearDiskUnavailable(doc)
+func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, path string, version diskVersion) (diskCheckResult, error) {
+	app.clearDiskUnavailable(doc)
 
 	if doc.Stamp.Hash == version.stamp.Hash {
 		doc.DiskChangePending = false
 		hasBOM := doc.BOM
 		doc.SyncDiskStamp(version.stamp)
 		if doc.BOM != hasBOM {
-			a.invalidateWindow()
+			app.invalidateWindow()
 		}
 		return diskCheckUnchanged, nil
 	}
@@ -186,49 +186,49 @@ func (a *App) reconcileDiskChange(win *mygo.Window, doc *text.Document, path str
 	if choice == diskChangeNeedsConfirmation {
 		result = diskCheckStopSave
 		doc.DiskChangePending = true
-		if a.isFileDialogOpen || !a.canShowFileDialog(doc) {
+		if app.isFileDialogOpen || !app.canShowFileDialog(doc) {
 			return result, nil
 		}
-		a.isFileDialogOpen = true
-		defer func() { a.isFileDialogOpen = false }()
+		app.isFileDialogOpen = true
+		defer func() { app.isFileDialogOpen = false }()
 		baseline := doc.Stamp
 		var err error
-		choice, err = a.dialogs.ConfirmDiskChange(a.parentWindow(win), doc.DisplayName)
-		if doc.Path != path || !a.documents.Contains(doc) {
+		choice, err = app.dialogs.ConfirmDiskChange(app.parentWindow(window), doc.DisplayName)
+		if doc.Path != path || !app.session.Contains(doc) {
 			return result, nil
 		}
 		if err == nil && choice == diskChangeReload {
 			// 弹窗期间文件可能已再次写入。以确认之后的读盘结果为准。
-			version, err = a.readDiskVersion(path, doc.Encoding)
+			version, err = app.readDiskVersion(path, doc.Encoding)
 			if errors.Is(err, os.ErrPermission) {
-				a.isFileDialogOpen = false
-				a.applyDiskAccessFailure(doc, err)
-				_, err = a.showFileAccessWarning(win, doc)
+				app.isFileDialogOpen = false
+				app.applyDiskAccessFailure(doc, err)
+				_, err = app.showFileAccessWarning(window, doc)
 				return result, err
 			}
 		} else if doc.Stamp != baseline || doc.Missing || doc.Editor.ReadOnly {
 			return result, nil
 		}
 		if err != nil {
-			if a.canShowFileDialog(doc) {
-				_ = a.showError(win, "Could not Resolve File Change", err)
+			if app.canShowFileDialog(doc) {
+				_ = app.showError(window, "Could not Resolve File Change", err)
 			}
 			return result, err
 		}
-		a.clearDiskUnavailable(doc)
+		app.clearDiskUnavailable(doc)
 	}
-	a.acceptDiskChange(doc, version.text, version.stamp, choice)
+	app.acceptDiskChange(doc, version.text, version.stamp, choice)
 	return result, nil
 }
 
 // clearDiskUnavailable 在确认文件可读写后恢复标签的可用状态。
-func (a *App) clearDiskUnavailable(doc *text.Document) {
+func (app *App) clearDiskUnavailable(doc *text.Document) {
 	if doc.Missing || doc.Editor.ReadOnly {
 		doc.Missing = false
 		doc.HasPendingAccessWarning = false
 		doc.SetAccessLocked(false)
-		a.updateSaveMenu()
-		a.invalidateWindow()
+		app.updateSaveMenu()
+		app.invalidateWindow()
 	}
 }
 
@@ -244,28 +244,28 @@ func classifyDiskChange(isDirty bool, diskText string, currentText func() string
 }
 
 // lockFileAccess 将权限错误反映到现有标签和编辑器，保留正文与草稿。
-func (a *App) lockFileAccess(doc *text.Document) {
+func (app *App) lockFileAccess(doc *text.Document) {
 	if !doc.Editor.ReadOnly {
 		doc.Missing = false
 		doc.SetAccessLocked(true)
-		a.updateSaveMenu()
-		a.invalidateWindow()
+		app.updateSaveMenu()
+		app.invalidateWindow()
 	}
 }
 
 // canShowFileDialog 要求文件所在的标签和窗口同时激活。
-func (a *App) canShowFileDialog(doc *text.Document) bool {
-	return !a.isQuitting && a.documents.Active() == doc && a.windowHasFocus()
+func (app *App) canShowFileDialog(doc *text.Document) bool {
+	return !app.isQuitting && app.session.Active() == doc && app.windowHasFocus()
 }
 
 // checkActiveFile 在标签或窗口激活时复查文件状态并处理待显示的提示。
-func (a *App) checkActiveFile() {
-	doc := a.documents.Active()
-	if doc == nil || doc.Path == "" || a.isFileDialogOpen || !a.canShowFileDialog(doc) {
+func (app *App) checkActiveFile() {
+	doc := app.session.Active()
+	if doc == nil || doc.Path == "" || app.isFileDialogOpen || !app.canShowFileDialog(doc) {
 		return
 	}
 	if doc.DiskChangePending {
-		a.handleDiskChange(doc, doc.Path)
+		app.handleDiskChange(doc, doc.Path)
 		return
 	}
 	// MyGo 的 WatchFiles 不报告纯权限变化，例如单独执行 chmod。
@@ -274,41 +274,41 @@ func (a *App) checkActiveFile() {
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch.go#L21-L26
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch_test.go#L1412-L1430
 	if _, err := fileio.CheckAccess(doc.Path); err != nil {
-		a.applyDiskAccessFailure(doc, err)
+		app.applyDiskAccessFailure(doc, err)
 	} else if doc.Editor.ReadOnly || doc.Missing {
-		a.handleDiskChange(doc, doc.Path)
+		app.handleDiskChange(doc, doc.Path)
 		return
 	}
-	a.showFileAccessWarning(a.window, doc)
+	app.showFileAccessWarning(app.window, doc)
 }
 
 // showFileAccessWarning 只为活动标签显示一次原生提示，并返回另存为的结果。
-func (a *App) showFileAccessWarning(win *mygo.Window, doc *text.Document) (bool, error) {
-	if a.isFileDialogOpen || !doc.HasPendingAccessWarning || !a.canShowFileDialog(doc) {
+func (app *App) showFileAccessWarning(window *mygo.Window, doc *text.Document) (bool, error) {
+	if app.isFileDialogOpen || !doc.HasPendingAccessWarning || !app.canShowFileDialog(doc) {
 		return false, nil
 	}
 	doc.HasPendingAccessWarning = false
 	path := doc.Path
 	hasContents := doc.HasFileContents()
-	a.isFileDialogOpen = true
-	choice, err := a.dialogs.ConfirmFileReadFailure(a.parentWindow(win), doc.DisplayName, doc.Missing, hasContents)
-	a.isFileDialogOpen = false
-	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !a.documents.Contains(doc) {
+	app.isFileDialogOpen = true
+	choice, err := app.dialogs.ConfirmFileReadFailure(app.parentWindow(window), doc.DisplayName, doc.Missing, hasContents)
+	app.isFileDialogOpen = false
+	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !app.session.Contains(doc) {
 		return false, err
 	}
 	switch choice {
 	case fileReadSaveAs:
-		return a.saveDocumentAs(win, doc, "")
+		return app.saveDocumentAs(window, doc, "")
 	case fileReadCloseTab:
 		if !doc.HasFileContents() {
-			return false, a.closeTab(win, doc)
+			return false, app.closeTab(window, doc)
 		}
 	}
 	return false, nil
 }
 
 // acceptDiskChange 接受磁盘基线和 BOM，按选择重载正文或保留草稿。
-func (a *App) acceptDiskChange(doc *text.Document, diskText string, diskStamp text.Stamp, choice diskChangeChoice) {
+func (app *App) acceptDiskChange(doc *text.Document, diskText string, diskStamp text.Stamp, choice diskChangeChoice) {
 	switch choice {
 	case diskChangeReload:
 		// 更新磁盘基线前区分真实空文件与空占位。首次读到正文时，空占位不进入撤销历史。
@@ -327,12 +327,12 @@ func (a *App) acceptDiskChange(doc *text.Document, diskText string, diskStamp te
 	doc.SyncDiskStamp(diskStamp)
 	doc.DiskChangePending = false
 	if !doc.IsMarkedDirty {
-		a.onDocumentSynced(doc)
+		app.onDocumentSynced(doc)
 	}
-	a.invalidateWindow()
+	app.invalidateWindow()
 }
 
 // invalidateWindow 通知界面读取最新的文档和设置。
-func (a *App) invalidateWindow() {
-	a.documentRevision.Update(func(revision uint64) uint64 { return revision + 1 })
+func (app *App) invalidateWindow() {
+	app.documentRevision.Update(func(revision uint64) uint64 { return revision + 1 })
 }
