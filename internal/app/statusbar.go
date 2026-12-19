@@ -21,7 +21,7 @@ func (app *App) statusBar() {
 	).Children(func() {
 		ui.Box().Style(style.Grow(1))
 		ui.Show(func() bool {
-			app.documentRevision.Get()
+			app.window.revision.Get()
 			return app.session.activeDoc() != nil
 		}, app.statusItems)
 	})
@@ -30,7 +30,7 @@ func (app *App) statusBar() {
 // statusItems 绑定当前标签的编辑状态，并保留编码和行尾弹窗的锚点。
 func (app *App) statusItems() {
 	statusStaticItem(func() string {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		doc := app.session.activeDoc()
 		if doc == nil {
 			return ""
@@ -39,11 +39,11 @@ func (app *App) statusItems() {
 		return fmt.Sprintf("Ln %d, Col %d", cursor.Line+1, cursor.Col+1)
 	})
 	encoding := func() string {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return text.EncodingLabel(app.session.activeDoc())
 	}
 	eol := ui.NewMemo(func() string {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		doc := app.session.activeDoc()
 		if doc == nil {
 			return ""
@@ -52,14 +52,14 @@ func (app *App) statusItems() {
 		return text.LineEndingLabel(doc.Editor.Buffer)
 	})
 	encodingAnchor := statusActionItem(encoding, func() bool { return false },
-		func() bool { return app.overlaySignal.Get() == overlayEncoding },
+		func() bool { return app.window.overlay.Get() == overlayEncoding },
 		func() { app.toggleStatusPicker(overlayEncoding) })
 	eolAnchor := statusActionItem(eol.Get, func() bool { return eol.Get() == "Mixed" },
-		func() bool { return app.overlaySignal.Get() == overlayEOL },
+		func() bool { return app.window.overlay.Get() == overlayEOL },
 		func() { app.toggleStatusPicker(overlayEOL) })
 
-	ui.Show(func() bool { return app.overlaySignal.Get() == overlayEOL }, func() { app.renderEOLPicker(eolAnchor) })
-	ui.Show(func() bool { return app.overlaySignal.Get() == overlayEncoding }, func() { app.renderEncodingPicker(encodingAnchor) })
+	ui.Show(func() bool { return app.window.overlay.Get() == overlayEOL }, func() { app.renderEOLPicker(eolAnchor) })
+	ui.Show(func() bool { return app.window.overlay.Get() == overlayEncoding }, func() { app.renderEncodingPicker(encodingAnchor) })
 
 	statusStaticItem(fmt.Sprintf("Spaces: %d", defaultTabSize))
 	statusStaticItem("Plain Text")

@@ -14,10 +14,10 @@ type dockState struct {
 }
 
 // watchDockTabs 让 Dock 菜单与窗口同时生效和销毁。
-func (app *App) watchDockTabs() {
-	ui.OnCleanup(func() { mygo.App.Dock.SetMenu(nil) })
+func (app *App) watchDockTabs(setMenu func(*mygo.Menu)) {
+	ui.OnCleanup(func() { setMenu(nil) })
 	ui.Watch(func() dockState {
-		state := dockState{revision: app.documentRevision.Get()}
+		state := dockState{revision: app.window.revision.Get()}
 
 		if doc := app.session.activeDoc(); doc != nil && app.session.tabCount() > 1 {
 			doc.Editor.Version()
@@ -25,7 +25,7 @@ func (app *App) watchDockTabs() {
 		}
 		return state
 	}, func(_, _ dockState) {
-		mygo.App.Dock.SetMenu(app.dockMenu())
+		setMenu(app.dockMenu())
 	})
 }
 

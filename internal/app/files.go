@@ -20,7 +20,6 @@ func (app *App) applyLineEnding(doc *text.Document, ending string) {
 	}
 }
 
-// applyEncoding 对当前活动文档应用编码（重开、预设或另存）。
 func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID string) error {
 	doc := app.session.activeDoc()
 
@@ -44,7 +43,6 @@ func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID strin
 	return nil
 }
 
-// openFile 显示原生 Open 对话框并打开选中的文件。
 func (app *App) openFile(window *mygo.Window) error {
 	path, err := app.dialogs.Open(app.parentWindow(window))
 
@@ -68,10 +66,10 @@ func (app *App) openFiles(workingDir string, args ...string) {
 		path, err := resolveFilePath(arg, workingDir)
 
 		if err != nil {
-			_ = app.showError(app.window, "Could not Open", err)
+			_ = app.showError(app.window.native, "Could not Open", err)
 			continue
 		}
-		_ = app.openDocument(app.window, path, "Could not Open")
+		_ = app.openDocument(app.window.native, path, "Could not Open")
 	}
 }
 
@@ -244,7 +242,6 @@ func (app *App) finishSave(window *mygo.Window, doc *text.Document, title string
 	return true, nil
 }
 
-// detectActiveEncoding 重新检测当前活动文件的编码。
 func (app *App) detectActiveEncoding(window *mygo.Window) error {
 	doc := app.session.activeDoc()
 
@@ -258,12 +255,11 @@ func (app *App) detectActiveEncoding(window *mygo.Window) error {
 	return nil
 }
 
-// parentWindow 返回对话框可用的父窗口。
 func (app *App) parentWindow(window *mygo.Window) *mygo.Window {
 	if window != nil {
 		return window
 	}
-	return app.window
+	return app.window.native
 }
 
 // showError 显示原生错误对话框，并返回原错误。

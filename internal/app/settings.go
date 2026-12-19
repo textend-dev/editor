@@ -42,16 +42,16 @@ func (app *App) committedThemeID() string {
 // applyThemeVariant 在窗口和已打开的编辑器中应用或预览指定主题。
 func (app *App) applyThemeVariant(id string) {
 	next := theme.ByID(id)
-	if app.theme.ID != next.ID {
+	if app.window.theme.ID != next.ID {
 		app.applyEditorSettings(app.settings.Current().Editor, next)
 	}
 }
 
 // applyEditorSettings 同步编辑器选项并发布一次界面更新。
 func (app *App) applyEditorSettings(config settings.EditorConfig, variant theme.Variant) {
-	if app.theme.ID != variant.ID {
-		app.theme = variant
-		if app.window != nil {
+	if app.window.theme.ID != variant.ID {
+		app.window.theme = variant
+		if app.window.native != nil {
 			mygo.Theme.SetSource(variant.Appearance)
 		}
 	}
@@ -66,7 +66,7 @@ func (app *App) applyEditorSettings(config settings.EditorConfig, variant theme.
 func (app *App) configureEditor(state *editor.State, config settings.EditorConfig) {
 	state.LineNumbers = lineNumbers(config.LineNumbers)
 	state.NoScrollPastEnd = config.NoScrollPastEnd
-	state.Theme = app.theme.Editor
+	state.Theme = app.window.theme.Editor
 }
 
 // onSettingChanged 应用一次设置提交带来的界面变化。

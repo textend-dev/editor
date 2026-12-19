@@ -80,14 +80,14 @@ func TestUpdateCheckAfterWindowReopens(t *testing.T) {
 	// 模拟关窗时仍在查询，重开后只有再次请求才应收到结果。
 	app.isCheckingUpdates = true
 	app.updateWindow = &mygo.Window{}
-	app.window = &mygo.Window{}
+	app.window.native = &mygo.Window{}
 	app.finishUpdateCheck("v1.0.0", nil)
 	if len(dialogs.updatePrompts) != 0 || app.isCheckingUpdates {
 		t.Fatal("stale result reached the new window or blocked a new request")
 	}
 	app.isCheckingUpdates = true
-	item.Click(item, app.window)
-	app.window = &mygo.Window{}
+	item.Click(item, app.window.native)
+	app.window.native = &mygo.Window{}
 	if err := commands[0].Run(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestUpdateCheckAfterWindowReopens(t *testing.T) {
 		t.Fatal("expected one result for the last requesting window")
 	}
 	app.isCheckingUpdates = true
-	item.Click(item, app.window)
+	item.Click(item, app.window.native)
 	app.finishUpdateCheck("", errors.New("offline"))
 	if len(dialogs.errors) != 1 || len(dialogs.updatePrompts) != 1 || app.isCheckingUpdates {
 		t.Fatal("failed check should show only the error and allow another check")

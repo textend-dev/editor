@@ -140,10 +140,10 @@ func (app *App) handleDiskChange(doc *text.Document, path string) {
 	version, err := app.readDiskVersion(path, doc.Encoding)
 	if err != nil {
 		app.applyDiskAccessFailure(doc, err)
-		app.showFileAccessWarning(app.window, doc)
+		app.showFileAccessWarning(app.window.native, doc)
 		return
 	}
-	_, _ = app.reconcileDiskChange(app.window, doc, path, version)
+	_, _ = app.reconcileDiskChange(app.window.native, doc, path, version)
 }
 
 // applyDiskAccessFailure 共用监听与激活检查的文件状态更新，保留已有正文。
@@ -186,11 +186,11 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 	if choice == diskChangeNeedsConfirmation {
 		result = diskCheckStopSave
 		doc.DiskChangePending = true
-		if app.isFileDialogOpen || !app.canShowFileDialog(doc) {
+		if app.window.isFileDialogOpen || !app.canShowFileDialog(doc) {
 			return result, nil
 		}
-		app.isFileDialogOpen = true
-		defer func() { app.isFileDialogOpen = false }()
+		app.window.isFileDialogOpen = true
+		defer func() { app.window.isFileDialogOpen = false }()
 		baseline := doc.Stamp
 		var err error
 		choice, err = app.dialogs.ConfirmDiskChange(app.parentWindow(window), doc.DisplayName)
@@ -201,7 +201,7 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 			// 弹窗期间文件可能已再次写入。以确认之后的读盘结果为准。
 			version, err = app.readDiskVersion(path, doc.Encoding)
 			if errors.Is(err, os.ErrPermission) {
-				app.isFileDialogOpen = false
+				app.window.isFileDialogOpen = false
 				app.applyDiskAccessFailure(doc, err)
 				_, err = app.showFileAccessWarning(window, doc)
 				return result, err
@@ -255,13 +255,13 @@ func (app *App) lockFileAccess(doc *text.Document) {
 
 // canShowFileDialog 要求文件所在的标签和窗口同时激活。
 func (app *App) canShowFileDialog(doc *text.Document) bool {
-	return !app.isQuitting && app.session.activeDoc() == doc && app.windowHasFocus()
+	return !app.isQuitting && app.session.activeDoc() == doc && app.window.hasFocus()
 }
 
 // checkActiveFile 在标签或窗口激活时复查文件状态并处理待显示的提示。
 func (app *App) checkActiveFile() {
 	doc := app.session.activeDoc()
-	if doc == nil || doc.Path == "" || app.isFileDialogOpen || !app.canShowFileDialog(doc) {
+	if doc == nil || doc.Path == "" || app.window.isFileDialogOpen || !app.canShowFileDialog(doc) {
 		return
 	}
 	if doc.DiskChangePending {
@@ -279,20 +279,20 @@ func (app *App) checkActiveFile() {
 		app.handleDiskChange(doc, doc.Path)
 		return
 	}
-	app.showFileAccessWarning(app.window, doc)
+	app.showFileAccessWarning(app.window.native, doc)
 }
 
 // showFileAccessWarning 只为活动标签显示一次原生提示，并返回另存为的结果。
 func (app *App) showFileAccessWarning(window *mygo.Window, doc *text.Document) (bool, error) {
-	if app.isFileDialogOpen || !doc.HasPendingAccessWarning || !app.canShowFileDialog(doc) {
+	if app.window.isFileDialogOpen || !doc.HasPendingAccessWarning || !app.canShowFileDialog(doc) {
 		return false, nil
 	}
 	doc.HasPendingAccessWarning = false
 	path := doc.Path
 	hasContents := doc.HasFileContents()
-	app.isFileDialogOpen = true
+	app.window.isFileDialogOpen = true
 	choice, err := app.dialogs.ConfirmFileReadFailure(app.parentWindow(window), doc.DisplayName, doc.Missing, hasContents)
-	app.isFileDialogOpen = false
+	app.window.isFileDialogOpen = false
 	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !app.session.contains(doc) {
 		return false, err
 	}
@@ -334,5 +334,5 @@ func (app *App) acceptDiskChange(doc *text.Document, diskText string, diskStamp 
 
 // invalidateWindow 通知界面读取最新的文档和设置。
 func (app *App) invalidateWindow() {
-	app.documentRevision.Update(func(revision uint64) uint64 { return revision + 1 })
+	app.window.revision.Update(func(revision uint64) uint64 { return revision + 1 })
 }

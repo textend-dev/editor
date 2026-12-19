@@ -5,13 +5,32 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/internal/theme"
 )
+
+// window 持有一次窗口生命周期内的控件、预览和焦点。
+type window struct {
+	native           *mygo.Window
+	activeContent    *ui.Element
+	theme            theme.Variant
+	revision         *ui.Signal[uint64]
+	overlay          *ui.Signal[overlayKind]
+	hasFocus         func() bool
+	isFileDialogOpen bool
+}
+
+// newWindow 为每次挂载准备独立的窗口状态。
+func newWindow(variant theme.Variant) *window {
+	state := &window{theme: variant, revision: ui.NewSignal(uint64(0)), overlay: ui.NewSignal(overlayNone)}
+	state.hasFocus = func() bool { return state.native != nil && state.native.IsFocused() }
+	return state
+}
 
 // createWindow 创建窗口并挂上关闭监听；红叉后 Dock 重开也走这里。
 func (app *App) createWindow() {
-	mygo.Theme.SetSource(app.theme.Appearance)
+	mygo.Theme.SetSource(app.window.theme.Appearance)
 	mygo.App.SetMenu(app.menu())
-	app.window = mygo.NewWindow(mygo.WindowOptions{
+	app.window.native = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Textend",
 		Width:     1000,
 		Height:    700,
@@ -20,55 +39,61 @@ func (app *App) createWindow() {
 		StateKey:  "main",
 		Content: ui.View(func() {
 			app.View()
+
 			if runtime.GOOS == "darwin" {
-				app.watchDockTabs()
+				app.watchDockTabs(mygo.App.Dock.SetMenu)
 			}
 		}),
 	})
 	app.updateTitle()
-	app.window.OnClose(func(event *mygo.CloseEvent) {
+	app.window.native.OnClose(func(event *mygo.CloseEvent) {
 		app.onWindowClose(event, runtime.GOOS != "darwin")
 	})
-	app.window.OnClosed(app.onWindowClosed)
-	app.window.OnFocus(app.checkActiveFile)
+	app.window.native.OnClosed(app.onWindowClosed)
+	app.window.native.OnFocus(app.checkActiveFile)
 	app.checkActiveFile()
 }
 
 // focusWindow 在重复启动或点击 Dock 时聚焦原窗口。仅在窗口已关闭时重建。
 func (app *App) focusWindow() {
-	if app.window == nil {
+	if app.window.native == nil {
 		app.createWindow()
 	} else {
-		app.window.Restore()
+		app.window.native.Restore()
 	}
-	app.window.Focus()
+	app.window.native.Focus()
 }
 
 // onWindowClosed 清除已关闭的窗口。继续运行时准备从 Dock 重开。
 func (app *App) onWindowClosed() {
-	app.window = nil
-	app.activeContent = ui.Element{}
+	app.window.native = nil
+
 	if app.isQuitting {
 		return
 	}
-	app.closeOverlay()
+	hasSavedSession := app.canHotExitOnWindowClose()
+	app.window = newWindow(theme.ByID(app.committedThemeID()))
 	app.isSessionHandled = false
-	if app.canHotExitOnWindowClose() && app.session.tabCount() > 0 {
+
+	if hasSavedSession && app.session.tabCount() > 0 {
+		app.applyEditorSettings(app.settings.Current().Editor, app.window.theme)
 		return
 	}
 	app.resetDocuments()
 	app.ensureTab()
 }
 
-// updateTitle 将窗口标题更新为当前活动文件的完整路径；无路径 Untitled
-// 文档显示 Textend。
+// updateTitle 使用文档完整路径或界面页标题，未命名文档显示 Textend。
 func (app *App) updateTitle() {
-	if app.window == nil {
+	if app.window.native == nil {
 		return
 	}
 	title := "Textend"
+
 	if doc := app.session.activeDoc(); doc != nil && doc.Path != "" {
 		title = doc.Path
+	} else if item := app.session.layout.current(); item != nil && doc == nil {
+		title = item.content.title()
 	}
-	app.window.SetTitle(title)
+	app.window.native.SetTitle(title)
 }

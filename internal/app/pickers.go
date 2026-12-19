@@ -21,18 +21,18 @@ var eolOptions = []eolOption{
 
 // toggleStatusPicker 切换状态栏的编码或行尾弹窗，只允许为可编辑文档打开。
 func (app *App) toggleStatusPicker(kind overlayKind) {
-	if app.overlaySignal.Peek() == kind {
+	if app.window.overlay.Peek() == kind {
 		app.closeOverlay()
 		return
 	}
 	if doc := app.session.activeDoc(); doc != nil && !doc.Editor.ReadOnly {
-		app.overlaySignal.Set(kind)
+		app.window.overlay.Set(kind)
 	}
 }
 
 // closeOverlay 关闭浮层并回滚未提交的主题预览。
 func (app *App) closeOverlay() {
-	app.overlaySignal.Set(overlayNone)
+	app.window.overlay.Set(overlayNone)
 	app.applyThemeVariant(app.committedThemeID())
 }
 

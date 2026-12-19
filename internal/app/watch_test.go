@@ -90,7 +90,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	}
 
 	// 2. 磁盘和编辑器都有修改时，选择 Keep Changes 保留本地文本并把 Stamp 更新为新磁盘内容。
-	app.windowHasFocus = func() bool { return true }
+	app.window.hasFocus = func() bool { return true }
 	app.session.activate(targetDoc)
 	targetDoc.Editor.Buffer.Set("local draft")
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
@@ -198,7 +198,7 @@ func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
 			hub := newFakeWatcherHub()
 			app.watchFile = hub.watch
 			isWindowFocused := testCase.isTabInactive
-			app.windowHasFocus = func() bool { return isWindowFocused }
+			app.window.hasFocus = func() bool { return isWindowFocused }
 			path := filepath.Join(t.TempDir(), "draft.txt")
 
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
@@ -252,7 +252,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	hub := newFakeWatcherHub()
 	app.watchFile = hub.watch
 	isWindowFocused := true
-	app.windowHasFocus = func() bool { return isWindowFocused }
+	app.window.hasFocus = func() bool { return isWindowFocused }
 	path := filepath.Join(t.TempDir(), "permission.txt")
 
 	if err := os.WriteFile(path, []byte("baseline\n"), 0o600); err != nil {

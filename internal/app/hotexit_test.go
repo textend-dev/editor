@@ -46,7 +46,7 @@ func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 			dialogErr := errors.New("dialog unavailable")
 
 			if name == "watcher" {
-				app.windowHasFocus = func() bool { return true }
+				app.window.hasFocus = func() bool { return true }
 				dialogs.diskChangeError = dialogErr
 				app.handleDiskChange(doc, doc.Path)
 
@@ -64,7 +64,7 @@ func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 				t.Fatalf("restoreSession = (%v, %v), prompts=%d, errors=%v, want successful restore without dialogs", isRestored, err, restoreDialogs.diskChangePrompts, restoreDialogs.errors)
 			}
 			active := restored.session.activeDoc()
-			restored.windowHasFocus = func() bool { return true }
+			restored.window.hasFocus = func() bool { return true }
 			restored.checkActiveFile()
 
 			if restoreDialogs.diskChangePrompts != 1 || len(restoreDialogs.errors) != 1 || restored.session.activeDoc() != active || active.Path != doc.Path || active.Stamp != stamp || !active.IsDirty() || active.Editor.Buffer.String() != "draft" || restored.sessionStore != app.sessionStore {
@@ -395,7 +395,7 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 			if missing == nil || !missing.Missing || missing.Editor.ReadOnly || missing == other || missing.Editor.Buffer.String() != "" {
 				t.Fatal("the missing file should restore as an empty background tab")
 			}
-			restored.windowHasFocus = func() bool { return true }
+			restored.window.hasFocus = func() bool { return true }
 			restored.checkActiveFile()
 
 			if len(dialogs.fileReadPrompts) != 0 {
@@ -770,7 +770,7 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 			if len(dialogs.fileReadPrompts) != 0 || !locked.HasPendingAccessWarning {
 				t.Fatal("restoring a locked tab should defer its warning until the window is focused")
 			}
-			restored.windowHasFocus = func() bool { return true }
+			restored.window.hasFocus = func() bool { return true }
 
 			for range 2 {
 				restored.checkActiveFile()
@@ -830,7 +830,7 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 				event := &mygo.CloseEvent{}
 				app.onWindowClose(event, false)
 
-				if !event.DefaultPrevented() || app.theme.ID != "ayu-dark" || app.overlaySignal.Peek() != overlayPalette {
+				if !event.DefaultPrevented() || app.window.theme.ID != "ayu-dark" || app.window.overlay.Peek() != overlayPalette {
 					t.Fatal("canceling window close should keep the theme preview and palette")
 				}
 				dialogs.closeChoices = []closeChoice{closeDontSave}
@@ -844,7 +844,7 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 			}
 			app.onWindowClosed()
 
-			if theme, overlay := app.theme.ID, app.overlaySignal.Peek(); theme != "ayu-mirage" || overlay != overlayNone {
+			if theme, overlay := app.window.theme.ID, app.window.overlay.Peek(); theme != "ayu-mirage" || overlay != overlayNone {
 				t.Errorf("after window close: theme = %q, overlay = %v, want ayu-mirage and no overlay", theme, overlay)
 			}
 		})
@@ -1228,7 +1228,7 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 	if !restoredDocs[2].Missing {
 		t.Errorf("tab 2 deleted on disk should be marked Missing")
 	}
-	restartedApp.windowHasFocus = func() bool { return true }
+	restartedApp.window.hasFocus = func() bool { return true }
 	restartedApp.checkActiveFile()
 
 	if restartedApp.session.activeDoc() != restoredDocs[2] || restartedDialogs.diskChangePrompts != 0 || len(restartedDialogs.fileReadPrompts) != 0 {

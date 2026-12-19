@@ -28,7 +28,6 @@ type tabContent interface {
 
 type textPage struct{ doc *text.Document }
 
-// title 返回文件名或未命名文档的标题。
 func (page *textPage) title() string { return page.doc.DisplayName }
 
 // notify 在布局和焦点确定后通知窗口。
@@ -63,7 +62,6 @@ func (session *session) documents() []*text.Document {
 	return docs
 }
 
-// tabFor 查找文档所属的标签。
 func (session *session) tabFor(doc *text.Document) *tab {
 	if doc != nil {
 		for item := range session.layout.all {
@@ -75,7 +73,6 @@ func (session *session) tabFor(doc *text.Document) *tab {
 	return nil
 }
 
-// contains 判断文档是否仍在会话中。
 func (session *session) contains(doc *text.Document) bool { return session.tabFor(doc) != nil }
 
 // byPath 按路径查找，解析后的路径直接交给 byTarget。

@@ -10,8 +10,8 @@ import (
 func (app *App) View() {
 	window := ui.Current()
 	ui.Watch(func() *ui.Theme {
-		app.documentRevision.Get()
-		return app.theme.UI
+		app.window.revision.Get()
+		return app.window.theme.UI
 	}, func(current, _ *ui.Theme) {
 		window.SetTheme(current)
 	})
@@ -32,11 +32,11 @@ func (app *App) mainColumn() {
 	ui.Column().Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			ui.DynamicOn(func() pane {
-				app.documentRevision.Get()
+				app.window.revision.Get()
 				return app.session.layout.visible()
 			}, func(root pane) { app.mountPane(root) })
 		})
-		ui.Show(func() bool { return app.overlaySignal.Get() == overlayPalette }, func() {
+		ui.Show(func() bool { return app.window.overlay.Get() == overlayPalette }, func() {
 			ui.Box().Style(style.Height(statusBarHeight), style.Width(style.Fill))
 			app.renderPalette()
 		}, app.statusBar)
@@ -92,27 +92,27 @@ func (app *App) mountTab(target *tab) {
 		}
 	})
 	ui.Watch(func() bool {
-		app.documentRevision.Get()
-		return app.session.layout.current() == target && app.overlaySignal.Get() == overlayNone
+		app.window.revision.Get()
+		return app.session.layout.current() == target && app.window.overlay.Get() == overlayNone
 	}, func(active, _ bool) {
 		if active {
-			app.activeContent = area
-			app.focusContent()
+			app.window.activeContent = &area
+			app.window.focusContent()
 		}
 	})
 }
 
 // focusContent 将焦点交还页面，保留页面内查找框等控件已有的焦点。
-func (app *App) focusContent() {
-	if !app.activeContent.FocusWithin() {
-		app.activeContent.Focus(ui.FocusOptions{PreventScroll: true})
+func (window *window) focusContent() {
+	if window.activeContent != nil && !window.activeContent.FocusWithin() {
+		window.activeContent.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 }
 
 // selectTab 再次选择当前标签时，从分隔线取回键盘焦点，无需重新挂载。
 func (app *App) selectTab(item *tab) {
 	if app.session.layout.current() == item {
-		app.focusContent()
+		app.window.focusContent()
 		return
 	}
 	app.session.focus(item)
@@ -121,7 +121,7 @@ func (app *App) selectTab(item *tab) {
 // handleKeys 注册窗口级快捷键；浮层打开时暂停普通文件命令。
 func (app *App) handleKeys() {
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() {
-		if app.overlaySignal.Peek() == overlayPalette {
+		if app.window.overlay.Peek() == overlayPalette {
 			app.closeOverlay()
 		} else {
 			app.openPalette()
@@ -132,7 +132,7 @@ func (app *App) handleKeys() {
 			continue
 		}
 		ui.Shortcut(item.modifiers, item.key, func() {
-			if app.overlaySignal.Peek() == overlayNone {
+			if app.window.overlay.Peek() == overlayNone {
 				_ = item.run(nil)
 			}
 		})

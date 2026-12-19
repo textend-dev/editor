@@ -58,7 +58,7 @@ func (app *App) finishUpdateCheck(latest string, err error) {
 	window := app.updateWindow
 	app.isCheckingUpdates = false
 	app.updateWindow = nil
-	if app.isQuitting || app.window != window {
+	if app.isQuitting || app.window.native != window {
 		return
 	}
 	if err != nil {

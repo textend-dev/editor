@@ -13,7 +13,6 @@ import (
 	"github.com/textend-dev/editor/internal/text"
 )
 
-// hotExit 返回当前的 files.hotExit 值。
 func (app *App) hotExit() string {
 	return app.settings.Current().Files.HotExit
 }
@@ -212,7 +211,6 @@ func (app *App) restoreContent(savedTab hotexit.Tab, draftText string) (text.Con
 	return restored, nil
 }
 
-// restoreView 将会话选区转换为编辑器选区并恢复视图。
 func restoreView(doc *text.Document, savedText *hotexit.Text) {
 	selections := make([]editor.Selection, 0, len(savedText.Selections))
 
@@ -240,12 +238,8 @@ func (app *App) prepareQuit(isSessionEnding bool) bool {
 	if isSessionEnding {
 		// MyGo 在 Windows 上直接同意 WM_QUERYENDSESSION，直到 WM_ENDSESSION 才通知应用。
 		// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/internal/windows/app.go#L490-L496
-		// Win32 允许在征询阶段立即返回 FALSE。Notepad++ 在首次收到普通关机征询时，
-		// 若会话快照已关闭且有未保存改动，会返回 FALSE，再异步询问用户。
 		// https://learn.microsoft.com/en-us/windows/win32/shutdown/wm-queryendsession
-		// https://github.com/notepad-plus-plus/notepad-plus-plus/blob/master/PowerEditor/src/NppBigSwitch.cpp#L2796-L2842
-		// 等上游公开可取消的征询回调后，hotExit 为 off 且有未保存改动时，在该阶段确认保存。
-		// 用户继续关机时，若已关闭会话恢复，收到最终通知后跳过会话写入。
+		// Hot Exit 关闭时，询问是否保存草稿需要 MyGo 提供可取消的关机征询回调。
 		if app.hotExit() != "off" {
 			_ = app.saveSession()
 		}
@@ -279,19 +273,19 @@ func (app *App) onWindowClose(event *mygo.CloseEvent, isAppQuit bool) {
 func (app *App) prepareSessionClose(shouldSave bool) bool {
 	if shouldSave {
 		if err := app.saveSession(); err != nil {
-			_ = app.showError(app.window, "Could not Save Session", err)
+			_ = app.showError(app.window.native, "Could not Save Session", err)
 			return false
 		}
 		return true
 	}
 	for _, doc := range app.session.documents() {
-		if !app.confirmSave(app.window, doc) {
+		if !app.confirmSave(app.window.native, doc) {
 			return false
 		}
 	}
 	if app.sessionStore != nil {
 		if err := app.sessionStore.Clear(); err != nil {
-			_ = app.showError(app.window, "Could not Clear Session", err)
+			_ = app.showError(app.window.native, "Could not Clear Session", err)
 			return false
 		}
 	}

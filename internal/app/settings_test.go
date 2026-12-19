@@ -95,7 +95,7 @@ func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			path := app.settings.FilePath()
 			const source = `{"tabs":{"width":220},"customKey":42,"theme":"ayu-light"}`
 			want := strings.Replace(source, "ayu-light", "ayu-dark", 1)
@@ -170,7 +170,7 @@ func TestOpenSettingsReusesMissingOpenTab(t *testing.T) {
 
 func TestThemeCommandUsesOrdinarySaveConflict(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	app.windowHasFocus = func() bool { return true }
+	app.window.hasFocus = func() bool { return true }
 	path := app.settings.FilePath()
 	const source = `{"tabs":{"width":220},"theme":"ayu-light"}`
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
@@ -247,7 +247,7 @@ func TestSettingsSymlinkSurvivesEditingAndThemeCommand(t *testing.T) {
 	tester.Key(0, ui.KeyEnter)
 	expected := strings.Replace(edited, "ayu-light", "ayu-dark", 1)
 	assertSaved(expected)
-	if app.committedThemeID() != "ayu-dark" || app.theme.ID != "ayu-dark" || doc.Editor.Buffer.String() != expected || doc.IsDirty() || len(dialogs.errors) != 0 {
+	if app.committedThemeID() != "ayu-dark" || app.window.theme.ID != "ayu-dark" || doc.Editor.Buffer.String() != expected || doc.IsDirty() || len(dialogs.errors) != 0 {
 		t.Fatalf("theme command did not update the active theme and saved tab, dialogs = %v", dialogs.errors)
 	}
 }
@@ -283,7 +283,7 @@ func TestSaveSettingsResolvesLinkAfterOpening(t *testing.T) {
 
 func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	app.windowHasFocus = func() bool { return true }
+	app.window.hasFocus = func() bool { return true }
 	watcher := newFakeWatcherHub()
 	app.watchFile = watcher.watch
 	path := app.settings.FilePath()
@@ -337,7 +337,7 @@ func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 	tester.Frame()
 	tester.Type("theme ayu-dark")
 	tester.Key(0, ui.KeyEnter)
-	if len(dialogs.errors) != 1 || app.overlaySignal.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
+	if len(dialogs.errors) != 1 || app.window.overlay.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 		t.Fatalf("failed theme command changed the palette, theme, or draft, dialogs=%v", dialogs.errors)
 	}
 }

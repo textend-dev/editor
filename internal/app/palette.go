@@ -9,7 +9,7 @@ import (
 
 // openPalette 打开底部命令栏。
 func (app *App) openPalette() {
-	app.overlaySignal.Set(overlayPalette)
+	app.window.overlay.Set(overlayPalette)
 }
 
 // renderPalette 在状态栏位置显示命令输入框，补全列表位于它上方。
@@ -19,7 +19,7 @@ func (app *App) renderPalette() {
 	filter := ui.NewSignal("")
 	selected := ui.NewSignal(-1)
 	context := ui.NewMemo(func() paletteContext {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return app.paletteContext()
 	})
 	matches := ui.NewMemoFunc(func() paletteResolution {

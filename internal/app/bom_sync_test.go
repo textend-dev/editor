@@ -25,7 +25,7 @@ func TestSaveUsesCurrentDiskUTF8BOM(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
 			app.watchFile = watcher.watch
 			path := filepath.Join(t.TempDir(), "notes.txt")

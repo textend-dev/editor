@@ -41,8 +41,8 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	// 从命令列表末尾进入主题选择，再用鼠标提交。
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 
-	if app.overlaySignal.Peek() != overlayPalette {
-		t.Fatalf("after Cmd+Shift+P, overlay = %v, want overlayPalette", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayPalette {
+		t.Fatalf("after Cmd+Shift+P, overlay = %v, want overlayPalette", app.window.overlay.Peek())
 	}
 	tester.Key(ui.Shift, ui.KeyTab)
 
@@ -56,8 +56,8 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	}
 	tester.Click("ayu-mirage")
 
-	if app.theme.ID != "ayu-mirage" {
-		t.Errorf("theme = %q, want ayu-mirage", app.theme.ID)
+	if app.window.theme.ID != "ayu-mirage" {
+		t.Errorf("theme = %q, want ayu-mirage", app.window.theme.ID)
 	}
 	if !settingsDoc.IsDirty() {
 		t.Errorf("dirty settings.json should stay dirty after programmatic patch")
@@ -94,19 +94,19 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	}
 	tester.Key(0, ui.KeyTab)
 
-	if app.theme.ID != "ayu-light" || app.committedThemeID() != "ayu-mirage" {
-		t.Fatalf("1st Tab preview: theme=%q committed=%q, want ayu-light and ayu-mirage", app.theme.ID, app.committedThemeID())
+	if app.window.theme.ID != "ayu-light" || app.committedThemeID() != "ayu-mirage" {
+		t.Fatalf("1st Tab preview: theme=%q committed=%q, want ayu-light and ayu-mirage", app.window.theme.ID, app.committedThemeID())
 	}
 	tester.Key(0, ui.KeyTab)
 
-	if app.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-mirage" {
-		t.Fatalf("2nd Tab preview: theme=%q committed=%q, want ayu-dark and ayu-mirage", app.theme.ID, app.committedThemeID())
+	if app.window.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-mirage" {
+		t.Fatalf("2nd Tab preview: theme=%q committed=%q, want ayu-dark and ayu-mirage", app.window.theme.ID, app.committedThemeID())
 	}
 	// 按 Esc 取消预览，恢复已提交的 ayu-mirage。
 	tester.Key(0, ui.KeyEscape)
 
-	if app.theme.ID != "ayu-mirage" || app.overlaySignal.Peek() != overlayNone {
-		t.Fatalf("after Escape cancel: theme=%q overlay=%v, want ayu-mirage and overlayNone", app.theme.ID, app.overlaySignal.Peek())
+	if app.window.theme.ID != "ayu-mirage" || app.window.overlay.Peek() != overlayNone {
+		t.Fatalf("after Escape cancel: theme=%q overlay=%v, want ayu-mirage and overlayNone", app.window.theme.ID, app.window.overlay.Peek())
 	}
 
 	// 再次打开，Tab 预览到 ayu-dark，按 Enter 正式提交应用。
@@ -118,13 +118,13 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	tester.Key(0, ui.KeyTab)
 	tester.Key(ui.Shift, ui.KeyTab)
 
-	if commandText() != "theme ayu-dark" || app.theme.ID != "ayu-dark" {
-		t.Fatalf("after Tab/Shift+Tab in theme args: query=%q theme=%q", commandText(), app.theme.ID)
+	if commandText() != "theme ayu-dark" || app.window.theme.ID != "ayu-dark" {
+		t.Fatalf("after Tab/Shift+Tab in theme args: query=%q theme=%q", commandText(), app.window.theme.ID)
 	}
 	tester.Key(0, ui.KeyEnter)
 
-	if app.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-dark" || app.overlaySignal.Peek() != overlayNone {
-		t.Errorf("after Enter on 'theme ayu-dark': theme=%q committed=%q overlay=%v", app.theme.ID, app.committedThemeID(), app.overlaySignal.Peek())
+	if app.window.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-dark" || app.window.overlay.Peek() != overlayNone {
+		t.Errorf("after Enter on 'theme ayu-dark': theme=%q committed=%q overlay=%v", app.window.theme.ID, app.committedThemeID(), app.window.overlay.Peek())
 	}
 
 	// 窗口宽度变化时，补全栏和输入行的总高度始终为 60 像素。
@@ -180,13 +180,13 @@ func TestPaletteReplacesEncodingPicker(t *testing.T) {
 	if err := tester.Click("UTF-8"); err != nil {
 		t.Fatal(err)
 	}
-	if got := app.overlaySignal.Peek(); got != overlayEncoding {
+	if got := app.window.overlay.Peek(); got != overlayEncoding {
 		t.Fatalf("clicking UTF-8 on Untitled: overlay = %v, want overlayEncoding", got)
 	}
 	for _, want := range []overlayKind{overlayPalette, overlayNone} {
 		tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 
-		if got := app.overlaySignal.Peek(); got != want {
+		if got := app.window.overlay.Peek(); got != want {
 			t.Fatalf("Cmd+Shift+P: overlay = %v, want %v", got, want)
 		}
 	}
@@ -210,13 +210,13 @@ func TestPaletteLineEndingRefreshesTab(t *testing.T) {
 	t.Cleanup(tester.Close)
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("line-ending CRLF")
-	revision := app.documentRevision.Peek()
+	revision := app.window.revision.Peek()
 	tester.Key(0, ui.KeyEnter)
 
 	if got := doc.Editor.Buffer.LineEnding(); got != "\r\n" {
 		t.Fatalf("line ending = %q, want CRLF", got)
 	}
-	if !doc.IsDirty() || app.documentRevision.Peek() == revision {
+	if !doc.IsDirty() || app.window.revision.Peek() == revision {
 		t.Error("line ending conversion must mark the buffer dirty and notify the tab view")
 	}
 	if !tester.HasExactText("CRLF") {
@@ -243,8 +243,8 @@ func TestPaletteEncodingCommandsFindAliases(t *testing.T) {
 			}
 			tester.Key(0, ui.KeyEnter)
 
-			if doc.Encoding != "GBK" || app.overlaySignal.Peek() != overlayNone {
-				t.Fatalf("after Enter: encoding = %q, overlay = %v", doc.Encoding, app.overlaySignal.Peek())
+			if doc.Encoding != "GBK" || app.window.overlay.Peek() != overlayNone {
+				t.Fatalf("after Enter: encoding = %q, overlay = %v", doc.Encoding, app.window.overlay.Peek())
 			}
 			if command == "save-encoding" {
 				data, err := os.ReadFile(dialogs.savePath)
@@ -257,7 +257,6 @@ func TestPaletteEncodingCommandsFindAliases(t *testing.T) {
 	}
 }
 
-// TestEncodingPalettePrefersDisplayNameMatches 验证编码名称匹配优先于别名匹配。
 func TestEncodingPalettePrefersDisplayNameMatches(t *testing.T) {
 	app, _ := newTestApp(t)
 	items := app.resolvePalette("save-encoding indows", app.paletteContext()).Items
@@ -290,13 +289,13 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	// 从混合行尾切换到 CRLF，并验证末行无换行的状态也被保留。
 	tester.Click("Mixed")
 
-	if app.overlaySignal.Peek() != overlayEOL {
-		t.Fatalf("overlay = %v, want overlayEOL", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayEOL {
+		t.Fatalf("overlay = %v, want overlayEOL", app.window.overlay.Peek())
 	}
 	tester.Click("CRLF")
 
-	if app.overlaySignal.Peek() != overlayNone {
-		t.Errorf("overlay after choosing CRLF = %v, want overlayNone", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayNone {
+		t.Errorf("overlay after choosing CRLF = %v, want overlayNone", app.window.overlay.Peek())
 	}
 	if actual := text.WithLineEndings(doc.Editor.Buffer); actual != crlfText {
 		t.Fatalf("converted text = %q, want %q", actual, crlfText)
@@ -320,8 +319,8 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	}
 	tester.Click("UTF-8")
 
-	if app.overlaySignal.Peek() != overlayEncoding {
-		t.Fatalf("overlay = %v, want overlayEncoding", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayEncoding {
+		t.Fatalf("overlay = %v, want overlayEncoding", app.window.overlay.Peek())
 	}
 	reopenDialog, ok := tester.Find("Reopen as")
 
@@ -343,8 +342,8 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	}
 	tester.Click("CRLF")
 
-	if app.overlaySignal.Peek() != overlayEOL {
-		t.Fatalf("single click on CRLF while encoding picker open: overlay = %v, want overlayEOL", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayEOL {
+		t.Fatalf("single click on CRLF while encoding picker open: overlay = %v, want overlayEOL", app.window.overlay.Peek())
 	}
 	eolDialog, ok := tester.Find("Line endings")
 
@@ -361,16 +360,15 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	// 再单击 UTF-8 直接切回编码选择器，再次点击 UTF-8 应关闭它。
 	tester.Click("UTF-8")
 
-	if app.overlaySignal.Peek() != overlayEncoding {
-		t.Fatalf("single click on UTF-8 while EOL picker open: overlay = %v, want overlayEncoding", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayEncoding {
+		t.Fatalf("single click on UTF-8 while EOL picker open: overlay = %v, want overlayEncoding", app.window.overlay.Peek())
 	}
 	tester.Click("UTF-8")
 
-	if app.overlaySignal.Peek() != overlayNone {
-		t.Fatalf("second click on UTF-8 should close picker: overlay = %v, want overlayNone", app.overlaySignal.Peek())
+	if app.window.overlay.Peek() != overlayNone {
+		t.Fatalf("second click on UTF-8 should close picker: overlay = %v, want overlayNone", app.window.overlay.Peek())
 	}
 	tester.Click("UTF-8")
-	// 输入搜索词后选择 GBK。
 	tester.Type("GBK")
 	tester.Click("GBK")
 

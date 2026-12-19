@@ -348,7 +348,7 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 			// 模拟用户在系统另存窗口确认替换原文件。
 			dialogs.fileReadChoice = fileReadSaveAs
 			dialogs.savePath = originalPath
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			if saved, err := app.showFileAccessWarning(nil, doc); !saved || err != nil {
 				t.Fatalf("Save As to original path = (%v, %v), want (true, nil)", saved, err)
 			}
@@ -395,7 +395,7 @@ func TestWritePermissionLossLocksTabAndKeepsDraft(t *testing.T) {
 	for _, trigger := range []string{"Save before watcher notification", "tab activation"} {
 		t.Run(trigger, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			path := filepath.Join(t.TempDir(), "permission.txt")
 			const original = "original"
 			const draft = "unsaved draft"
@@ -465,7 +465,7 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 			removeWritePermission(t, path)
 
 			if operation == "open" {
-				app.windowHasFocus = func() bool { return true }
+				app.window.hasFocus = func() bool { return true }
 				if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 					t.Fatal(err)
 				}
@@ -482,7 +482,7 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 			if doc == nil || !doc.Editor.ReadOnly || doc.Missing || doc.Editor.Buffer.String() != contents || doc.IsDirty() || !doc.CanSaveAs() {
 				t.Fatal("opening a readable file without write permission must keep its disk contents in a clean, read-only tab")
 			}
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			app.checkActiveFile()
 
 			if len(dialogs.fileReadPrompts) != 1 || !dialogs.fileReadPrompts[0] || len(dialogs.errors) != 0 {

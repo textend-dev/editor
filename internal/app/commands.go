@@ -105,7 +105,6 @@ func (app *App) themeArgs(current string) []paletteItem {
 	return items
 }
 
-// encodingArgs 构造重开或保存编码所用的参数候选。
 func (app *App) encodingArgs(current string, isSave bool) []paletteItem {
 	encodings := text.Encodings()
 	items := make([]paletteItem, 0, len(encodings))
@@ -329,7 +328,6 @@ func matchPaletteItems(items []paletteItem, filter string) []paletteItem {
 	return slices.Concat(exact, prefixes, substrings, additionalMatches)
 }
 
-// runEditorCommand 在当前活动编辑器上执行内置命令（如 Find / FindReplace）。
 func (app *App) runEditorCommand(command editor.Command) func(*mygo.Window) error {
 	return func(*mygo.Window) error {
 		if doc := app.session.activeDoc(); doc != nil {

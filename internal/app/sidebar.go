@@ -29,14 +29,14 @@ var (
 
 // isSidebarRight 让侧栏和分隔线一起响应标签位置的变化。
 func (app *App) isSidebarRight() bool {
-	app.documentRevision.Get()
+	app.window.revision.Get()
 	return app.settings.Current().Tabs.Position == "right"
 }
 
 // tabSidebar 绘制垂直标签侧栏，位置和宽度由 tabs.position 与 tabs.width 决定。
 func (app *App) tabSidebar() {
 	width := func() float32 {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return float32(app.settings.Current().Tabs.Width)
 	}
 	order := func() int {
@@ -71,7 +71,7 @@ func (app *App) tabDivider(background style.Attr) {
 // tabList 绘制纵向滚动、支持拖拽重排的标签列表。活动标签变化时自动滚进视口。
 func (app *App) tabList() {
 	items := func() []*tab {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return app.session.layout.tabs()
 	}
 	hovered := ui.NewSignal[*tab](nil)
@@ -98,7 +98,7 @@ func (app *App) tabList() {
 	app.sidebarDrop(list)
 
 	ui.Watch(func() *tab {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return app.session.layout.current()
 	}, func(item, _ *tab) {
 		if index := slices.Index(app.session.layout.tabs(), item); index >= 0 {
@@ -111,18 +111,18 @@ func (app *App) tabList() {
 func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) ui.Element {
 	doc := item.document()
 	group := ui.NewMemo(func() *tabGroup {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return app.session.layout.groupFor(item)
 	})
 	isFocused := func() bool {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return item == app.session.layout.current()
 	}
 	showsClose := func() bool {
 		return hovered.Get() == item || isFocused()
 	}
 	isActive := func() bool {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return group.Get() == app.session.layout.active
 	}
 	background := func() style.Color {
@@ -135,7 +135,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		return style.Palette.Surface
 	}
 	divider := func() style.Color {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 
 		if owner := group.Get(); owner == nil || owner.root.split == nil {
 			return style.Palette.Border
@@ -143,7 +143,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		if isActive() {
 			return style.Palette.Accent
 		}
-		colors := app.theme.UI
+		colors := app.window.theme.UI
 		return colors.TextMuted.Mix(colors.Surface, 0.4)
 	}
 	// State.Version 也会在选区变化时通知，按返回的正文版本过滤这些通知。
@@ -156,7 +156,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 	})
 	isDirty := ui.NewMemo(func() bool {
 		// 保存或接受磁盘基线时正文版本可能不变，仍需刷新标签。
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		bufferVersion.Get()
 		return doc.IsDirty()
 	})
@@ -165,7 +165,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		case isDirty.Get():
 			return style.Palette.Accent
 		case hovered.Get() == item && isActive() && !isFocused():
-			colors := app.theme.UI
+			colors := app.window.theme.UI
 			return colors.Text.Mix(colors.TextMuted, 0.5)
 		case showsClose():
 			return style.Palette.Text
@@ -183,7 +183,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		return ui.GradientFill(ui.LinearGradient{From: style.Transparent, To: background(), Angle: 90, End: 0.6})
 	}
 	isReadOnly := func() bool {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 		return doc != nil && doc.Editor.ReadOnly
 	}
 
@@ -207,11 +207,11 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		ContextMenu(func(menu *ui.Menu) { app.tabMenu(menu, item, listRow.Index()) }).
 		Children(func() {
 			ui.Text(func() string {
-				app.documentRevision.Get()
+				app.window.revision.Get()
 				return item.content.title()
 			}).Style(style.NoWrap(true), style.Grow(1), style.FontSize(12),
 				style.TextColor(labelColor), style.Strikethrough(func() bool {
-					app.documentRevision.Get()
+					app.window.revision.Get()
 					return doc != nil && doc.Missing
 				}), style.WavyUnderline(isReadOnly), style.UnderlineOffset(2),
 				style.DecorationColor(func() style.Color {
@@ -233,7 +233,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 // tabClose 绘制选中或悬停行的关闭按钮，保留最后一个空白标签的点击反馈。
 func (app *App) tabClose(item *tab) {
 	canClose := ui.NewMemo(func() bool {
-		app.documentRevision.Get()
+		app.window.revision.Get()
 
 		if doc := item.document(); doc != nil {
 			doc.Editor.Version()

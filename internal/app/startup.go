@@ -1,4 +1,4 @@
-// Package app 是 textend 的应用控制器与原生 UI 宿主。
+// Package app 管理 Textend 的窗口、会话和扩展。
 package app
 
 import (
@@ -9,7 +9,6 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/settings"
@@ -30,15 +29,15 @@ const (
 	overlayEncoding
 )
 
-// App 持有窗口所需的服务、主题和界面状态。
+// App 管理进程服务、会话与当前窗口。
 type App struct {
-	extensions    *extensionHost
-	session       *session
-	activeContent ui.Element
-	settings      *settings.Service
-	theme         theme.Variant
-	window        *mygo.Window
-	dialogs       dialogs
+	extensions *extensionHost
+	session    *session
+
+	settings *settings.Service
+
+	window  *window
+	dialogs dialogs
 
 	sessionStore     *hotexit.Store
 	isSessionHandled bool
@@ -47,17 +46,11 @@ type App struct {
 	isCheckingUpdates bool
 	updateWindow      *mygo.Window
 
-	documentRevision *ui.Signal[uint64]
-	overlaySignal    *ui.Signal[overlayKind]
-
 	watchers          map[*text.Document]*watchEntry
 	directoryWatches  map[string]*directoryWatch
 	watchFile         watchFunc
 	readFile          func(string) ([]byte, error)
 	addRecentDocument func(string) error
-
-	windowHasFocus   func() bool
-	isFileDialogOpen bool
 }
 
 // New 构造应用服务并完成初始配置。窗口由 Run 创建。
@@ -65,15 +58,13 @@ func New() *App {
 	app := &App{
 		dialogs:           nativeDialogs{},
 		addRecentDocument: mygo.App.AddRecentDocument,
-		theme:             theme.ByID(theme.DefaultID),
-		documentRevision:  ui.NewSignal(uint64(0)),
-		overlaySignal:     ui.NewSignal(overlayNone),
-		watchers:          make(map[*text.Document]*watchEntry),
-		directoryWatches:  make(map[string]*directoryWatch),
-		readFile:          os.ReadFile,
-		settings:          settings.New(theme.DefaultID, theme.IDs()),
+		window:            newWindow(theme.ByID(theme.DefaultID)),
+
+		watchers:         make(map[*text.Document]*watchEntry),
+		directoryWatches: make(map[string]*directoryWatch),
+		readFile:         os.ReadFile,
+		settings:         settings.New(theme.DefaultID, theme.IDs()),
 	}
-	app.windowHasFocus = func() bool { return app.window != nil && app.window.IsFocused() }
 
 	app.session = &session{newEditor: app.newEditor}
 	app.session.changed = func() {
@@ -89,7 +80,7 @@ func New() *App {
 // Run 创建窗口并运行应用。
 func (app *App) Run() error {
 	// 先取得单实例锁，避免两个进程同时恢复和覆盖同一份会话。
-	// MyGo 无法创建私有目录或打开锁文件时仍会启动。等上游公开失败状态后再区分处理。
+	// MyGo 创建私有目录或打开锁文件失败时仍会启动，且未向应用暴露失败状态。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/single_instance.go#L103-L134
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -145,13 +136,13 @@ func (app *App) onReady() {
 	}
 	app.createWindow()
 	if restoreErr != nil {
-		_ = app.showError(app.window, "Could not Restore Session",
+		_ = app.showError(app.window.native, "Could not Restore Session",
 			fmt.Errorf("%w\n\nThe previous session was kept. Save any new changes before quitting.", restoreErr))
 	}
 	if runtime.GOOS == "darwin" {
 		mygo.App.OnSecondInstance(func([]string, string) { app.focusWindow() })
 		mygo.App.OnActivate(func(hasVisibleWindows bool) {
-			if !hasVisibleWindows || app.window == nil {
+			if !hasVisibleWindows || app.window.native == nil {
 				app.focusWindow()
 			}
 		})
@@ -208,7 +199,6 @@ func (app *App) resetDocuments() {
 	app.session.reset()
 }
 
-// ensureTab 在没有标签时打开一个空白文档。
 func (app *App) ensureTab() {
 	if app.session.tabCount() == 0 {
 		app.session.openUntitled()

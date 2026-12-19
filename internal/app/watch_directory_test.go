@@ -125,7 +125,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 
 func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	app.windowHasFocus = func() bool { return true }
+	app.window.hasFocus = func() bool { return true }
 	hub := newFakeWatcherHub()
 	app.watchFile = hub.watch
 	directory := t.TempDir()

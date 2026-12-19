@@ -43,7 +43,7 @@ func TestSplitSidebarAppearance(t *testing.T) {
 		}
 		app.session.focus(items[1])
 		tester.Frame()
-		colors := app.theme.UI
+		colors := app.window.theme.UI
 		muted := colors.TextMuted.Mix(colors.Surface, 0.4)
 		hover := func(row int) {
 			tester.MoveTo(ui.Point{X: float32(left + 40), Y: float32(row*tabRowHeight + tabRowHeight/2)})

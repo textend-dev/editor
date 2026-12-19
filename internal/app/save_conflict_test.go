@@ -32,7 +32,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
 			app.watchFile = watcher.watch
 			dialogs.diskChangeChoices = []diskChangeChoice{testCase.choice}
@@ -111,7 +111,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 // TestSaveAsChecksDiskAfterChoosingOriginalPath 模拟另存窗口打开期间发生外部写入。
 func TestSaveAsChecksDiskAfterChoosingOriginalPath(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	app.windowHasFocus = func() bool { return true }
+	app.window.hasFocus = func() bool { return true }
 
 	const draft = "local draft"
 	const external = "external change"
@@ -230,7 +230,7 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			app.windowHasFocus = func() bool { return true }
+			app.window.hasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
 			app.watchFile = watcher.watch
 
