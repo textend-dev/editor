@@ -171,10 +171,7 @@ func (a *App) saveOriginal(win *mygo.Window, doc *document.Document, encodingID,
 	if saveAsPath != "" {
 		return a.writeSaveAs(win, doc, saveAsPath, encodingID)
 	}
-	if encodingID != "" {
-		return a.finishSave(win, doc, title, a.documents.SaveWithEncoding(doc, encodingID))
-	}
-	return a.finishSave(win, doc, title, a.documents.Save(doc))
+	return a.finishSave(win, doc, title, a.documents.Save(doc, encodingID))
 }
 
 // saveDocumentAs 用原生对话框选择路径。encodingID 为空时沿用当前编码。
@@ -205,13 +202,7 @@ func (a *App) saveDocumentAs(win *mygo.Window, doc *document.Document, encodingI
 
 // writeSaveAs 写入已确认的目标，或聚焦已打开该目标的标签。
 func (a *App) writeSaveAs(win *mygo.Window, doc *document.Document, path, encodingID string) (bool, error) {
-	var isAlreadyOpen bool
-	var err error
-	if encodingID == "" {
-		_, isAlreadyOpen, err = a.documents.SaveAs(doc, path)
-	} else {
-		_, isAlreadyOpen, err = a.documents.SaveAsWithEncoding(doc, path, encodingID)
-	}
+	_, isAlreadyOpen, err := a.documents.SaveAs(doc, path, encodingID)
 	if isAlreadyOpen {
 		return false, nil
 	}

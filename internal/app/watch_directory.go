@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/xueelf/textend/internal/atomicfile"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 // directoryWatch 让同目录下的文件共享 MyGo 的快照和原生监听。
@@ -76,11 +76,11 @@ func openDirectoryWatch(directory, fileName, root string) (*mygo.FileWatcher, er
 				if isDirectory {
 					return !matchesWatchPath(targetDirectory, entry, true)
 				}
-				return !atomicfile.EqualFold(path.Dir(entry), targetDirectory) ||
-					(fileName != "" && !atomicfile.EqualFold(path.Base(entry), fileName))
+				return !fileio.EqualFold(path.Dir(entry), targetDirectory) ||
+					(fileName != "" && !fileio.EqualFold(path.Base(entry), fileName))
 			}
 		} else if fileName != "" {
-			options.Ignore = func(entry string, _ bool) bool { return !atomicfile.EqualFold(entry, fileName) }
+			options.Ignore = func(entry string, _ bool) bool { return !fileio.EqualFold(entry, fileName) }
 		}
 		watcher, err := mygo.WatchFiles(context.Background(), root, options)
 		if !errors.Is(err, os.ErrNotExist) || root == filepath.Dir(root) {
@@ -162,7 +162,7 @@ func matchesWatchPath(target, entry string, isDirectory bool) bool {
 		return false
 	}
 	for {
-		if atomicfile.EqualFold(target, entry) {
+		if fileio.EqualFold(target, entry) {
 			return true
 		}
 		if !isDirectory || target == "." {

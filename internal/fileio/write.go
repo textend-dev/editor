@@ -1,5 +1,5 @@
-// Package atomicfile 通过同目录临时文件替换目标文件。
-package atomicfile
+// Package fileio 通过同目录临时文件替换目标文件。
+package fileio
 
 import (
 	"crypto/rand"

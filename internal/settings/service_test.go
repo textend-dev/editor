@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xueelf/textend/internal/atomicfile"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 // newTestService 为每个测试设置独立的配置路径。
@@ -71,7 +71,7 @@ func TestSettingsRejectNonRegularFile(t *testing.T) {
 		"SetTheme":        func() error { return service.SetTheme("ayu-dark") },
 		"RestoreDefaults": service.RestoreDefaults,
 	} {
-		if err := operation(); !errors.Is(err, atomicfile.ErrNotRegularFile) {
+		if err := operation(); !errors.Is(err, fileio.ErrNotRegularFile) {
 			t.Errorf("%s: expected a non-regular-file error, got %v", name, err)
 		}
 	}

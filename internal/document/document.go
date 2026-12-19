@@ -1,4 +1,4 @@
-// Package document 管理已打开的文档、编码转换以及原子文件读写。
+// Package document 管理单份文档、编码转换以及原子文件读写。
 package document
 
 import (
@@ -26,6 +26,7 @@ func NewFileStamp(info os.FileInfo, text string, hasBOM bool) FileStamp {
 // newFileStamp 同时支持从保存缓冲区和从磁盘解码得到的正文。
 func newFileStamp(info os.FileInfo, text []byte, hasBOM bool) FileStamp {
 	var modTime, size int64
+
 	if info != nil {
 		modTime = info.ModTime().UnixNano()
 		size = info.Size()
@@ -39,33 +40,33 @@ func newFileStamp(info os.FileInfo, text []byte, hasBOM bool) FileStamp {
 }
 
 // SaveBOMAfter 同步磁盘 BOM，同时保留与原磁盘 BOM 不同的显式保存预设。
-func (s FileStamp) SaveBOMAfter(latest FileStamp, saveWithBOM bool) bool {
-	if saveWithBOM != s.HasBOM {
+func (stamp FileStamp) SaveBOMAfter(latest FileStamp, saveWithBOM bool) bool {
+	if saveWithBOM != stamp.HasBOM {
 		return saveWithBOM
 	}
 	return latest.HasBOM
 }
 
 // SameTimeAndSize 报告磁盘文件的修改时间和大小是否未发生变化。
-func (s FileStamp) SameTimeAndSize(info os.FileInfo) bool {
+func (stamp FileStamp) SameTimeAndSize(info os.FileInfo) bool {
 	if info == nil {
 		return false
 	}
-	return s.ModTime == info.ModTime().UnixNano() && s.Size == info.Size()
+	return stamp.ModTime == info.ModTime().UnixNano() && stamp.Size == info.Size()
 }
 
 // matchesBuffer 流式比较包含逐行行尾的缓冲区内容与磁盘快照。
-func (s FileStamp) matchesBuffer(buffer *editor.Buffer) bool {
+func (stamp FileStamp) matchesBuffer(buffer *editor.Buffer) bool {
 	hash := sha256.New()
 	// 复用 WriteTo 写出 LF 文本块时所需的字节缓存。
 	writer := bufio.NewWriter(hash)
 	_, _ = buffer.WriteTo(writer)
 	_ = writer.Flush()
 	var digest [sha256.Size]byte
-	return bytes.Equal(s.Hash[:], hash.Sum(digest[:0]))
+	return bytes.Equal(stamp.Hash[:], hash.Sum(digest[:0]))
 }
 
-// Document 持有一个已打开标签的文件身份与编辑器状态。
+// Document 持有单份文档的文件身份与编辑器状态。
 // Editor.Buffer 是正文，切换标签时沿用同一份状态。Untitled 的 Path 为空。
 type Document struct {
 	// TabID 在创建标签时分配，复用空白标签、另存和恢复会话时保持不变。
@@ -88,67 +89,68 @@ type Document struct {
 }
 
 // SetEncodingPreset 设置选择器选中的编码及其 BOM 预设，不读取或写入文件。
-func (d *Document) SetEncodingPreset(info EncodingInfo) {
-	d.Encoding, d.BOM = info.encodingPreset()
+func (doc *Document) SetEncodingPreset(info EncodingInfo) {
+	doc.Encoding, doc.BOM = info.preset()
 }
 
 // SyncDiskStamp 接受最新的磁盘指纹并同步保存用的 BOM。
-func (d *Document) SyncDiskStamp(stamp FileStamp) {
-	d.BOM = d.Stamp.SaveBOMAfter(stamp, d.BOM)
-	d.Stamp = stamp
+func (doc *Document) SyncDiskStamp(stamp FileStamp) {
+	doc.BOM = doc.Stamp.SaveBOMAfter(stamp, doc.BOM)
+	doc.Stamp = stamp
 }
 
 // setDiskBaseline 更新已同步的磁盘基线和编码。
-func (d *Document) setDiskBaseline(stamp FileStamp, encodingID string, hasBOM bool) {
-	d.Stamp = stamp
-	d.Encoding = encodingID
-	d.BOM = hasBOM
-	d.IsMarkedDirty = false
-	d.Missing = false
-	d.DiskChangePending = false
-	d.HasPendingFileReadWarning = false
+func (doc *Document) setDiskBaseline(stamp FileStamp, encodingID string, hasBOM bool) {
+	doc.Stamp = stamp
+	doc.Encoding = encodingID
+	doc.BOM = hasBOM
+	doc.IsMarkedDirty = false
+	doc.Missing = false
+	doc.DiskChangePending = false
+	doc.HasPendingFileReadWarning = false
 }
 
 // markSaved 记录已经成功写入磁盘的基线，并保留编辑历史。
-func (d *Document) markSaved(stamp FileStamp, encodingID string, hasBOM bool) {
-	d.setDiskBaseline(stamp, encodingID, hasBOM)
-	d.Editor.Buffer.MarkSaved()
+func (doc *Document) markSaved(stamp FileStamp, encodingID string, hasBOM bool) {
+	doc.setDiskBaseline(stamp, encodingID, hasBOM)
+	doc.Editor.Buffer.MarkSaved()
 }
 
 // SetAccessLocked 切换文件的权限锁定状态，保留原有缓冲区、选区和视图。
-func (d *Document) SetAccessLocked(isAccessLocked bool) {
-	if d.Editor.ReadOnly == isAccessLocked {
+func (doc *Document) SetAccessLocked(isAccessLocked bool) {
+	if doc.Editor.ReadOnly == isAccessLocked {
 		return
 	}
 	// MyGo ReadOnly 只禁止修改正文，聚焦时光标仍可移动并闪烁。
 	// 等上游支持后，保留锁定前的选区，并在原位置显示常亮光标。键盘和鼠标都不能移动它。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/state.go#L54-L55
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/mount.go#L1003-L1029
-	d.Editor.ReadOnly = isAccessLocked
-	d.HasPendingFileReadWarning = isAccessLocked
-	d.Editor.Refresh()
+	doc.Editor.ReadOnly = isAccessLocked
+	doc.HasPendingFileReadWarning = isAccessLocked
+	doc.Editor.Refresh()
 }
 
 // CanSaveAs 判断文档能否另存。只读标签必须有可用正文，避免把读取失败当作空文件。
-func (d *Document) CanSaveAs() bool {
-	return !d.Editor.ReadOnly || d.HasFileContents()
+func (doc *Document) CanSaveAs() bool {
+	return !doc.Editor.ReadOnly || doc.HasFileContents()
 }
 
 // HasFileContents 报告标签是否有读取过的正文或未保存的编辑，包含确实为空的正文。
-func (d *Document) HasFileContents() bool {
-	return d.Stamp.Hash != ([32]byte{}) || d.IsDirty()
+func (doc *Document) HasFileContents() bool {
+	return doc.Stamp.Hash != ([32]byte{}) || doc.IsDirty()
 }
 
 // IsDirty 判断文档是否有未保存的修改。
-func (d *Document) IsDirty() bool {
-	if d == nil || d.Editor == nil || d.Editor.Buffer == nil {
+func (doc *Document) IsDirty() bool {
+	if doc == nil || doc.Editor == nil || doc.Editor.Buffer == nil {
 		return false
 	}
-	buffer := d.Editor.Buffer
-	if d.IsMarkedDirty {
-		if d.Path != "" && d.Stamp.matchesBuffer(buffer) {
+	buffer := doc.Editor.Buffer
+
+	if doc.IsMarkedDirty {
+		if doc.Path != "" && doc.Stamp.matchesBuffer(buffer) {
 			buffer.MarkSaved()
-			d.IsMarkedDirty = false
+			doc.IsMarkedDirty = false
 			return false
 		}
 		return true
@@ -157,6 +159,6 @@ func (d *Document) IsDirty() bool {
 }
 
 // IsBlankUntitled 判断文档是否无路径且正文为空。输入后删空仍可复用，保留撤销历史。
-func (d *Document) IsBlankUntitled() bool {
-	return d != nil && d.Path == "" && d.Editor != nil && d.Editor.Buffer != nil && d.Editor.Buffer.Len() == 0
+func (doc *Document) IsBlankUntitled() bool {
+	return doc != nil && doc.Path == "" && doc.Editor != nil && doc.Editor.Buffer != nil && doc.Editor.Buffer.Len() == 0
 }

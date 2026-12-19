@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/atomicfile"
 	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/fileio"
 	"github.com/xueelf/textend/internal/settings"
 	"github.com/xueelf/textend/internal/theme"
 )
@@ -121,12 +121,12 @@ func (a *App) isSettingsFile(doc *document.Document) bool {
 	if doc == nil || doc.Path == "" {
 		return false
 	}
-	settingsPath, err := atomicfile.ResolveTarget(a.settings.FilePath())
+	settingsPath, err := fileio.ResolveTarget(a.settings.FilePath())
 	if err != nil {
 		return false
 	}
-	documentPath, err := atomicfile.ResolveTarget(doc.Path)
-	return err == nil && atomicfile.SameTarget(documentPath, settingsPath)
+	documentPath, err := fileio.ResolveTarget(doc.Path)
+	return err == nil && fileio.SameTarget(documentPath, settingsPath)
 }
 
 // onDocumentSynced 在文档内容和磁盘确认同步后刷新应用使用的配置。

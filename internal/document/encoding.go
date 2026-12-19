@@ -27,20 +27,20 @@ type EncodingInfo struct {
 	Description string
 	Aliases     []string
 	BOM         bool
-	enc         encoding.Encoding
+	codec       encoding.Encoding
 }
 
 // Matches 判断查询词是否匹配该编码的 ID、描述或常见别名。
-func (e EncodingInfo) Matches(query string) bool {
+func (info EncodingInfo) Matches(query string) bool {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
 		return true
 	}
-	if strings.Contains(strings.ToLower(e.ID), query) ||
-		strings.Contains(strings.ToLower(e.Description), query) {
+	if strings.Contains(strings.ToLower(info.ID), query) ||
+		strings.Contains(strings.ToLower(info.Description), query) {
 		return true
 	}
-	for _, alias := range e.Aliases {
+	for _, alias := range info.Aliases {
 		if strings.Contains(strings.ToLower(alias), query) {
 			return true
 		}
@@ -49,23 +49,23 @@ func (e EncodingInfo) Matches(query string) bool {
 }
 
 var encodingRegistry = []EncodingInfo{
-	{ID: "Big5", Description: "Traditional Chinese", Aliases: []string{"big5-hkscs", "cn-big5", "xx-big5"}, enc: traditionalchinese.Big5},
-	{ID: "EUC-JP", Description: "Japanese", Aliases: []string{"eucjp"}, enc: japanese.EUCJP},
-	{ID: "EUC-KR", Description: "Korean", Aliases: []string{"euckr", "ks_c_5601-1987", "cp949"}, enc: korean.EUCKR},
-	{ID: "GB18030", Description: "Chinese", Aliases: []string{"gb2312", "chinese"}, enc: simplifiedchinese.GB18030},
-	{ID: "GBK", Description: "Chinese", Aliases: []string{"cp936", "ms936", "windows-936"}, enc: simplifiedchinese.GBK},
-	{ID: "ISO-8859-1", Description: "Western", Aliases: []string{"latin1", "iso8859-1", "cp819"}, enc: charmap.ISO8859_1},
-	{ID: "ISO-8859-2", Description: "Central European", Aliases: []string{"latin2", "iso8859-2"}, enc: charmap.ISO8859_2},
-	{ID: "ISO-8859-15", Description: "Western", Aliases: []string{"latin9", "iso8859-15"}, enc: charmap.ISO8859_15},
-	{ID: "KOI8-R", Description: "Cyrillic", Aliases: []string{"koi8r"}, enc: charmap.KOI8R},
-	{ID: "Shift-JIS", Description: "Japanese", Aliases: []string{"shift_jis", "sjis", "ms_kanji", "cp932"}, enc: japanese.ShiftJIS},
-	{ID: "UTF-16 BE", Description: "Unicode", Aliases: []string{"utf-16be", "utf16be"}, enc: unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)},
-	{ID: "UTF-16 LE", Description: "Unicode", Aliases: []string{"utf-16le", "utf16le", "utf-16"}, enc: unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)},
+	{ID: "Big5", Description: "Traditional Chinese", Aliases: []string{"big5-hkscs", "cn-big5", "xx-big5"}, codec: traditionalchinese.Big5},
+	{ID: "EUC-JP", Description: "Japanese", Aliases: []string{"eucjp"}, codec: japanese.EUCJP},
+	{ID: "EUC-KR", Description: "Korean", Aliases: []string{"euckr", "ks_c_5601-1987", "cp949"}, codec: korean.EUCKR},
+	{ID: "GB18030", Description: "Chinese", Aliases: []string{"gb2312", "chinese"}, codec: simplifiedchinese.GB18030},
+	{ID: "GBK", Description: "Chinese", Aliases: []string{"cp936", "ms936", "windows-936"}, codec: simplifiedchinese.GBK},
+	{ID: "ISO-8859-1", Description: "Western", Aliases: []string{"latin1", "iso8859-1", "cp819"}, codec: charmap.ISO8859_1},
+	{ID: "ISO-8859-2", Description: "Central European", Aliases: []string{"latin2", "iso8859-2"}, codec: charmap.ISO8859_2},
+	{ID: "ISO-8859-15", Description: "Western", Aliases: []string{"latin9", "iso8859-15"}, codec: charmap.ISO8859_15},
+	{ID: "KOI8-R", Description: "Cyrillic", Aliases: []string{"koi8r"}, codec: charmap.KOI8R},
+	{ID: "Shift-JIS", Description: "Japanese", Aliases: []string{"shift_jis", "sjis", "ms_kanji", "cp932"}, codec: japanese.ShiftJIS},
+	{ID: "UTF-16 BE", Description: "Unicode", Aliases: []string{"utf-16be", "utf16be"}, codec: unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)},
+	{ID: "UTF-16 LE", Description: "Unicode", Aliases: []string{"utf-16le", "utf16le", "utf-16"}, codec: unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)},
 	{ID: "UTF-8", Description: "Unicode", Aliases: []string{"utf8"}},
 	{ID: "UTF-8 BOM", Description: "Unicode", Aliases: []string{"utf8-bom", "utf-8 with bom"}, BOM: true},
-	{ID: "Windows-1250", Description: "Central European", Aliases: []string{"cp1250"}, enc: charmap.Windows1250},
-	{ID: "Windows-1251", Description: "Cyrillic", Aliases: []string{"cp1251"}, enc: charmap.Windows1251},
-	{ID: "Windows-1252", Description: "Western", Aliases: []string{"cp1252", "ansi"}, enc: charmap.Windows1252},
+	{ID: "Windows-1250", Description: "Central European", Aliases: []string{"cp1250"}, codec: charmap.Windows1250},
+	{ID: "Windows-1251", Description: "Cyrillic", Aliases: []string{"cp1251"}, codec: charmap.Windows1251},
+	{ID: "Windows-1252", Description: "Western", Aliases: []string{"cp1252", "ansi"}, codec: charmap.Windows1252},
 }
 
 // Encodings 返回按字母序排列的只读编码注册表，调用方不得修改。
@@ -139,11 +139,11 @@ func detectUTF16NoBOM(data []byte, isValidUTF8 bool) string {
 	}
 	pairs := len(sample) / 2
 	evenZero, oddZero := 0, 0
-	for i := 0; i < len(sample); i += 2 {
-		if sample[i] == 0 {
+	for offset := 0; offset < len(sample); offset += 2 {
+		if sample[offset] == 0 {
 			evenZero++
 		}
-		if sample[i+1] == 0 {
+		if sample[offset+1] == 0 {
 			oddZero++
 		}
 	}
@@ -173,19 +173,19 @@ func decodeWith(info EncodingInfo, data []byte) (string, bool, error) {
 	case "UTF-16 BE":
 		data, hasBOM = bytes.CutPrefix(data, []byte(utf16BEBOM))
 	}
-	decoded, err := info.enc.NewDecoder().Bytes(data)
+	decoded, err := info.codec.NewDecoder().Bytes(data)
 	if err != nil {
 		return "", false, fmt.Errorf("document: decode as %s: %w", info.ID, err)
 	}
 	return string(decoded), hasBOM, nil
 }
 
-// encodingPreset 将选择器项转换为文档保存时使用的编码名和 BOM。
-func (e EncodingInfo) encodingPreset() (string, bool) {
-	if e.ID == "UTF-8 BOM" {
+// preset 将选择器项转换为文档保存时使用的编码名和 BOM。
+func (info EncodingInfo) preset() (string, bool) {
+	if info.ID == "UTF-8 BOM" {
 		return "UTF-8", true
 	}
-	return e.ID, e.BOM
+	return info.ID, info.BOM
 }
 
 // encodeText 将保留了逐行行尾的 UTF-8 文本编码为写盘字节。
@@ -201,7 +201,7 @@ func encodeText(text []byte, encodingID string, hasBOM bool) ([]byte, error) {
 		}
 		return text, nil
 	default:
-		encoded, err := info.enc.NewEncoder().Bytes(text)
+		encoded, err := info.codec.NewEncoder().Bytes(text)
 		if err != nil {
 			return nil, fmt.Errorf("document: encode as %s: %w", info.ID, err)
 		}

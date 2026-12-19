@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
-	"github.com/xueelf/textend/internal/atomicfile"
 	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 // watchFunc 订阅一个路径的文件变更。
@@ -83,7 +83,7 @@ func (a *App) registerDocumentWatch(doc *document.Document, watchRoot string) {
 	}
 	// MyGo 的初始快照不发送事件。这里只核对大小和修改时间，避免每次打开都读两遍全文。
 	// 保留这两项的改写可能暂时漏检，保存前仍会核对磁盘正文。
-	switch info, err := atomicfile.StatRegular(path); {
+	switch info, err := fileio.StatRegular(path); {
 	case err == nil && (doc.Missing || !doc.Stamp.SameTimeAndSize(info)),
 		isDiskFileMissing(err) && !doc.Missing,
 		errors.Is(err, os.ErrPermission) && !doc.Editor.ReadOnly:
@@ -107,12 +107,12 @@ func (a *App) unwatchAllDocuments() {
 
 // isDiskFileMissing 报告路径上是否已没有标签要读取的普通文件。
 func isDiskFileMissing(err error) bool {
-	return errors.Is(err, os.ErrNotExist) || errors.Is(err, atomicfile.ErrNotRegularFile)
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, fileio.ErrNotRegularFile)
 }
 
 // readDiskVersion 检查原文件仍能读写，再以文档当前编码解码正文。
 func (a *App) readDiskVersion(path, encodingID string) (diskVersion, error) {
-	info, err := atomicfile.CheckAccess(path)
+	info, err := fileio.CheckAccess(path)
 	if err != nil {
 		return diskVersion{}, err
 	}
@@ -273,7 +273,7 @@ func (a *App) checkActiveFile() {
 	// 等上游提供元数据事件后，在目录监听中订阅权限变化，由 handleDiskChange 确认权限。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch.go#L21-L26
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch_test.go#L1412-L1430
-	if _, err := atomicfile.CheckAccess(doc.Path); err != nil {
+	if _, err := fileio.CheckAccess(doc.Path); err != nil {
 		a.applyDiskAccessFailure(doc, err)
 	} else if doc.Editor.ReadOnly || doc.Missing {
 		a.handleDiskChange(doc, doc.Path)

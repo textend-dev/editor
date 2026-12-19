@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/xueelf/textend/internal/atomicfile"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 // Config 是读取设置后生效的值。
@@ -85,7 +85,7 @@ func (s *Service) Current() Config {
 // Load 读取嵌套设置。单个字段无效时使用默认值，根对象无效时保留当前配置。
 func (s *Service) Load() error {
 	path := s.FilePath()
-	data, _, err := atomicfile.ReadRegular(path)
+	data, _, err := fileio.ReadRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -134,7 +134,7 @@ func (s *Service) EnsureFile() error {
 	if err != nil {
 		return err
 	}
-	if _, err := atomicfile.StatRegular(path); err == nil {
+	if _, err := fileio.StatRegular(path); err == nil {
 		return nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("settings: stat %q: %w", path, err)
@@ -148,7 +148,7 @@ func (s *Service) EnsureFile() error {
 
 // CanRestoreDefaults 判断当前设置路径是否允许替换为默认值。
 func (s *Service) CanRestoreDefaults() bool {
-	_, err := atomicfile.StatRegular(s.FilePath())
+	_, err := fileio.StatRegular(s.FilePath())
 	return err == nil
 }
 
@@ -158,7 +158,7 @@ func (s *Service) RestoreDefaults() error {
 	if err != nil {
 		return err
 	}
-	if _, err := atomicfile.StatRegular(path); err != nil {
+	if _, err := fileio.StatRegular(path); err != nil {
 		return fmt.Errorf("settings: replace %q: %w", path, err)
 	}
 	data, err := canonical(s.defaults)
@@ -178,7 +178,7 @@ func (s *Service) SetTheme(id string) error {
 	if err != nil {
 		return err
 	}
-	data, _, err := atomicfile.ReadRegular(path)
+	data, _, err := fileio.ReadRegular(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("settings: read %q: %w", path, err)
 	}
@@ -270,7 +270,7 @@ func canonical(config Config) ([]byte, error) {
 // writeTarget 解析一次 settings.json，后续读取和写入使用同一个文件。
 func (s *Service) writeTarget() (string, error) {
 	path := s.FilePath()
-	target, err := atomicfile.ResolveTarget(path)
+	target, err := fileio.ResolveTarget(path)
 	if err != nil {
 		return "", fmt.Errorf("settings: resolve %q: %w", path, err)
 	}
@@ -283,10 +283,10 @@ func writeSettingsAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("settings: create %q: %w", dir, err)
 	}
-	if _, err := atomicfile.CheckAccess(path); errors.Is(err, os.ErrPermission) {
+	if _, err := fileio.CheckAccess(path); errors.Is(err, os.ErrPermission) {
 		return fmt.Errorf("settings: write %q: %w", path, err)
 	}
-	if err := atomicfile.WriteBytes(path, data); err != nil {
+	if err := fileio.WriteBytes(path, data); err != nil {
 		return fmt.Errorf("settings: write %q: %w", path, err)
 	}
 	return nil

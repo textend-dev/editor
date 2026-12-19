@@ -1,40 +1,38 @@
 package document
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
-// TestClosedDocumentCannotOverwriteFile 验证保存和另存都在写盘前拒绝已关闭的文档。
-func TestClosedDocumentCannotOverwriteFile(t *testing.T) {
-	directory := t.TempDir()
-	original := filepath.Join(directory, "original.txt")
-	target := filepath.Join(directory, "target.txt")
-	for _, path := range []string{original, target} {
-		if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+// TestIsDirtyComparesOriginalLineEndings 验证逐行行尾也参与未保存判断。
+func TestIsDirtyComparesOriginalLineEndings(t *testing.T) {
+	const baseline = "first\r\nsecond\nthird\r"
+	doc := Document{
+		Path:          "sample.txt",
+		Editor:        &editor.State{Buffer: editor.NewBuffer("first\nsecond\nthird\n")},
+		Stamp:         NewFileStamp(nil, baseline, false),
+		IsMarkedDirty: true,
 	}
-	service := newTestService()
-	doc, err := service.Open(original)
-	if err != nil {
-		t.Fatal(err)
+
+	if !doc.IsDirty() {
+		t.Fatal("different per-line endings must stay dirty")
 	}
-	doc.Editor.Buffer.Set("draft")
-	if err := service.Close(doc, nil); err != nil {
-		t.Fatal(err)
+	doc.Editor.Buffer = editor.NewBuffer(baseline)
+	doc.Editor.Buffer.Edit(editor.Edit{Start: 0, End: 5, Text: "other"})
+	doc.Editor.Buffer.Edit(editor.Edit{Start: 0, End: 5, Text: "first"})
+
+	if doc.IsDirty() || doc.Editor.Buffer.Modified() {
+		t.Fatal("matching per-line endings and text should update the clean baseline")
 	}
-	if err := service.Save(doc); !errors.Is(err, errDocumentNotOpen) {
-		t.Errorf("Save = %v, want %v", err, errDocumentNotOpen)
-	}
-	if _, _, err := service.SaveAs(doc, target); !errors.Is(err, errDocumentNotOpen) {
-		t.Errorf("SaveAs = %v, want %v", err, errDocumentNotOpen)
-	}
-	for _, path := range []string{original, target} {
-		if data, err := os.ReadFile(path); err != nil || string(data) != "saved" {
-			t.Errorf("file %q after rejected save = (%q, %v)", path, data, err)
-		}
+}
+
+// TestDetectUTF8WithSingleNUL 验证单个空字节不会导致 UTF-8 被误判。
+func TestDetectUTF8WithSingleNUL(t *testing.T) {
+	const text = "\x00abc"
+
+	if decoded, encoding, hasBOM := decodeDocument([]byte(text)); decoded != text || encoding != "UTF-8" || hasBOM {
+		t.Errorf("decodeDocument(%q) = (%q, %q, %t), want UTF-8 text without BOM", text, decoded, encoding, hasBOM)
 	}
 }

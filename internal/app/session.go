@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/atomicfile"
 	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/fileio"
 	"github.com/xueelf/textend/internal/session"
 )
 
@@ -154,7 +154,7 @@ func (a *App) prepareRestoreState(savedTab session.Tab, draftText string) (docum
 	}
 
 	var version diskVersion
-	info, err := atomicfile.CheckAccess(savedTab.Path)
+	info, err := fileio.CheckAccess(savedTab.Path)
 	if info != nil {
 		// 外部写入可能保留大小和修改时间，恢复草稿时也要核对磁盘正文。
 		restored.AccessLocked = errors.Is(err, os.ErrPermission)

@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/xueelf/textend/internal/atomicfile"
 	"github.com/xueelf/textend/internal/document"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 // Version 是会话索引格式版本。
@@ -76,7 +76,7 @@ func (s *Store) draftPath(id string) string {
 
 // Load 读取会话元数据索引；索引不存在时返回 nil, nil。
 func (s *Store) Load() (*State, error) {
-	data, _, err := atomicfile.ReadRegular(s.indexPath())
+	data, _, err := fileio.ReadRegular(s.indexPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -100,7 +100,7 @@ func (s *Store) ReadDraft(draftID string) (string, error) {
 	if draftID == "" {
 		return "", nil
 	}
-	data, _, err := atomicfile.ReadRegular(s.draftPath(draftID))
+	data, _, err := fileio.ReadRegular(s.draftPath(draftID))
 	if err != nil {
 		return "", fmt.Errorf("session: read draft %q: %w", draftID, err)
 	}
@@ -131,7 +131,7 @@ func (s *Store) Save(state State) error {
 		if tab.WriteDraft != nil {
 			tab.DraftID = rand.Text()
 			target := s.draftPath(tab.DraftID)
-			if err := atomicfile.Write(target, 0o600, tab.WriteDraft); err != nil {
+			if err := fileio.Write(target, 0o600, tab.WriteDraft); err != nil {
 				return fmt.Errorf("session: write draft %q: %w", tab.DraftID, err)
 			}
 			writtenDrafts = append(writtenDrafts, tab.DraftID)
@@ -144,7 +144,7 @@ func (s *Store) Save(state State) error {
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(s.indexPath(), 0o600, func(w io.Writer) error {
+	if err := fileio.Write(s.indexPath(), 0o600, func(w io.Writer) error {
 		return gob.NewEncoder(w).Encode(&state)
 	}); err != nil {
 		return fmt.Errorf("session: write index: %w", err)

@@ -39,11 +39,11 @@ func LineEndingLabel(buffer *editor.Buffer) string {
 }
 
 // ConvertLineEndings 将所有换行符改为指定行尾，返回正文是否改变。
-func (d *Document) ConvertLineEndings(ending string) bool {
-	if d.Editor.ReadOnly {
+func (doc *Document) ConvertLineEndings(ending string) bool {
+	if doc.Editor.ReadOnly {
 		return false
 	}
-	buffer := d.Editor.Buffer
+	buffer := doc.Editor.Buffer
 	if buffer.LineCount() < 2 || (!buffer.MixedLineEndings() && buffer.LineEnding() == ending) {
 		return false
 	}
@@ -57,19 +57,19 @@ func (d *Document) ConvertLineEndings(ending string) bool {
 }
 
 // ReloadText 将磁盘正文记为一步可撤销的编辑，保留选区和滚动位置。
-func (d *Document) ReloadText(text string) {
-	state := d.Editor
+func (doc *Document) ReloadText(text string) {
+	state := doc.Editor
 	selections := state.Selections()
 	scrollX, scrollY := state.ScrollX(), state.ScrollY()
 	replaceChangedLines(state.Buffer, text)
 	state.Buffer.MarkSaved()
-	d.IsMarkedDirty = false
-	d.RestoreView(selections, scrollX, scrollY)
+	doc.IsMarkedDirty = false
+	doc.RestoreView(selections, scrollX, scrollY)
 }
 
 // RestoreView 在当前正文中恢复旧选区和滚动位置。正文变化后，旧字节偏移可能落在字符内部。
-func (d *Document) RestoreView(selections []editor.Selection, scrollX float32, scrollY float64) {
-	snapshot := d.Editor.Buffer.Snapshot()
+func (doc *Document) RestoreView(selections []editor.Selection, scrollX float32, scrollY float64) {
+	snapshot := doc.Editor.Buffer.Snapshot()
 	runeStart := func(offset int) int {
 		offset = min(max(offset, 0), snapshot.Len())
 		for offset > 0 && offset < snapshot.Len() && !utf8.RuneStart(snapshot.Slice(offset, offset+1)[0]) {
@@ -80,9 +80,9 @@ func (d *Document) RestoreView(selections []editor.Selection, scrollX float32, s
 	for index, selection := range selections {
 		selections[index] = editor.Selection{Anchor: runeStart(selection.Anchor), Head: runeStart(selection.Head)}
 	}
-	d.Editor.SetSelections(selections...)
-	d.Editor.SetScrollY(scrollY)
-	d.Editor.SetScrollX(scrollX)
+	doc.Editor.SetSelections(selections...)
+	doc.Editor.SetScrollY(scrollY)
+	doc.Editor.SetScrollX(scrollX)
 }
 
 // replaceChangedLines 只替换有变化的连续行，首尾行的行尾变化与正文分开处理。

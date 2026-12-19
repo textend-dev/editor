@@ -1,4 +1,4 @@
-package atomicfile
+package fileio
 
 import (
 	"errors"
@@ -91,32 +91,32 @@ func EqualFold(first, second string) bool {
 }
 
 // SameTarget 比较已解析的路径，包括文件系统接受的大小写和 Unicode 规范等价别名。
-func SameTarget(first, second string) bool {
-	if first == second {
+func SameTarget(opened, resolved string) bool {
+	if opened == resolved {
 		return true
 	}
-	if !EqualFold(first, second) || !sameFile(first, second) {
+	if !EqualFold(opened, resolved) || !sameFile(opened, resolved) {
 		return false
 	}
-	firstDirectory, firstName := filepath.Split(first)
-	secondDirectory, secondName := filepath.Split(second)
-	if firstDirectory != secondDirectory && !sameFile(firstDirectory, secondDirectory) {
+	openedDir, openedName := filepath.Split(opened)
+	resolvedDir, resolvedName := filepath.Split(resolved)
+	if openedDir != resolvedDir && !sameFile(openedDir, resolvedDir) {
 		return false
 	}
-	if firstName == secondName {
+	if openedName == resolvedName {
 		return true
 	}
 	// 两种拼法都在目录中实际存在时，它们是独立路径，即使是硬链接。
-	entries, err := os.ReadDir(firstDirectory)
+	entries, err := os.ReadDir(openedDir)
 	if err != nil {
 		return false
 	}
-	var hasFirst, hasSecond bool
+	var hasOpened, hasResolved bool
 	for _, entry := range entries {
-		hasFirst = hasFirst || entry.Name() == firstName
-		hasSecond = hasSecond || entry.Name() == secondName
+		hasOpened = hasOpened || entry.Name() == openedName
+		hasResolved = hasResolved || entry.Name() == resolvedName
 	}
-	return !hasFirst || !hasSecond
+	return !hasOpened || !hasResolved
 }
 
 // sameFile 判断两个存在的路径是否引用同一个文件系统对象。

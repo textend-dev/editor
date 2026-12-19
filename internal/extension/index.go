@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/xueelf/textend/internal/atomicfile"
+	"github.com/xueelf/textend/internal/fileio"
 )
 
 const indexFile = "index.gob"
@@ -127,7 +127,7 @@ func (loader *Loader) discoverRelease(id string) {
 
 // readIndex 在执行任何入口前校验全部记录，避免用恢复了一部分的数据覆盖原索引。
 func readIndex(path string) (map[string]indexEntry, error) {
-	data, _, err := atomicfile.ReadRegular(path)
+	data, _, err := fileio.ReadRegular(path)
 
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -172,7 +172,7 @@ func (loader *Loader) saveIndex(id string, next *Installation) error {
 	}
 	path := filepath.Join(loader.directory, indexFile)
 
-	if err := atomicfile.Write(path, 0600, func(writer io.Writer) error {
+	if err := fileio.Write(path, 0600, func(writer io.Writer) error {
 		return gob.NewEncoder(writer).Encode(index)
 	}); err != nil {
 		return fmt.Errorf("write extension index: %w", err)

@@ -2,6 +2,7 @@ package document
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,25 +45,6 @@ func TestRestoreDoesNotSwallowBlankUntitled(t *testing.T) {
 	}
 	if tabs[1].Editor.Buffer.String() != "clean content\n" {
 		t.Errorf("tabs[1] text = %q, want %q", tabs[1].Editor.Buffer.String(), "clean content\n")
-	}
-}
-
-func TestIsDirtyComparesOriginalLineEndings(t *testing.T) {
-	const baseline = "first\r\nsecond\nthird\r"
-	doc := Document{
-		Path:          "sample.txt",
-		Editor:        &editor.State{Buffer: editor.NewBuffer("first\nsecond\nthird\n")},
-		Stamp:         NewFileStamp(nil, baseline, false),
-		IsMarkedDirty: true,
-	}
-	if !doc.IsDirty() {
-		t.Fatal("different per-line endings must stay dirty")
-	}
-	doc.Editor.Buffer = editor.NewBuffer(baseline)
-	doc.Editor.Buffer.Edit(editor.Edit{Start: 0, End: 5, Text: "other"})
-	doc.Editor.Buffer.Edit(editor.Edit{Start: 0, End: 5, Text: "first"})
-	if doc.IsDirty() || doc.Editor.Buffer.Modified() {
-		t.Fatal("matching per-line endings and text should update the clean baseline")
 	}
 }
 
@@ -128,7 +110,7 @@ func TestOpenAndSaveAsKeepDocumentIdentity(t *testing.T) {
 	}
 	service.Activate(first)
 	buffer.Set("unsaved first")
-	saved, alreadyOpen, err := service.SaveAs(first, secondPath)
+	saved, alreadyOpen, err := service.SaveAs(first, secondPath, "")
 	if err != nil || !alreadyOpen || saved != second || service.Active() != second {
 		t.Fatalf("SaveAs collision = (%v, %v, %v), active = %v", saved, alreadyOpen, err, service.Active())
 	}
@@ -140,7 +122,7 @@ func TestOpenAndSaveAsKeepDocumentIdentity(t *testing.T) {
 	}
 
 	newPath := filepath.Join(dir, "renamed.txt")
-	saved, alreadyOpen, err = service.SaveAs(first, newPath)
+	saved, alreadyOpen, err = service.SaveAs(first, newPath, "")
 	if err != nil || alreadyOpen || saved != first {
 		t.Fatalf("SaveAs new path = (%v, %v, %v)", saved, alreadyOpen, err)
 	}
@@ -173,7 +155,7 @@ func TestSaveAsInSymlinkDirectoryReopensExistingTab(t *testing.T) {
 	}
 	doc.Editor.Buffer.Set("saved text")
 	linkPath := filepath.Join(linkDir, "notes.txt")
-	saved, alreadyOpen, err := service.SaveAs(doc, linkPath)
+	saved, alreadyOpen, err := service.SaveAs(doc, linkPath, "")
 	if err != nil || alreadyOpen || saved != doc {
 		t.Fatalf("SaveAs(%q) returned original document: %t, already open: %t, error: %v",
 			linkPath, saved == doc, alreadyOpen, err)
@@ -214,7 +196,7 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 	if label := LineEndingLabel(doc.Editor.Buffer); label != "Mixed" {
 		t.Errorf("LineEndingLabel(mixed) = %q, want Mixed", label)
 	}
-	if err := s.Save(doc); err != nil {
+	if err := s.Save(doc, ""); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := os.ReadFile(mixedPath)
@@ -245,7 +227,7 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 	if gbkDoc.Encoding != "GBK" || gbkDoc.Editor.Buffer.String() != "你好" {
 		t.Errorf("after ReopenWithEncoding(GBK): enc=%q text=%q", gbkDoc.Encoding, gbkDoc.Editor.Buffer.String())
 	}
-	if err := s.Save(gbkDoc); err != nil {
+	if err := s.Save(gbkDoc, ""); err != nil {
 		t.Fatalf("Save GBK: %v", err)
 	}
 	savedGBK, _ := os.ReadFile(gbkPath)
@@ -263,10 +245,10 @@ func TestSaveAsWithEncodingCommitsAfterWrite(t *testing.T) {
 	}
 	directory := t.TempDir()
 	path := filepath.Join(directory, "notes.txt")
-	if _, _, err := service.SaveAsWithEncoding(doc, path, "ISO-8859-1"); err == nil {
+	if _, _, err := service.SaveAs(doc, path, "ISO-8859-1"); err == nil {
 		t.Fatal("SaveAsWithEncoding succeeded with unencodable text")
 	}
-	if _, _, err := service.SaveAsWithEncoding(doc, directory, "UTF-8 BOM"); err == nil {
+	if _, _, err := service.SaveAs(doc, directory, "UTF-8 BOM"); err == nil {
 		t.Fatal("SaveAsWithEncoding succeeded when the target was a directory")
 	}
 	if doc.Path != "" || EncodingLabel(doc) != "UTF-8" || !doc.IsDirty() || doc.Stamp != (FileStamp{}) {
@@ -276,7 +258,7 @@ func TestSaveAsWithEncodingCommitsAfterWrite(t *testing.T) {
 		t.Fatalf("unencodable text created the target: %v", err)
 	}
 
-	saved, alreadyOpen, err := service.SaveAsWithEncoding(doc, path, "UTF-8 BOM")
+	saved, alreadyOpen, err := service.SaveAs(doc, path, "UTF-8 BOM")
 	if err != nil || alreadyOpen || saved != doc || EncodingLabel(doc) != "UTF-8 BOM" || doc.IsDirty() {
 		t.Fatalf("SaveAsWithEncoding = (%p, %t, %v), document = %+v", saved, alreadyOpen, err, doc)
 	}
@@ -327,7 +309,7 @@ func TestUTF16SavePreservesBOMAndLeadingCharacter(t *testing.T) {
 						t.Fatalf("%s: encoding=%q BOM=%v text=%q, want %q %v %q", operation,
 							doc.Encoding, doc.BOM, doc.Editor.Buffer.String(), format.encoding, test.hasBOM, test.text)
 					}
-					if err := service.Save(doc); err != nil {
+					if err := service.Save(doc, ""); err != nil {
 						t.Fatal(err)
 					}
 					stored, err := os.ReadFile(path)
@@ -366,7 +348,7 @@ func TestReopenAndDetectSavedUTF16WithoutBOM(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := service.SaveWithEncoding(doc, format.encoding); err != nil {
+			if err := service.Save(doc, format.encoding); err != nil {
 				t.Fatal(err)
 			}
 			if err := service.Close(doc, doc); err != nil {
@@ -390,7 +372,7 @@ func TestReopenAndDetectSavedUTF16WithoutBOM(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkDocument("DetectEncoding")
-			if err := service.Save(doc); err != nil {
+			if err := service.Save(doc, ""); err != nil {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != format.bytes {
@@ -400,9 +382,34 @@ func TestReopenAndDetectSavedUTF16WithoutBOM(t *testing.T) {
 	}
 }
 
-func TestDetectUTF8WithSingleNUL(t *testing.T) {
-	const text = "\x00abc"
-	if decoded, encoding, hasBOM := decodeDocument([]byte(text)); decoded != text || encoding != "UTF-8" || hasBOM {
-		t.Errorf("decodeDocument(%q) = (%q, %q, %t), want UTF-8 text without BOM", text, decoded, encoding, hasBOM)
+// TestClosedDocumentCannotOverwriteFile 验证保存和另存都在写盘前拒绝已关闭的文档。
+func TestClosedDocumentCannotOverwriteFile(t *testing.T) {
+	directory := t.TempDir()
+	original := filepath.Join(directory, "original.txt")
+	target := filepath.Join(directory, "target.txt")
+	for _, path := range []string{original, target} {
+		if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := newTestService()
+	doc, err := service.Open(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Editor.Buffer.Set("draft")
+	if err := service.Close(doc, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Save(doc, ""); !errors.Is(err, errDocumentNotOpen) {
+		t.Errorf("Save = %v, want %v", err, errDocumentNotOpen)
+	}
+	if _, _, err := service.SaveAs(doc, target, ""); !errors.Is(err, errDocumentNotOpen) {
+		t.Errorf("SaveAs = %v, want %v", err, errDocumentNotOpen)
+	}
+	for _, path := range []string{original, target} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "saved" {
+			t.Errorf("file %q after rejected save = (%q, %v)", path, data, err)
+		}
 	}
 }
