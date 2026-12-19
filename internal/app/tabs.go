@@ -20,75 +20,75 @@ func (app *App) newFile(*mygo.Window) error {
 }
 
 // closeActiveTab 关闭当前活动标签。
-func (a *App) closeActiveTab(win *mygo.Window) error {
-	return a.closeTab(win, a.documents.Active())
+func (app *App) closeActiveTab(win *mygo.Window) error {
+	return app.closeTab(win, app.session.Active())
 }
 
 // closeTab 关闭指定标签。无法关闭最后一个空白 Untitled 时重置光标闪烁。
-func (a *App) closeTab(win *mygo.Window, doc *text.Document) error {
+func (app *App) closeTab(win *mygo.Window, doc *text.Document) error {
 	if doc == nil {
 		return nil
 	}
-	if !a.canCloseTab(doc) {
+	if !app.canCloseTab(doc) {
 		resetCaretBlink(doc)
 		return nil
 	}
-	return a.closeTabBatch(win, []*text.Document{doc})
+	return app.closeTabBatch(win, []*text.Document{doc})
 }
 
 // closeOtherTabs 关闭指定标签以外的所有标签，逐个确认未保存的修改。
-func (a *App) closeOtherTabs(win *mygo.Window, target *text.Document) error {
+func (app *App) closeOtherTabs(win *mygo.Window, target *text.Document) error {
 	if target == nil {
 		return nil
 	}
-	toClose := slices.DeleteFunc(a.documents.Documents(), func(doc *text.Document) bool {
+	toClose := slices.DeleteFunc(app.session.Documents(), func(doc *text.Document) bool {
 		return doc == target
 	})
-	return a.closeTabBatch(win, toClose)
+	return app.closeTabBatch(win, toClose)
 }
 
 // closeTabsBelow 关闭指定标签下方的所有标签，逐个确认未保存的修改。
-func (a *App) closeTabsBelow(win *mygo.Window, target *text.Document) error {
-	documents := a.documents.Documents()
+func (app *App) closeTabsBelow(win *mygo.Window, target *text.Document) error {
+	documents := app.session.Documents()
 	index := slices.Index(documents, target)
 	if index < 0 || index+1 >= len(documents) {
 		return nil
 	}
-	return a.closeTabBatch(win, documents[index+1:])
+	return app.closeTabBatch(win, documents[index+1:])
 }
 
 // closeAllTabs 按顺序关闭所有标签，用户取消时立即停止。
-func (a *App) closeAllTabs(win *mygo.Window) error {
-	documents := a.documents.Documents()
+func (app *App) closeAllTabs(win *mygo.Window) error {
+	documents := app.session.Documents()
 	if len(documents) == 1 && documents[0].IsBlankUntitled() {
 		resetCaretBlink(documents[0])
 		return nil
 	}
-	return a.closeTabBatch(win, documents)
+	return app.closeTabBatch(win, documents)
 }
 
 // closeTabBatch 按顺序确认并关闭指定标签，用户取消时立即停止。
-func (a *App) closeTabBatch(win *mygo.Window, targets []*text.Document) error {
+func (app *App) closeTabBatch(win *mygo.Window, targets []*text.Document) error {
 	for _, doc := range targets {
 		if doc == nil {
 			continue
 		}
-		previousActive := a.documents.Active()
-		if !a.confirmSave(win, doc) {
+		previousActive := app.session.Active()
+		if !app.confirmSave(win, doc) {
 			return nil
 		}
-		if err := a.documents.Close(doc, previousActive); err != nil {
-			return a.showError(win, "Could not Close", err)
+		if err := app.session.Close(doc, previousActive); err != nil {
+			return app.showError(win, "Could not Close", err)
 		}
-		a.unwatchDocument(doc)
+		app.unwatchDocument(doc)
 	}
-	if a.documents.Count() == 0 {
-		a.session.New()
+	if app.session.Count() == 0 {
+		app.session.New()
 	}
 	return nil
 }
 
 // canCloseTab 仅阻止关闭最后一个空白的未命名标签。
-func (a *App) canCloseTab(doc *text.Document) bool {
-	return doc != nil && (a.documents.Count() != 1 || !doc.IsBlankUntitled())
+func (app *App) canCloseTab(doc *text.Document) bool {
+	return doc != nil && (app.session.Count() != 1 || !doc.IsBlankUntitled())
 }

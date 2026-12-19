@@ -33,11 +33,11 @@ const (
 // App 持有窗口所需的服务、主题和界面状态。
 type App struct {
 	extensions *extensionHost
-	*session
-	settings *settings.Service
-	theme    theme.Variant
-	window   *mygo.Window
-	dialogs  dialogs
+	session    *session
+	settings   *settings.Service
+	theme      theme.Variant
+	window     *mygo.Window
+	dialogs    dialogs
 
 	sessionStore     *hotexit.Store
 	isSessionHandled bool
@@ -74,7 +74,7 @@ func New() *App {
 	}
 	app.windowHasFocus = func() bool { return app.window != nil && app.window.IsFocused() }
 
-	app.session = &session{newDocuments(app.newEditor)}
+	app.session = &session{newEditor: app.newEditor}
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()

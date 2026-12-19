@@ -14,27 +14,27 @@ type dockState struct {
 }
 
 // watchDockTabs 让 Dock 菜单与窗口同时生效和销毁。
-func (a *App) watchDockTabs() {
+func (app *App) watchDockTabs() {
 	ui.OnCleanup(func() { mygo.App.Dock.SetMenu(nil) })
 	ui.Watch(func() dockState {
-		state := dockState{revision: a.documentRevision.Get()}
-		if doc := a.documents.Active(); doc != nil && a.documents.Count() > 1 {
+		state := dockState{revision: app.documentRevision.Get()}
+		if doc := app.session.Active(); doc != nil && app.session.Count() > 1 {
 			doc.Editor.Version()
 			state.isDirty = doc.IsDirty()
 		}
 		return state
 	}, func(_, _ dockState) {
-		mygo.App.Dock.SetMenu(a.dockMenu())
+		mygo.App.Dock.SetMenu(app.dockMenu())
 	})
 }
 
 // dockMenu 按侧栏顺序列出可切换的标签。单个标签只保留系统窗口项。
-func (a *App) dockMenu() *mygo.Menu {
-	documents := a.documents.Documents()
+func (app *App) dockMenu() *mygo.Menu {
+	documents := app.session.Documents()
 	if len(documents) < 2 {
 		return nil
 	}
-	active := a.documents.Active()
+	active := app.session.Active()
 	items := make([]*mygo.MenuItem, 0, len(documents))
 	untitledCount := 0
 	for _, doc := range documents {
@@ -52,9 +52,9 @@ func (a *App) dockMenu() *mygo.Menu {
 			Type:    mygo.MenuItemRadio,
 			Checked: doc == active,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.closeOverlay()
-				a.documents.Activate(doc)
-				a.focusWindow()
+				app.closeOverlay()
+				app.session.Activate(doc)
+				app.focusWindow()
 			},
 		})
 	}

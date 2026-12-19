@@ -15,23 +15,15 @@ import (
 var errDocumentNotOpen = errors.New("document is not open")
 
 // session 管理窗口内已打开的文档和活动项。
-type session struct{ *documents }
-
-// documents 在主线程上管理已打开的文档、标签顺序和活动文档。
-type documents struct {
+type session struct {
 	documents []*text.Document
 	active    *text.Document
 	changed   func()
 	newEditor func() *editor.State
 }
 
-// newDocuments 创建文档服务，由 newEditor 为每个标签提供独立的编辑器状态。
-func newDocuments(newEditor func() *editor.State) *documents {
-	return &documents{newEditor: newEditor}
-}
-
 // New 优先激活已有的空白未命名标签，找不到时再新建。
-func (s *documents) New() *text.Document {
+func (s *session) New() *text.Document {
 
 	if doc := s.blankDocument(); doc != nil {
 		wasActive := s.active == doc
@@ -51,14 +43,14 @@ func (s *documents) New() *text.Document {
 }
 
 // newDocument 为指定标签创建独立的编辑器状态。
-func (s *documents) newDocument(content text.Content) *text.Document {
+func (s *session) newDocument(content text.Content) *text.Document {
 	doc := &text.Document{TabID: content.TabID, Editor: s.newEditor()}
 	doc.Load(content)
 	return doc
 }
 
 // Open 打开并激活文档。优先聚焦已有标签，否则复用当前的空白未命名标签。
-func (s *documents) Open(path string) (*text.Document, error) {
+func (s *session) Open(path string) (*text.Document, error) {
 	canonical, err := canonicalPath(path)
 	if err != nil {
 		return nil, err
@@ -90,14 +82,14 @@ func (s *documents) Open(path string) (*text.Document, error) {
 }
 
 // Reset 清空所有标签，不创建新的空白标签。
-func (s *documents) Reset() {
+func (s *session) Reset() {
 	s.documents = nil
 	s.active = nil
 	s.notify()
 }
 
 // Restore 恢复一个标签。路径冲突时中止恢复，避免合并标签后丢失其中一份草稿。
-func (s *documents) Restore(content text.Content) (*text.Document, error) {
+func (s *session) Restore(content text.Content) (*text.Document, error) {
 	if content.Path != "" {
 		path, err := canonicalPath(content.Path)
 
@@ -119,7 +111,7 @@ func (s *documents) Restore(content text.Content) (*text.Document, error) {
 }
 
 // Reorder 把选中的标签移动到原列表中下标 to 的位置之前。
-func (s *documents) Reorder(rows []int, to int) {
+func (s *session) Reorder(rows []int, to int) {
 	if len(rows) == 0 || to < 0 || to > len(s.documents) {
 		return
 	}
@@ -133,27 +125,27 @@ func (s *documents) Reorder(rows []int, to int) {
 }
 
 // Active 返回当前文档，没有活动标签时返回 nil。
-func (s *documents) Active() *text.Document {
+func (s *session) Active() *text.Document {
 	return s.active
 }
 
 // Count 返回打开的标签数，无需复制整个文档列表。
-func (s *documents) Count() int {
+func (s *session) Count() int {
 	return len(s.documents)
 }
 
 // Documents 返回按当前标签顺序排列的文档快照。
-func (s *documents) Documents() []*text.Document {
+func (s *session) Documents() []*text.Document {
 	return slices.Clone(s.documents)
 }
 
 // Contains 报告 doc 是否仍属于打开的文档列表。
-func (s *documents) Contains(doc *text.Document) bool {
+func (s *session) Contains(doc *text.Document) bool {
 	return slices.Contains(s.documents, doc)
 }
 
 // ByPath 查找指定路径已打开的文档；未打开时返回 nil。
-func (s *documents) ByPath(path string) *text.Document {
+func (s *session) ByPath(path string) *text.Document {
 	canonical, err := canonicalPath(path)
 	if err != nil {
 		return nil
@@ -162,7 +154,7 @@ func (s *documents) ByPath(path string) *text.Document {
 }
 
 // documentAtPath 查找路径及其在文件系统中的别名。
-func (s *documents) documentAtPath(path string) *text.Document {
+func (s *session) documentAtPath(path string) *text.Document {
 	for _, doc := range s.documents {
 		if doc.Path != "" && fileio.SameTarget(doc.Path, path) {
 			return doc
@@ -181,7 +173,7 @@ func canonicalPath(path string) (string, error) {
 }
 
 // Activate 激活文档。忽略已关闭的文档。
-func (s *documents) Activate(doc *text.Document) {
+func (s *session) Activate(doc *text.Document) {
 	if s.active == doc || !slices.Contains(s.documents, doc) {
 		return
 	}
@@ -190,7 +182,7 @@ func (s *documents) Activate(doc *text.Document) {
 }
 
 // Close 关闭标签后，恢复此前的活动标签。若该标签已关闭，优先选择原位置的下一个标签。
-func (s *documents) Close(doc, previousActive *text.Document) error {
+func (s *session) Close(doc, previousActive *text.Document) error {
 	index := slices.Index(s.documents, doc)
 	if index < 0 {
 		return errDocumentNotOpen
@@ -214,7 +206,7 @@ func (s *documents) Close(doc, previousActive *text.Document) error {
 }
 
 // blankDocument 返回第一个空白 Untitled。
-func (s *documents) blankDocument() *text.Document {
+func (s *session) blankDocument() *text.Document {
 	for _, doc := range s.documents {
 		if doc.IsBlankUntitled() {
 			return doc
@@ -224,14 +216,14 @@ func (s *documents) blankDocument() *text.Document {
 }
 
 // notify 在布局和焦点确定后通知窗口。
-func (s *documents) notify() {
+func (s *session) notify() {
 	if s.changed != nil {
 		s.changed()
 	}
 }
 
 // Save 只写回会话中仍打开的文档。
-func (s *documents) Save(doc *text.Document, encodingID string) error {
+func (s *session) Save(doc *text.Document, encodingID string) error {
 	if !s.Contains(doc) {
 		return errDocumentNotOpen
 	}
@@ -243,7 +235,7 @@ func (s *documents) Save(doc *text.Document, encodingID string) error {
 }
 
 // SaveAs 遇到另一个已打开的目标时只聚焦该标签，保留原草稿。
-func (s *documents) SaveAs(doc *text.Document, path, encodingID string) (*text.Document, bool, error) {
+func (s *session) SaveAs(doc *text.Document, path, encodingID string) (*text.Document, bool, error) {
 	if !s.Contains(doc) {
 		return nil, false, errDocumentNotOpen
 	}
