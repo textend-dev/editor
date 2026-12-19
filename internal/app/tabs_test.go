@@ -316,7 +316,6 @@ func TestClosingTabsPreservesEditorScroll(t *testing.T) {
 	}
 }
 
-// TestTabSidebarDragReorder 验证从侧栏拖动标签重新排序。
 func TestTabSidebarDragReorder(t *testing.T) {
 	app, _ := newTestApp(t)
 	dir := t.TempDir()
@@ -343,7 +342,6 @@ func TestTabSidebarDragReorder(t *testing.T) {
 		t.Fatalf("Find tabs: first=%v third=%v", hasFirstTab, hasThirdTab)
 	}
 
-	// 1. 悬停在标签页上时鼠标指针应为 CursorPointer。
 	start := ui.Point{X: firstRect.X + 20, Y: firstRect.Y + firstRect.H/2}
 	tester.MoveTo(start)
 
@@ -351,7 +349,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 		t.Errorf("hover tab cursor = %v, want %v", got, style.CursorPointer)
 	}
 
-	// 2. 拖拽 first.txt 到 third.txt 下半部分之后。
+	// 拖到第三行下半部，插在该标签之后。
 	target := ui.Point{X: thirdRect.X + 20, Y: thirdRect.Y + thirdRect.H}
 	tester.Press(start, 0)
 	tester.MoveTo(ui.Point{X: start.X, Y: start.Y + 8})
@@ -365,7 +363,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 		t.Fatalf("after drag reorder, tabs = %v, want [second.txt third.txt first.txt]", got)
 	}
 
-	// 3. 将 third.txt 拖到首行上方，松手后它应在列表首位。
+	// 越过列表上边缘松手，插到首位。
 	secondRowRect, _ := tester.Find("third.txt")
 	start = ui.Point{X: secondRowRect.X + 20, Y: secondRowRect.Y + secondRowRect.H/2}
 	target = ui.Point{X: start.X, Y: -20}
@@ -381,7 +379,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 		t.Fatalf("after drop above first tab, tabs = %v, want [third.txt second.txt first.txt]", got)
 	}
 
-	// 4. 拖动时窗口失焦应取消排序。
+	// 拖动时窗口失焦，原顺序不变。
 	secondRowRect, _ = tester.Find("second.txt")
 	start = ui.Point{X: secondRowRect.X + 20, Y: secondRowRect.Y + secondRowRect.H/2}
 	tester.Press(start, 0)

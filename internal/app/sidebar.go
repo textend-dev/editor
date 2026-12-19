@@ -27,27 +27,23 @@ var (
 	iconClose = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>`))
 )
 
+// isSidebarRight 让侧栏和分隔线一起响应标签位置的变化。
+func (app *App) isSidebarRight() bool {
+	app.documentRevision.Get()
+	return app.settings.Current().Tabs.Position == "right"
+}
+
 // tabSidebar 绘制垂直标签侧栏，位置和宽度由 tabs.position 与 tabs.width 决定。
 func (app *App) tabSidebar() {
 	width := func() float32 {
 		app.documentRevision.Get()
 		return float32(app.settings.Current().Tabs.Width)
 	}
-	isRight := func() bool {
-		app.documentRevision.Get()
-		return app.settings.Current().Tabs.Position == "right"
-	}
 	order := func() int {
-		if isRight() {
+		if app.isSidebarRight() {
 			return 1
 		}
 		return 0
-	}
-	dividerEdge := func() style.Attr {
-		if isRight() {
-			return style.Left(0)
-		}
-		return style.Right(0)
 	}
 	ui.Column().
 		Style(style.Order(order), style.Width(width), style.Height(style.Fill), style.NoShrink(true),
@@ -56,10 +52,20 @@ func (app *App) tabSidebar() {
 		Children(func() {
 			app.tabList()
 			app.tabAdd()
-			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0),
-				style.Width(1), style.Background(style.Palette.Border), style.Dynamic(dividerEdge)).
-				PassThrough(true)
+			app.tabDivider(style.Background(style.Palette.Border))
 		})
+}
+
+// tabDivider 将侧栏分隔线和每行分屏标识画在同一条边上，不占标签宽度。
+func (app *App) tabDivider(background style.Attr) {
+	edge := func() style.Attr {
+		if app.isSidebarRight() {
+			return style.Left(0)
+		}
+		return style.Right(0)
+	}
+	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+		style.Width(1), background, style.Dynamic(edge)).PassThrough(true)
 }
 
 // tabList 绘制纵向滚动、支持拖拽重排的标签列表。活动标签变化时自动滚进视口。
@@ -68,12 +74,28 @@ func (app *App) tabList() {
 		app.documentRevision.Get()
 		return app.session.layout.tabs()
 	}
-	list := ui.List(items, func(item *tab) *tab { return item }, app.tabRow).
+	hovered := ui.NewSignal[*tab](nil)
+	var list *ui.ListElement[*tab, *tab]
+	list = ui.List(items, func(item *tab) *tab { return item }, func(item *tab, row ui.ListRow) {
+		// 沿侧栏竖直拖出列表时，仍可把标签放到开头或末尾。
+		app.tabRow(item, row, hovered).Drag(item).OnDragMissed(func(at ui.Point) {
+			bounds := list.Bounds()
+
+			if at.X < bounds.X || at.X >= bounds.X+bounds.W {
+				return
+			}
+			if at.Y < bounds.Y {
+				app.session.reorder(item, 0)
+			} else {
+				app.session.reorder(item, len(app.session.layout.groups))
+			}
+		})
+	}).
 		RowHeight(tabRowHeight).
-		Reorder(func(indices []int, before int) { app.session.reorder(items()[indices[0]], before) }).
-		Style(style.Grow(1), style.Width(style.Fill)).
+		Style(style.Grow(1), style.Width(style.Fill), style.ZIndex(1)).
 		KeepFocus()
 	list.Scrollbars(false)
+	app.sidebarDrop(list)
 
 	ui.Watch(func() *tab {
 		app.documentRevision.Get()
@@ -85,41 +107,66 @@ func (app *App) tabList() {
 	})
 }
 
-// tabRow 绘制整行标签，文件名样式反映未保存、文件缺失和只读状态。
-func (app *App) tabRow(item *tab, listRow ui.ListRow) {
-	isHovered := ui.NewSignal(false)
-	isActive := func() bool {
+// tabRow 返回可拖动的标签内容，侧栏分隔线和分屏标识留在列表行上。
+func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) ui.Element {
+	doc := item.document()
+	group := ui.NewMemo(func() *tabGroup {
+		app.documentRevision.Get()
+		return app.session.layout.groupFor(item)
+	})
+	isFocused := func() bool {
 		app.documentRevision.Get()
 		return item == app.session.layout.current()
 	}
 	showsClose := func() bool {
-		return isHovered.Get() || isActive()
+		return hovered.Get() == item || isFocused()
+	}
+	isActive := func() bool {
+		app.documentRevision.Get()
+		return group.Get() == app.session.layout.active
 	}
 	background := func() style.Color {
-		switch {
-		case isActive():
+		if isActive() {
 			return style.Palette.Background
-		case isHovered.Get():
-			return style.Palette.SurfaceHover
-		default:
-			return style.Palette.Surface
 		}
+		if owner := group.Get(); owner != nil && owner.root.contains(hovered.Get()) {
+			return style.Palette.SurfaceHover
+		}
+		return style.Palette.Surface
+	}
+	divider := func() style.Color {
+		app.documentRevision.Get()
+
+		if owner := group.Get(); owner == nil || owner.root.split == nil {
+			return style.Palette.Border
+		}
+		if isActive() {
+			return style.Palette.Accent
+		}
+		colors := app.theme.UI
+		return colors.TextMuted.Mix(colors.Surface, 0.4)
 	}
 	// State.Version 也会在选区变化时通知，按返回的正文版本过滤这些通知。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/mount.go#L188-L219
-	doc := item.document()
+	bufferVersion := ui.NewMemo(func() uint64 {
+		if doc != nil {
+			return doc.Editor.Version()
+		}
+		return 0
+	})
 	isDirty := ui.NewMemo(func() bool {
 		// 保存或接受磁盘基线时正文版本可能不变，仍需刷新标签。
 		app.documentRevision.Get()
-		if doc != nil {
-			doc.Editor.Version()
-		}
+		bufferVersion.Get()
 		return doc.IsDirty()
 	})
 	labelColor := func() style.Color {
 		switch {
 		case isDirty.Get():
 			return style.Palette.Accent
+		case hovered.Get() == item && isActive() && !isFocused():
+			colors := app.theme.UI
+			return colors.Text.Mix(colors.TextMuted, 0.5)
 		case showsClose():
 			return style.Palette.Text
 		default:
@@ -137,13 +184,19 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow) {
 	}
 	isReadOnly := func() bool {
 		app.documentRevision.Get()
-		return item.document() != nil && item.document().Editor.ReadOnly
+		return doc != nil && doc.Editor.ReadOnly
 	}
 
-	ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill),
+	content := ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill),
 		style.PaddingStart(tabLabelPadding), style.Align(style.Center), style.Overflow(style.Clip),
 		style.Cursor(style.CursorPointer), style.Background(background)).
-		OnHover(isHovered.Set).
+		OnHover(func(isHovered bool) {
+			if isHovered {
+				hovered.Set(item)
+			} else if hovered.Peek() == item {
+				hovered.Set(nil)
+			}
+		}).
 		OnClick(func() { app.selectTab(item) }).
 		Tooltip(func() string {
 			if isReadOnly() {
@@ -159,7 +212,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow) {
 			}).Style(style.NoWrap(true), style.Grow(1), style.FontSize(12),
 				style.TextColor(labelColor), style.Strikethrough(func() bool {
 					app.documentRevision.Get()
-					return item.document() != nil && item.document().Missing
+					return doc != nil && doc.Missing
 				}), style.WavyUnderline(isReadOnly), style.UnderlineOffset(2),
 				style.DecorationColor(func() style.Color {
 					if isReadOnly() {
@@ -173,12 +226,15 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow) {
 				PassThrough(true)
 			ui.Show(showsClose, func() { app.tabClose(item) })
 		})
+	app.tabDivider(style.Background(divider))
+	return content
 }
 
 // tabClose 绘制选中或悬停行的关闭按钮，保留最后一个空白标签的点击反馈。
 func (app *App) tabClose(item *tab) {
 	canClose := ui.NewMemo(func() bool {
 		app.documentRevision.Get()
+
 		if doc := item.document(); doc != nil {
 			doc.Editor.Version()
 		}

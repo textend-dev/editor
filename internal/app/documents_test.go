@@ -71,7 +71,6 @@ func TestReorderTabs(t *testing.T) {
 		}
 	}
 
-	// 将第一个标签 a.txt 移到末尾。
 	session.reorder(session.layout.tabs()[0], 3)
 	docs := session.documents()
 	got := []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
