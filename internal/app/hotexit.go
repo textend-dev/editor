@@ -28,40 +28,49 @@ func (app *App) saveSession() error {
 	if app.sessionStore == nil {
 		return nil
 	}
-	documents := app.session.Documents()
-	if len(documents) == 0 {
+	layout := &app.session.layout
+
+	if len(layout.groups) == 0 {
 		return app.sessionStore.Clear()
 	}
-	active := app.session.Active()
-	state := hotexit.State{Tabs: make([]hotexit.Tab, 0, len(documents))}
-	for index, doc := range documents {
-		savedTab := hotexit.Tab{
-			TabID:    doc.TabID,
+	active := layout.current()
+	var state hotexit.State
+
+	for item := range layout.all {
+		doc := item.document()
+
+		if doc == nil {
+			return fmt.Errorf("session: unsupported content for tab %q", item.id)
+		}
+		saved := hotexit.Tab{
+			TabID:    item.id,
 			Path:     doc.Path,
 			Dirty:    doc.IsDirty(),
 			Encoding: doc.Encoding,
 			BOM:      doc.BOM,
 			Stamp:    doc.Stamp,
+			ScrollX:  doc.Editor.ScrollX(),
+			ScrollY:  doc.Editor.ScrollY(),
 		}
 		isUnavailable := doc.Missing || doc.Editor.ReadOnly
-		if savedTab.Dirty || doc.Path == "" || (isUnavailable && doc.HasFileContents()) {
+
+		if saved.Dirty || doc.Path == "" || (isUnavailable && doc.HasFileContents()) {
 			buffer := doc.Editor.Buffer
-			savedTab.WriteDraft = func(w io.Writer) error {
-				_, err := buffer.WriteTo(w)
+			saved.WriteDraft = func(writer io.Writer) error {
+				_, err := buffer.WriteTo(writer)
 				return err
 			}
 		}
 		selections := doc.Editor.Selections()
-		savedTab.Selections = make([]hotexit.Selection, len(selections))
-		for i, selection := range selections {
-			savedTab.Selections[i] = hotexit.Selection{Anchor: selection.Anchor, Head: selection.Head}
+		saved.Selections = make([]hotexit.Selection, len(selections))
+
+		for index, selection := range selections {
+			saved.Selections[index] = hotexit.Selection{Anchor: selection.Anchor, Head: selection.Head}
 		}
-		savedTab.ScrollX = doc.Editor.ScrollX()
-		savedTab.ScrollY = doc.Editor.ScrollY()
-		if doc == active {
-			state.Active = index
+		if item == active {
+			state.Active = len(state.Tabs)
 		}
-		state.Tabs = append(state.Tabs, savedTab)
+		state.Tabs = append(state.Tabs, saved)
 	}
 	return app.sessionStore.Save(state)
 }
@@ -77,63 +86,68 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 			app.sessionStore = nil
 		}
 	}()
+
 	if app.hotExit() == "off" {
 		return false, app.sessionStore.Clear()
 	}
 	state, err := app.sessionStore.Load()
-	if err != nil {
+
+	if err != nil || state == nil || len(state.Tabs) == 0 {
 		return false, err
 	}
-	if state == nil || len(state.Tabs) == 0 {
-		return false, nil
-	}
 
-	// 确认每个标签的 ID 唯一且草稿可读后，再替换当前标签。
+	// 先核对标签身份和编码，再读草稿。
 	seenTabIDs := make(map[string]bool, len(state.Tabs))
-	drafts := make([]string, len(state.Tabs))
-	for index, tab := range state.Tabs {
-		if tab.TabID == "" {
+
+	for index, saved := range state.Tabs {
+		if saved.TabID == "" {
 			return false, fmt.Errorf("session: missing ID for tab %d", index+1)
 		}
-		if seenTabIDs[tab.TabID] {
-			return false, fmt.Errorf("session: duplicate tab ID %q", tab.TabID)
+		if seenTabIDs[saved.TabID] {
+			return false, fmt.Errorf("session: duplicate tab ID %q", saved.TabID)
 		}
-		seenTabIDs[tab.TabID] = true
-		if encoding, ok := text.FindEncoding(tab.Encoding); !ok || encoding.ID != tab.Encoding || encoding.BOM {
-			return false, fmt.Errorf("session: invalid encoding %q for tab %d", tab.Encoding, index+1)
-		}
-		savedText, err := app.sessionStore.ReadDraft(tab.DraftID)
-		if err != nil {
-			return false, err
-		}
-		drafts[index] = savedText
-	}
+		seenTabIDs[saved.TabID] = true
 
+		id := saved.Encoding
+
+		if encoding, ok := text.FindEncoding(id); !ok || encoding.ID != id || encoding.BOM {
+			return false, fmt.Errorf("session: invalid encoding %q for tab %d", id, index+1)
+		}
+	}
+	drafts := make([]string, len(state.Tabs))
+
+	for index, saved := range state.Tabs {
+		drafts[index], err = app.sessionStore.ReadDraft(saved.DraftID)
+
+		if err != nil {
+			return false, err
+		}
+	}
 	app.resetDocuments()
-	for index, tab := range state.Tabs {
-		restored, err := app.restoreContent(tab, drafts[index])
+
+	for index, saved := range state.Tabs {
+		content, err := app.restoreContent(saved, drafts[index])
+
 		if err != nil {
 			return false, err
 		}
-		doc, err := app.session.Restore(restored)
+		item := &tab{id: saved.TabID}
+		doc, err := app.session.restoreDocument(content, item)
+
 		if err != nil {
 			return false, err
 		}
-		if doc.Missing && tab.DraftID == "" {
+		if doc.Missing && saved.DraftID == "" {
 			doc.HasPendingAccessWarning = true
 		}
-		restoreView(doc, tab)
+		restoreView(doc, saved)
+		app.session.layout.add(item)
 		app.watchDocument(doc)
 	}
-	documents := app.session.Documents()
-	if len(documents) == 0 {
-		return false, nil
+	if state.Active >= 0 && state.Active < len(state.Tabs) {
+		app.session.layout.active = app.session.layout.groups[state.Active]
 	}
-	if state.Active >= 0 && state.Active < len(documents) {
-		app.session.Activate(documents[state.Active])
-	} else {
-		app.session.Activate(documents[len(documents)-1])
-	}
+	app.session.notify()
 	return true, nil
 }
 
@@ -142,7 +156,6 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 func (app *App) restoreContent(savedTab hotexit.Tab, draftText string) (text.Content, error) {
 	savedText := savedTab
 	restored := text.Content{
-		TabID:    savedTab.TabID,
 		Path:     savedText.Path,
 		Text:     draftText,
 		Encoding: savedText.Encoding,
@@ -261,7 +274,7 @@ func (app *App) prepareSessionClose(shouldSave bool) bool {
 		}
 		return true
 	}
-	for _, doc := range app.session.Documents() {
+	for _, doc := range app.session.documents() {
 		if !app.confirmSave(app.window, doc) {
 			return false
 		}
@@ -280,7 +293,7 @@ func (app *App) confirmSave(window *mygo.Window, doc *text.Document) bool {
 	if doc == nil || !doc.IsDirty() {
 		return true
 	}
-	app.session.Activate(doc)
+	app.session.activate(doc)
 	// 激活标签时可能已经同步了磁盘内容并清除了未保存标记。
 	if !doc.IsDirty() {
 		return true

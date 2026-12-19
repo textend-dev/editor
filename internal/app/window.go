@@ -47,13 +47,13 @@ func (app *App) focusWindow() {
 // onWindowClosed 清除已关闭的窗口。继续运行时准备从 Dock 重开。
 func (app *App) onWindowClosed() {
 	app.window = nil
-
+	app.activeContent = ui.Element{}
 	if app.isQuitting {
 		return
 	}
 	app.closeOverlay()
 	app.isSessionHandled = false
-	if app.canHotExitOnWindowClose() && app.session.Count() > 0 {
+	if app.canHotExitOnWindowClose() && app.session.tabCount() > 0 {
 		return
 	}
 	app.resetDocuments()
@@ -67,7 +67,7 @@ func (app *App) updateTitle() {
 		return
 	}
 	title := "Textend"
-	if doc := app.session.Active(); doc != nil && doc.Path != "" {
+	if doc := app.session.activeDoc(); doc != nil && doc.Path != "" {
 		title = doc.Path
 	}
 	app.window.SetTitle(title)

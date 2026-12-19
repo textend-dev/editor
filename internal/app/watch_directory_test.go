@@ -50,7 +50,7 @@ func TestRootWatchLossReregistersDocument(t *testing.T) {
 	if err := app.openDocument(nil, filePath, "Could not Open"); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	previous := app.watchers[doc]
 	watch := &directoryWatch{subscriptions: map[*watchEntry]struct{}{previous: {}}}
 	directory = filepath.Dir(doc.Path)
@@ -91,7 +91,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			buffer, baseline := doc.Editor.Buffer, doc.Stamp
 			buffer.Set("local draft")
 			oldPath, root := doc.Path, filepath.Dir(doc.Path)
@@ -104,7 +104,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			}
 			notifyWatchedEvent(t, hub, root, oldPath, testCase.event)
 
-			if app.session.Active() != doc || doc.Path != oldPath || doc.DisplayName != "original.txt" || !doc.Missing || app.session.ByPath(oldPath) != doc || app.session.ByPath(newPath) != nil {
+			if app.session.activeDoc() != doc || doc.Path != oldPath || doc.DisplayName != "original.txt" || !doc.Missing || app.session.byPath(oldPath) != doc || app.session.byPath(newPath) != nil {
 				t.Fatal("a moved file must leave the active tab at its missing original path")
 			}
 			if doc.Editor.Buffer != buffer || buffer.String() != "local draft" || doc.Stamp != baseline || !doc.IsDirty() || !buffer.CanUndo() {
@@ -116,7 +116,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			if err := app.openDocument(nil, newPath, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			if opened := app.session.Active(); opened == doc || opened.Path != newPath || len(app.session.Documents()) != 2 {
+			if opened := app.session.activeDoc(); opened == doc || opened.Path != newPath || len(app.session.documents()) != 2 {
 				t.Fatal("explicitly opening the destination must open a separate tab")
 			}
 		})
@@ -138,12 +138,12 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	documents := app.session.Documents()
+	documents := app.session.documents()
 	source, target := documents[0], documents[1]
 	sourceBuffer, targetBuffer := source.Editor.Buffer, target.Editor.Buffer
 	sourceBuffer.Set("source draft")
 	targetBuffer.Set("target draft")
-	app.session.Activate(source)
+	app.session.activate(source)
 	oldPath, newPath := source.Path, target.Path
 	root := filepath.Dir(oldPath)
 	if err := os.Remove(newPath); err != nil {
@@ -160,7 +160,7 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 	notifyWatchedEvent(t, hub, root, oldPath, event)
 	notifyWatchedEvent(t, hub, root, newPath, event)
 
-	if len(app.session.Documents()) != 2 || app.session.Active() != source || source.Path != oldPath || target.Path != newPath || app.session.ByPath(oldPath) != source || app.session.ByPath(newPath) != target || !source.Missing || target.Missing {
+	if len(app.session.documents()) != 2 || app.session.activeDoc() != source || source.Path != oldPath || target.Path != newPath || app.session.byPath(oldPath) != source || app.session.byPath(newPath) != target || !source.Missing || target.Missing {
 		t.Fatal("a rename must recheck both paths on their existing tabs")
 	}
 	if source.Editor.Buffer != sourceBuffer || target.Editor.Buffer != targetBuffer || sourceBuffer.String() != "source draft" || targetBuffer.String() != "target draft" || !source.IsDirty() || !target.IsDirty() || dialogs.diskChangePrompts != 0 {

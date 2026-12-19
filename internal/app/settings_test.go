@@ -108,7 +108,7 @@ func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 			if err := app.openSettings(nil); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			if err := app.newFile(nil); err != nil {
 				t.Fatal(err)
 			}
@@ -119,7 +119,7 @@ func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 				dialogs.savePath = path
 			}
 			dialogs.beforeSave = func() {
-				if app.session.Active() != doc || doc.Editor.Buffer.String() != want || !doc.IsDirty() {
+				if app.session.activeDoc() != doc || doc.Editor.Buffer.String() != want || !doc.IsDirty() {
 					t.Fatal("Save As should see the edited settings tab with its other settings intact")
 				}
 			}
@@ -149,7 +149,7 @@ func TestOpenSettingsReusesMissingOpenTab(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	settingsDoc := app.session.Active()
+	settingsDoc := app.session.activeDoc()
 	source := settingsDoc.Editor.Buffer.String()
 	if err := os.Remove(settingsDoc.Path); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestOpenSettingsReusesMissingOpenTab(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	if app.session.Active() != settingsDoc || settingsDoc.Editor.Buffer.String() != source {
+	if app.session.activeDoc() != settingsDoc || settingsDoc.Editor.Buffer.String() != source {
 		t.Fatal("opening settings should focus the existing tab and keep its contents")
 	}
 	if _, err := os.Stat(settingsDoc.Path); !errors.Is(err, os.ErrNotExist) {
@@ -179,7 +179,7 @@ func TestThemeCommandUsesOrdinarySaveConflict(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	external := strings.Replace(source, "220", "260", 1)
 	if err := os.WriteFile(path, []byte(external), 0o600); err != nil {
 		t.Fatal(err)
@@ -229,8 +229,8 @@ func TestSettingsSymlinkSurvivesEditingAndThemeCommand(t *testing.T) {
 	t.Cleanup(tester.Close)
 	tester.Frame()
 	tester.Key(ui.Cmd, ui.KeyComma)
-	doc := app.session.Active()
-	if doc == nil || doc != app.session.ByPath(target) || doc.Editor.Buffer.String() != source {
+	doc := app.session.activeDoc()
+	if doc == nil || doc != app.session.byPath(target) || doc.Editor.Buffer.String() != source {
 		t.Fatal("Cmd+, did not open the linked settings file")
 	}
 	edited := strings.Replace(source, `"on"`, `"off"`, 1)
@@ -269,7 +269,7 @@ func TestSaveSettingsResolvesLinkAfterOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	const edited = `{"tabs":{"width":240}}`
-	app.session.Active().Editor.Buffer.Set(edited)
+	app.session.activeDoc().Editor.Buffer.Set(edited)
 	if err := app.saveActive(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -295,8 +295,8 @@ func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Key(ui.Cmd, ui.KeyComma)
-	doc := app.session.ByPath(path)
-	if doc == nil || app.session.Active() != doc {
+	doc := app.session.byPath(path)
+	if doc == nil || app.session.activeDoc() != doc {
 		t.Fatal("Cmd+, did not open settings.json")
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
@@ -327,7 +327,7 @@ func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	const draft = `{"theme":`
 	doc.Editor.Buffer.Set(draft)
 	committed := app.committedThemeID()
@@ -337,7 +337,7 @@ func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 	tester.Frame()
 	tester.Type("theme ayu-dark")
 	tester.Key(0, ui.KeyEnter)
-	if len(dialogs.errors) != 1 || app.overlaySignal.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.Active() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
+	if len(dialogs.errors) != 1 || app.overlaySignal.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 		t.Fatalf("failed theme command changed the palette, theme, or draft, dialogs=%v", dialogs.errors)
 	}
 }
@@ -353,8 +353,8 @@ func TestThemeCommandPreservesSavedSettingsUndoHistory(t *testing.T) {
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Key(ui.Cmd, ui.KeyComma)
-	doc := app.session.ByPath(path)
-	if doc == nil || app.session.Active() != doc {
+	doc := app.session.byPath(path)
+	if doc == nil || app.session.activeDoc() != doc {
 		t.Fatal("Cmd+, did not open settings.json")
 	}
 	assertBuffer := func(want string, wantDirty bool) {
@@ -408,7 +408,7 @@ func TestSetThemePreservesDirtySettingsSelectionAndLineEndings(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	buffer := doc.Editor.Buffer
 	position := strings.Index(buffer.String(), "12") + len("12")
 	buffer.Edit(editor.Edit{Start: position, End: position, Text: "3"})

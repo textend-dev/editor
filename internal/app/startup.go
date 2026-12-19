@@ -32,12 +32,13 @@ const (
 
 // App 持有窗口所需的服务、主题和界面状态。
 type App struct {
-	extensions *extensionHost
-	session    *session
-	settings   *settings.Service
-	theme      theme.Variant
-	window     *mygo.Window
-	dialogs    dialogs
+	extensions    *extensionHost
+	session       *session
+	activeContent ui.Element
+	settings      *settings.Service
+	theme         theme.Variant
+	window        *mygo.Window
+	dialogs       dialogs
 
 	sessionStore     *hotexit.Store
 	isSessionHandled bool
@@ -204,12 +205,12 @@ func (app *App) newEditor() *editor.State {
 // resetDocuments 结束现有文件监听，再清空标签。
 func (app *App) resetDocuments() {
 	app.unwatchAllDocuments()
-	app.session.Reset()
+	app.session.reset()
 }
 
 // ensureTab 在没有标签时打开一个空白文档。
 func (app *App) ensureTab() {
-	if app.session.Count() == 0 {
-		app.session.New()
+	if app.session.tabCount() == 0 {
+		app.session.openUntitled()
 	}
 }

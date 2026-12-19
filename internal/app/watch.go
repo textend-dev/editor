@@ -74,7 +74,7 @@ func (app *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
 		entry.close()
 		return
 	}
-	if err != nil || entry.stop == nil || doc.Path != path || !app.session.Contains(doc) {
+	if err != nil || entry.stop == nil || doc.Path != path || !app.session.contains(doc) {
 		app.unwatchDocument(doc)
 		return
 	}
@@ -134,7 +134,7 @@ func (app *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInf
 
 // handleDiskChange 处理监听发现的磁盘变化，区分文件缺失与权限不足。
 func (app *App) handleDiskChange(doc *text.Document, path string) {
-	if doc.Path != path || !app.session.Contains(doc) {
+	if doc.Path != path || !app.session.contains(doc) {
 		return
 	}
 	version, err := app.readDiskVersion(path, doc.Encoding)
@@ -194,7 +194,7 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 		baseline := doc.Stamp
 		var err error
 		choice, err = app.dialogs.ConfirmDiskChange(app.parentWindow(window), doc.DisplayName)
-		if doc.Path != path || !app.session.Contains(doc) {
+		if doc.Path != path || !app.session.contains(doc) {
 			return result, nil
 		}
 		if err == nil && choice == diskChangeReload {
@@ -255,12 +255,12 @@ func (app *App) lockFileAccess(doc *text.Document) {
 
 // canShowFileDialog 要求文件所在的标签和窗口同时激活。
 func (app *App) canShowFileDialog(doc *text.Document) bool {
-	return !app.isQuitting && app.session.Active() == doc && app.windowHasFocus()
+	return !app.isQuitting && app.session.activeDoc() == doc && app.windowHasFocus()
 }
 
 // checkActiveFile 在标签或窗口激活时复查文件状态并处理待显示的提示。
 func (app *App) checkActiveFile() {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	if doc == nil || doc.Path == "" || app.isFileDialogOpen || !app.canShowFileDialog(doc) {
 		return
 	}
@@ -293,7 +293,7 @@ func (app *App) showFileAccessWarning(window *mygo.Window, doc *text.Document) (
 	app.isFileDialogOpen = true
 	choice, err := app.dialogs.ConfirmFileReadFailure(app.parentWindow(window), doc.DisplayName, doc.Missing, hasContents)
 	app.isFileDialogOpen = false
-	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !app.session.Contains(doc) {
+	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !app.session.contains(doc) {
 		return false, err
 	}
 	switch choice {
@@ -301,7 +301,7 @@ func (app *App) showFileAccessWarning(window *mygo.Window, doc *text.Document) (
 		return app.saveDocumentAs(window, doc, "")
 	case fileReadCloseTab:
 		if !doc.HasFileContents() {
-			return false, app.closeTab(window, doc)
+			return false, app.closeTab(window, app.session.tabFor(doc))
 		}
 	}
 	return false, nil

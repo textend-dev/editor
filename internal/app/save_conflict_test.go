@@ -47,7 +47,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			doc.Editor.Buffer.Set(draft)
 			if testCase.isRecreated {
 				if err := os.Remove(doc.Path); err != nil {
@@ -132,7 +132,7 @@ func TestSaveAsChecksDiskAfterChoosingOriginalPath(t *testing.T) {
 	if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	doc.Editor.Buffer.Set(draft)
 	dialogs.savePath = path
 	dialogs.beforeSave = func() { write(external) }
@@ -180,7 +180,7 @@ func TestSavePreservesOriginalBytesWhenClean(t *testing.T) {
 			if err := app.applyEncoding(nil, false, testCase.encoding); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			if text, isDirty := doc.Editor.Buffer.String(), doc.IsDirty(); text != testCase.wantBuffer || isDirty {
 				t.Fatalf("before save, buffer = %q, dirty = %t, want %q and clean", text, isDirty, testCase.wantBuffer)
 			}
@@ -245,7 +245,7 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			baseline := doc.Stamp
 			const draft = "unsaved edit"
 			doc.Editor.Buffer.Set(draft)

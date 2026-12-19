@@ -22,7 +22,7 @@ func (app *App) statusBar() {
 		ui.Box().Style(style.Grow(1))
 		ui.Show(func() bool {
 			app.documentRevision.Get()
-			return app.session.Active() != nil
+			return app.session.activeDoc() != nil
 		}, app.statusItems)
 	})
 }
@@ -31,7 +31,7 @@ func (app *App) statusBar() {
 func (app *App) statusItems() {
 	statusStaticItem(func() string {
 		app.documentRevision.Get()
-		doc := app.session.Active()
+		doc := app.session.activeDoc()
 		if doc == nil {
 			return ""
 		}
@@ -40,11 +40,11 @@ func (app *App) statusItems() {
 	})
 	encoding := func() string {
 		app.documentRevision.Get()
-		return text.EncodingLabel(app.session.Active())
+		return text.EncodingLabel(app.session.activeDoc())
 	}
 	eol := ui.NewMemo(func() string {
 		app.documentRevision.Get()
-		doc := app.session.Active()
+		doc := app.session.activeDoc()
 		if doc == nil {
 			return ""
 		}

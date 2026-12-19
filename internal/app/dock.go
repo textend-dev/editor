@@ -18,7 +18,8 @@ func (app *App) watchDockTabs() {
 	ui.OnCleanup(func() { mygo.App.Dock.SetMenu(nil) })
 	ui.Watch(func() dockState {
 		state := dockState{revision: app.documentRevision.Get()}
-		if doc := app.session.Active(); doc != nil && app.session.Count() > 1 {
+
+		if doc := app.session.activeDoc(); doc != nil && app.session.tabCount() > 1 {
 			doc.Editor.Version()
 			state.isDirty = doc.IsDirty()
 		}
@@ -30,16 +31,25 @@ func (app *App) watchDockTabs() {
 
 // dockMenu 按侧栏顺序列出可切换的标签。单个标签只保留系统窗口项。
 func (app *App) dockMenu() *mygo.Menu {
-	documents := app.session.Documents()
-	if len(documents) < 2 {
+	tabs := app.session.layout.tabs()
+
+	if len(tabs) < 2 {
 		return nil
 	}
-	active := app.session.Active()
-	items := make([]*mygo.MenuItem, 0, len(documents))
+	active := app.session.layout.current()
+	items := make([]*mygo.MenuItem, 0, len(tabs))
 	untitledCount := 0
-	for _, doc := range documents {
-		label := doc.DisplayName
-		if doc.Path == "" {
+
+	for _, item := range tabs {
+		doc := item.document()
+		label := item.content.title()
+		var path string
+
+		if doc != nil {
+			path = doc.Path
+		}
+
+		if doc != nil && doc.Path == "" {
 			untitledCount++
 			label += " " + strconv.Itoa(untitledCount)
 		}
@@ -48,12 +58,12 @@ func (app *App) dockMenu() *mygo.Menu {
 		}
 		items = append(items, &mygo.MenuItem{
 			Label:   label,
-			ToolTip: doc.Path,
+			ToolTip: path,
 			Type:    mygo.MenuItemRadio,
-			Checked: doc == active,
+			Checked: item == active,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				app.closeOverlay()
-				app.session.Activate(doc)
+				app.selectTab(item)
 				app.focusWindow()
 			},
 		})

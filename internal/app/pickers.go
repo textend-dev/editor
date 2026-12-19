@@ -25,7 +25,7 @@ func (app *App) toggleStatusPicker(kind overlayKind) {
 		app.closeOverlay()
 		return
 	}
-	if doc := app.session.Active(); doc != nil && !doc.Editor.ReadOnly {
+	if doc := app.session.activeDoc(); doc != nil && !doc.Editor.ReadOnly {
 		app.overlaySignal.Set(kind)
 	}
 }
@@ -58,7 +58,7 @@ func (app *App) attachPicker(anchor ui.Element, label string, width int, build f
 
 // renderEOLPicker 绘制无内边距的行尾选择器。
 func (app *App) renderEOLPicker(anchor ui.Element) {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	currentLabel := text.LineEndingLabel(doc.Editor.Buffer)
 	initial := 0
 	for index, option := range eolOptions {
@@ -92,7 +92,7 @@ func (app *App) renderEOLPicker(anchor ui.Element) {
 
 // renderEncodingPicker 绘制无内边距的编码选择器。
 func (app *App) renderEncodingPicker(anchor ui.Element) {
-	currentLabel := text.EncodingLabel(app.session.Active())
+	currentLabel := text.EncodingLabel(app.session.activeDoc())
 	encodings := text.Encodings()
 	initial := 0
 	for index, encoding := range encodings {

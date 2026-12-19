@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/text"
 )
 
 // View 挂载标签侧栏、编辑器、状态栏和浮层。
@@ -32,12 +31,12 @@ func (app *App) View() {
 func (app *App) mainColumn() {
 	ui.Column().Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
-			ui.DynamicOn(func() *text.Document {
+			ui.DynamicOn(func() *tab {
 				app.documentRevision.Get()
-				return app.session.Active()
-			}, func(doc *text.Document) {
-				if doc != nil {
-					app.mountEditor(doc.Editor)
+				return app.session.layout.current()
+			}, func(item *tab) {
+				if item != nil {
+					app.mountTab(item)
 				}
 			})
 		})
@@ -48,14 +47,44 @@ func (app *App) mainColumn() {
 	})
 }
 
-// mountEditor 挂载标签或关闭浮层时聚焦编辑器，保留查找框的焦点和正文滚动位置。
-func (app *App) mountEditor(state *editor.State) {
-	view := editor.View(state).Style(style.Width(style.Fill), style.Height(style.Fill))
-	ui.Watch(app.overlaySignal.Get, func(overlay, _ overlayKind) {
-		if overlay == overlayNone && !view.FocusWithin() {
-			view.Focus(ui.FocusOptions{PreventScroll: true})
+// mount 复用文档的编辑器状态和撤销历史。
+func (page *textPage) mount() ui.Element {
+	return editor.View(page.doc.Editor)
+}
+
+// mountTab 双向同步当前标签和键盘焦点。
+func (app *App) mountTab(target *tab) {
+	area := target.content.mount().Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Watch(area.FocusWithin, func(focused, _ bool) {
+		if focused {
+			app.session.focus(target)
 		}
 	})
+	ui.Watch(func() bool {
+		app.documentRevision.Get()
+		return app.session.layout.current() == target && app.overlaySignal.Get() == overlayNone
+	}, func(active, _ bool) {
+		if active {
+			app.activeContent = area
+			app.focusContent()
+		}
+	})
+}
+
+// focusContent 将焦点交还页面，保留页面内查找框等控件已有的焦点。
+func (app *App) focusContent() {
+	if !app.activeContent.FocusWithin() {
+		app.activeContent.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+// selectTab 再次选择当前标签时，取回键盘焦点，无需重新挂载。
+func (app *App) selectTab(item *tab) {
+	if app.session.layout.current() == item {
+		app.focusContent()
+		return
+	}
+	app.session.focus(item)
 }
 
 // handleKeys 注册窗口级快捷键；浮层打开时暂停普通文件命令。
@@ -77,9 +106,4 @@ func (app *App) handleKeys() {
 			}
 		})
 	}
-}
-
-// mount 复用文档的编辑器状态和撤销历史。
-func (page *textPage) mount() ui.Element {
-	return editor.View(page.doc.Editor)
 }

@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/text"
 )
 
 const (
@@ -65,33 +64,33 @@ func (app *App) tabSidebar() {
 
 // tabList 绘制纵向滚动、支持拖拽重排的标签列表。活动标签变化时自动滚进视口。
 func (app *App) tabList() {
-	items := func() []*text.Document {
+	items := func() []*tab {
 		app.documentRevision.Get()
-		return app.session.Documents()
+		return app.session.layout.tabs()
 	}
-	list := ui.List(items, func(doc *text.Document) *text.Document { return doc }, app.tabRow).
+	list := ui.List(items, func(item *tab) *tab { return item }, app.tabRow).
 		RowHeight(tabRowHeight).
-		Reorder(app.session.Reorder).
+		Reorder(func(indices []int, before int) { app.session.reorder(items()[indices[0]], before) }).
 		Style(style.Grow(1), style.Width(style.Fill)).
 		KeepFocus()
 	list.Scrollbars(false)
 
-	ui.Watch(func() *text.Document {
+	ui.Watch(func() *tab {
 		app.documentRevision.Get()
-		return app.session.Active()
-	}, func(doc, _ *text.Document) {
-		if index := slices.Index(app.session.Documents(), doc); index >= 0 {
+		return app.session.layout.current()
+	}, func(item, _ *tab) {
+		if index := slices.Index(app.session.layout.tabs(), item); index >= 0 {
 			list.ScrollTo(index, 0)
 		}
 	})
 }
 
 // tabRow 绘制整行标签，文件名样式反映未保存、文件缺失和只读状态。
-func (app *App) tabRow(doc *text.Document, listRow ui.ListRow) {
+func (app *App) tabRow(item *tab, listRow ui.ListRow) {
 	isHovered := ui.NewSignal(false)
 	isActive := func() bool {
 		app.documentRevision.Get()
-		return doc == app.session.Active()
+		return item == app.session.layout.current()
 	}
 	showsClose := func() bool {
 		return isHovered.Get() || isActive()
@@ -108,11 +107,13 @@ func (app *App) tabRow(doc *text.Document, listRow ui.ListRow) {
 	}
 	// State.Version 也会在选区变化时通知，按返回的正文版本过滤这些通知。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/ui/editor/mount.go#L188-L219
-	bufferVersion := ui.NewMemo(doc.Editor.Version)
+	doc := item.document()
 	isDirty := ui.NewMemo(func() bool {
 		// 保存或接受磁盘基线时正文版本可能不变，仍需刷新标签。
 		app.documentRevision.Get()
-		bufferVersion.Get()
+		if doc != nil {
+			doc.Editor.Version()
+		}
 		return doc.IsDirty()
 	})
 	labelColor := func() style.Color {
@@ -136,29 +137,29 @@ func (app *App) tabRow(doc *text.Document, listRow ui.ListRow) {
 	}
 	isReadOnly := func() bool {
 		app.documentRevision.Get()
-		return doc.Editor.ReadOnly
+		return item.document() != nil && item.document().Editor.ReadOnly
 	}
 
 	ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill),
 		style.PaddingStart(tabLabelPadding), style.Align(style.Center), style.Overflow(style.Clip),
 		style.Cursor(style.CursorPointer), style.Background(background)).
 		OnHover(isHovered.Set).
-		OnClick(func() { app.session.Activate(doc) }).
+		OnClick(func() { app.selectTab(item) }).
 		Tooltip(func() string {
 			if isReadOnly() {
 				return "Read-only · Permission denied"
 			}
 			return ""
 		}).
-		ContextMenu(func(menu *ui.Menu) { app.tabMenu(menu, doc, listRow.Index()) }).
+		ContextMenu(func(menu *ui.Menu) { app.tabMenu(menu, item, listRow.Index()) }).
 		Children(func() {
 			ui.Text(func() string {
 				app.documentRevision.Get()
-				return doc.DisplayName
+				return item.content.title()
 			}).Style(style.NoWrap(true), style.Grow(1), style.FontSize(12),
 				style.TextColor(labelColor), style.Strikethrough(func() bool {
 					app.documentRevision.Get()
-					return doc.Missing
+					return item.document() != nil && item.document().Missing
 				}), style.WavyUnderline(isReadOnly), style.UnderlineOffset(2),
 				style.DecorationColor(func() style.Color {
 					if isReadOnly() {
@@ -170,16 +171,18 @@ func (app *App) tabRow(doc *text.Document, listRow ui.ListRow) {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
 				style.Width(fadeWidth), style.Height(tabRowHeight), style.Dynamic(gradient)).
 				PassThrough(true)
-			ui.Show(showsClose, func() { app.tabClose(doc) })
+			ui.Show(showsClose, func() { app.tabClose(item) })
 		})
 }
 
 // tabClose 绘制选中或悬停行的关闭按钮，保留最后一个空白标签的点击反馈。
-func (app *App) tabClose(doc *text.Document) {
+func (app *App) tabClose(item *tab) {
 	canClose := ui.NewMemo(func() bool {
 		app.documentRevision.Get()
-		doc.Editor.Version()
-		return app.canCloseTab(doc)
+		if doc := item.document(); doc != nil {
+			doc.Editor.Version()
+		}
+		return app.canCloseTab(item)
 	})
 	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
 		style.Size(tabCloseSize, tabRowHeight), style.Align(style.Center), style.Justify(style.Center),
@@ -190,7 +193,7 @@ func (app *App) tabClose(doc *text.Document) {
 			return 0.35
 		}), style.Hover(style.Opacity(0.9))).
 		Label("Close tab").
-		OnClick(func() { _ = app.closeTab(nil, doc) }).
+		OnClick(func() { _ = app.closeTab(nil, item) }).
 		Children(func() {
 			ui.Icon(iconClose).Style(style.Size(tabIconSize, tabIconSize),
 				style.TextColor(func() style.Color {
@@ -203,11 +206,11 @@ func (app *App) tabClose(doc *text.Document) {
 }
 
 // tabMenu 注册右键菜单，并按打开菜单时的标签顺序禁用不可用的操作。
-func (app *App) tabMenu(menu *ui.Menu, doc *text.Document, index int) {
-	count := app.session.Count()
-	menu.Item("Close").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { _ = app.closeTab(nil, doc) })
-	menu.Item("Close Others").Disabled(count <= 1).OnClick(func() { _ = app.closeOtherTabs(nil, doc) })
-	menu.Item("Close Below").Disabled(index+1 >= count).OnClick(func() { _ = app.closeTabsBelow(nil, doc) })
+func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
+	count := app.session.tabCount()
+	menu.Item("Close").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { _ = app.closeTab(nil, item) })
+	menu.Item("Close Others").Disabled(count <= 1).OnClick(func() { _ = app.closeOtherTabs(nil, item) })
+	menu.Item("Close Below").Disabled(index+1 >= count).OnClick(func() { _ = app.closeTabsBelow(nil, item) })
 	menu.Separator()
 	menu.Item("Close All").OnClick(func() { _ = app.closeAllTabs(nil) })
 }

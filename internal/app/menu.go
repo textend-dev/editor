@@ -90,7 +90,7 @@ func (app *App) menu() *mygo.Menu {
 
 // isSaveEnabled 根据活动文档的权限和可用正文判断能否保存或另存。
 func (app *App) isSaveEnabled(label string) bool {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 
 	if label == saveAsMenuLabel {
 		return doc != nil && doc.CanSaveAs()

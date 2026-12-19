@@ -163,7 +163,7 @@ func TestOpenRecentMenu(t *testing.T) {
 // TestReadOnlyTabSaveMenu 验证只读文档的保存和另存菜单是否可用。
 func TestReadOnlyTabSaveMenu(t *testing.T) {
 	app, _ := newTestApp(t)
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	doc.Load(text.Content{
 		Encoding:     "UTF-8",
 		Path:         filepath.Join(t.TempDir(), "locked.txt"),
@@ -190,7 +190,7 @@ func TestSidebarKeepsEditorFocused(t *testing.T) {
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Frame()
-	editor := app.session.Active().Editor
+	editor := app.session.activeDoc().Editor
 
 	if !editor.Focused() {
 		t.Fatal("editor should be focused initially")
@@ -220,14 +220,14 @@ func TestClickingOtherAreasKeepsEditorFocused(t *testing.T) {
 		if err := tester.Click(label); err != nil {
 			t.Fatal(err)
 		}
-		if !app.session.Active().Editor.Focused() {
+		if !app.session.activeDoc().Editor.Focused() {
 			t.Fatalf("clicking %q lost editor focus", label)
 		}
 	}
 	tester.ClickAt(ui.Point{X: 200, Y: 585})
 	tester.Type("中文")
 
-	if got := app.session.Active().Editor.Buffer.String(); got != "中文" {
+	if got := app.session.activeDoc().Editor.Buffer.String(); got != "中文" {
 		t.Fatalf("typing after clicking the empty status area produced %q", got)
 	}
 }
@@ -246,7 +246,7 @@ func TestTabMenuKeepsFindFocus(t *testing.T) {
 	}
 	tester.CloseMenu()
 	tester.Type("needle")
-	editor := app.session.Active().Editor
+	editor := app.session.activeDoc().Editor
 
 	if editor.FindQuery().Text != "needle" || editor.Buffer.Len() != 0 {
 		t.Fatal("typing after dismissing the tab menu should stay in the find field")

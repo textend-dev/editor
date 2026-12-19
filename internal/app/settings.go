@@ -55,7 +55,7 @@ func (app *App) applyEditorSettings(config settings.EditorConfig, variant theme.
 			mygo.Theme.SetSource(variant.Appearance)
 		}
 	}
-	for _, doc := range app.session.Documents() {
+	for _, doc := range app.session.documents() {
 		app.configureEditor(doc.Editor, config)
 		doc.Editor.Refresh()
 	}
@@ -80,7 +80,7 @@ func (app *App) onSettingChanged(previous, current settings.Config) {
 
 // setTheme 在打开的设置标签中先编辑正文，再按普通文件规则保存。
 func (app *App) setTheme(window *mygo.Window, id string) error {
-	doc := app.session.ByPath(app.settings.FilePath())
+	doc := app.session.byPath(app.settings.FilePath())
 	if doc == nil {
 		if err := app.settings.SetTheme(id); err != nil {
 			return app.showError(window, "Could not Change Theme", err)
@@ -145,7 +145,7 @@ func (app *App) openSettings(window *mygo.Window) error {
 	if path == "" {
 		return app.showError(window, "Could not Open Settings", errors.New("settings: settings.json path is empty"))
 	}
-	if app.session.ByPath(path) == nil {
+	if app.session.byPath(path) == nil {
 		if err := app.settings.EnsureFile(); err != nil {
 			return app.showError(window, "Could not Open Settings", err)
 		}

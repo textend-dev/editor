@@ -18,17 +18,17 @@ func TestDockTabs(t *testing.T) {
 		t.Fatal("a single tab should use the system window item")
 	}
 	app.openFiles("", writeTestFile(t, t.TempDir(), "notes.txt"))
-	file := app.session.Active()
+	file := app.session.activeDoc()
 
 	if err := app.newFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	app.session.Active().Editor.Buffer.Set("draft")
+	app.session.activeDoc().Editor.Buffer.Set("draft")
 
 	if err := app.newFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	app.session.Reorder([]int{0}, 3)
+	app.session.reorder(app.session.tabFor(file), 3)
 	items := app.dockMenu().Items()
 
 	if len(items) != 3 || items[0].Label != "Untitled 1 *" || items[1].Label != "Untitled 2" ||
@@ -40,58 +40,56 @@ func TestDockTabs(t *testing.T) {
 	}
 }
 
-// TestLastBlankTabLifecycle 验证最后一个空白标签的关闭与复用。
 func TestLastBlankTabLifecycle(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Frame()
 
-	if app.session.Count() != 1 {
-		t.Fatalf("initial tabs = %d, want 1", app.session.Count())
+	if app.session.tabCount() != 1 {
+		t.Fatalf("initial tabs = %d, want 1", app.session.tabCount())
 	}
 
 	// 最后一个空白 Untitled 点击关闭按钮不应关闭。
 	if err := tester.Click("Close tab"); err != nil {
 		t.Fatal(err)
 	}
-	if app.session.Count() != 1 || !app.session.Active().IsBlankUntitled() {
-		t.Fatalf("after clicking Close tab on last blank untitled: tabs=%d", app.session.Count())
+	if app.session.tabCount() != 1 || !app.session.activeDoc().IsBlankUntitled() {
+		t.Fatalf("after clicking Close tab on last blank untitled: tabs=%d", app.session.tabCount())
 	}
 
 	// 关闭最后一个有内容的标签并放弃修改后，应自动补一个空白标签。
-	app.session.Active().Editor.Buffer.Set("non-empty")
+	app.session.activeDoc().Editor.Buffer.Set("non-empty")
 	dialogs.closeChoices = []closeChoice{closeDontSave}
 	tester.Frame()
 
 	if err := tester.Click("Close tab"); err != nil {
 		t.Fatal(err)
 	}
-	if app.session.Count() != 1 || !app.session.Active().IsBlankUntitled() {
-		t.Fatalf("after closing last dirty tab, expected 1 fresh blank untitled, got tabs=%d", app.session.Count())
+	if app.session.tabCount() != 1 || !app.session.activeDoc().IsBlankUntitled() {
+		t.Fatalf("after closing last dirty tab, expected 1 fresh blank untitled, got tabs=%d", app.session.tabCount())
 	}
 }
 
-// TestSwitchingDocumentsPreservesEditorState 验证切换文档保留各自编辑状态。
 func TestSwitchingDocumentsPreservesEditorState(t *testing.T) {
 	app, _ := newTestApp(t)
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 
-	first := app.session.Active()
+	first := app.session.activeDoc()
 	state, buffer := first.Editor, first.Editor.Buffer
 	tester.Type("first")
 	selection := state.Selection()
 
 	tester.Key(ui.Cmd, ui.KeyT)
-	second := app.session.Active()
+	second := app.session.activeDoc()
 
 	if second == first || second.Editor == state || second.Editor.Buffer == buffer {
 		t.Fatal("new tab did not get its own document, editor and buffer")
 	}
 	tester.Type("second")
 
-	app.session.Activate(first)
+	app.session.activate(first)
 	tester.Frame()
 
 	if first.Editor != state || first.Editor.Buffer != buffer || state.Selection() != selection {
@@ -110,7 +108,6 @@ func TestSwitchingDocumentsPreservesEditorState(t *testing.T) {
 	}
 }
 
-// TestCloseTabsBelowWithCancel 验证取消批量关闭后保留后续标签。
 func TestCloseTabsBelowWithCancel(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	dir := t.TempDir()
@@ -121,11 +118,11 @@ func TestCloseTabsBelowWithCancel(t *testing.T) {
 		if err := os.WriteFile(path, []byte(name), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := app.session.Open(path); err != nil {
+		if _, err := app.session.open(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	docs := app.session.Documents()
+	docs := app.session.documents()
 
 	if len(docs) != 3 {
 		t.Fatalf("len(tabs) = %d, want 3", len(docs))
@@ -135,25 +132,23 @@ func TestCloseTabsBelowWithCancel(t *testing.T) {
 	docs[1].Editor.Buffer.Set("dirty two")
 	dialogs.closeChoices = []closeChoice{closeCancel}
 
-	if err := app.closeTabsBelow(nil, docs[0]); err != nil {
+	if err := app.closeTabsBelow(nil, app.session.tabFor(docs[0])); err != nil {
 		t.Fatal(err)
 	}
-	if app.session.Count() != 3 {
-		t.Fatalf("after Cancel in closeTabsBelow, len(tabs) = %d, want 3", app.session.Count())
+	if app.session.tabCount() != 3 {
+		t.Fatalf("after Cancel in closeTabsBelow, len(tabs) = %d, want 3", app.session.tabCount())
 	}
 
-	// 选择 Don't Save 关闭 one.txt 下方的 two.txt 和 three.txt。
 	dialogs.closeChoices = []closeChoice{closeDontSave}
 
-	if err := app.closeTabsBelow(nil, docs[0]); err != nil {
+	if err := app.closeTabsBelow(nil, app.session.tabFor(docs[0])); err != nil {
 		t.Fatal(err)
 	}
-	if app.session.Count() != 1 || app.session.Active().DisplayName != "one.txt" {
-		t.Fatalf("after closeTabsBelow Don't Save: tabs = %d", app.session.Count())
+	if app.session.tabCount() != 1 || app.session.activeDoc().DisplayName != "one.txt" {
+		t.Fatalf("after closeTabsBelow Don't Save: tabs = %d", app.session.tabCount())
 	}
 }
 
-// TestClosingBackgroundDirtyTabRestoresActiveTab 验证关闭后台草稿后恢复原活动标签。
 func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 	const originalText, draftText = "original", "unsaved draft"
 
@@ -176,16 +171,16 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 				if err := os.WriteFile(path, []byte(originalText), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := app.session.Open(path); err != nil {
+				if _, err := app.session.open(path); err != nil {
 					t.Fatal(err)
 				}
 			}
-			documents := app.session.Documents()
+			documents := app.session.documents()
 			original, background := documents[0], documents[1]
 			background.Editor.Buffer.Set(draftText)
 			dialogs.closeChoices = []closeChoice{testCase.choice}
 			dialogs.beforeClose = func(name string) {
-				if name != background.DisplayName || app.session.Active() != background {
+				if name != background.DisplayName || app.session.activeDoc() != background {
 					t.Errorf("close prompt for %q should activate %q", name, background.DisplayName)
 				}
 			}
@@ -196,7 +191,7 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 			if err := tester.Click(original.DisplayName); err != nil {
 				t.Fatal(err)
 			}
-			if app.session.Active() != original {
+			if app.session.activeDoc() != original {
 				t.Fatalf("expected %q to be active before Close", original.DisplayName)
 			}
 			neighbor := documents[2]
@@ -204,7 +199,7 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 			app.session.changed = func() {
 				onChange()
 
-				if app.session.Active() == neighbor {
+				if app.session.activeDoc() == neighbor {
 					t.Errorf("closing the background tab activated neighbor %q", neighbor.DisplayName)
 				}
 			}
@@ -227,10 +222,10 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 					t.Error("Cancel should preserve unsaved edits")
 				}
 			}
-			if app.session.Contains(background) != isCanceled {
+			if app.session.contains(background) != isCanceled {
 				t.Errorf("background tab should remain open only after Cancel")
 			}
-			active := app.session.Active()
+			active := app.session.activeDoc()
 
 			if active == nil {
 				t.Fatalf("no active tab after Close, want %q", wantActive.DisplayName)
@@ -245,7 +240,6 @@ func TestClosingBackgroundDirtyTabRestoresActiveTab(t *testing.T) {
 	}
 }
 
-// TestClosingTabsPreservesEditorScroll 验证关闭其他标签后保留正文滚动位置。
 func TestClosingTabsPreservesEditorScroll(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
@@ -266,11 +260,11 @@ func TestClosingTabsPreservesEditorScroll(t *testing.T) {
 				if err := os.WriteFile(path, []byte(strings.Repeat("line\n", 400)), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := app.session.Open(path); err != nil {
+				if _, err := app.session.open(path); err != nil {
 					t.Fatal(err)
 				}
 			}
-			documents := app.session.Documents()
+			documents := app.session.documents()
 			first, second := documents[0], documents[1]
 			tester := ui.NewTester(app.View, 900, 600)
 			t.Cleanup(tester.Close)
@@ -309,7 +303,7 @@ func TestClosingTabsPreservesEditorScroll(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if app.session.Active() != first || app.session.Contains(second) != testCase.isCanceled {
+			if app.session.activeDoc() != first || app.session.contains(second) != testCase.isCanceled {
 				t.Fatal("close action did not leave the expected open and active tabs")
 			}
 			if !tester.Focused("Textend editor") {
@@ -333,7 +327,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 		if err := os.WriteFile(path, []byte(name), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := app.session.Open(path); err != nil {
+		if _, err := app.session.open(path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -364,7 +358,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tester.MoveTo(target)
 	tester.Release(target)
 
-	docs := app.session.Documents()
+	docs := app.session.documents()
 	got := []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 
 	if got[0] != "second.txt" || got[1] != "third.txt" || got[2] != "first.txt" {
@@ -380,7 +374,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tester.MoveTo(target)
 	tester.Release(target)
 
-	docs = app.session.Documents()
+	docs = app.session.documents()
 	got = []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 
 	if got[0] != "third.txt" || got[1] != "second.txt" || got[2] != "first.txt" {
@@ -394,7 +388,7 @@ func TestTabSidebarDragReorder(t *testing.T) {
 	tester.MoveTo(ui.Point{X: start.X, Y: start.Y + 15})
 	tester.SetFocused(false)
 	tester.SetFocused(true)
-	docs = app.session.Documents()
+	docs = app.session.documents()
 	got = []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
 
 	if got[0] != "third.txt" || got[1] != "second.txt" || got[2] != "first.txt" {

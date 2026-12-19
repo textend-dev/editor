@@ -17,7 +17,7 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatalf("openSettings: %v", err)
 	}
-	settingsDoc := app.session.Active()
+	settingsDoc := app.session.activeDoc()
 	// 模拟用户编辑后尚未保存的有效配置。
 	settingsDoc.Editor.Buffer.Set("{\n  \"customKey\": 123,\n  \"theme\": \"ayu-light\"\n}\n")
 
@@ -168,7 +168,7 @@ func TestPaletteClickKeepsTypingInQuery(t *testing.T) {
 	}
 	tester.Type("ayu-d")
 
-	if !tester.HasExactText("ayu-dark") || tester.HasExactText("ayu-light") || app.session.Active().Editor.Buffer.Len() != 0 {
+	if !tester.HasExactText("ayu-dark") || tester.HasExactText("ayu-light") || app.session.activeDoc().Editor.Buffer.Len() != 0 {
 		t.Fatal("typing after a click should filter theme candidates without editing the document")
 	}
 }
@@ -202,7 +202,7 @@ func TestPaletteLineEndingRefreshesTab(t *testing.T) {
 	if err := os.WriteFile(file, []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := app.session.Open(file)
+	doc, err := app.session.open(file)
 
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestPaletteEncodingCommandsFindAliases(t *testing.T) {
 	for _, command := range []string{"reopen-encoding", "save-encoding"} {
 		t.Run(command, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			doc.Editor.Buffer.Set("中文")
 			dialogs.savePath = filepath.Join(t.TempDir(), "notes.txt")
 
@@ -279,7 +279,7 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 	if err := os.WriteFile(file, []byte(mixedText), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := app.session.Open(file)
+	doc, err := app.session.open(file)
 
 	if err != nil {
 		t.Fatal(err)
@@ -384,7 +384,7 @@ func TestEOLAndEncodingPickers(t *testing.T) {
 // TestPaletteExactLineEnding 验证回车采用完整名称，Tab 仍可选中同前缀的其他行尾。
 func TestPaletteExactLineEnding(t *testing.T) {
 	app, _ := newTestApp(t)
-	buffer := app.session.Active().Editor.Buffer
+	buffer := app.session.activeDoc().Editor.Buffer
 	buffer.Set("one\ntwo")
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)

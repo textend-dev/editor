@@ -22,7 +22,7 @@ func (app *App) applyLineEnding(doc *text.Document, ending string) {
 
 // applyEncoding 对当前活动文档应用编码（重开、预设或另存）。
 func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID string) error {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 
 	if doc == nil || doc.Editor.ReadOnly {
 		return nil
@@ -98,7 +98,7 @@ func resolveFilePath(arg, workingDir string) (string, error) {
 
 // openDocument 打开或聚焦一个路径，并统一注册文件监听。
 func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error {
-	doc, err := app.session.Open(path)
+	doc, err := app.session.open(path)
 
 	if err != nil {
 		return app.showError(window, errorTitle, err)
@@ -121,7 +121,7 @@ func (app *App) recordRecent(doc *text.Document) {
 
 // saveActive 保存当前文档。
 func (app *App) saveActive(window *mygo.Window) error {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 
 	if doc == nil || doc.Editor.ReadOnly {
 		return nil
@@ -132,7 +132,7 @@ func (app *App) saveActive(window *mygo.Window) error {
 
 // saveActiveAs 为当前文档选择保存路径。
 func (app *App) saveActiveAs(window *mygo.Window) error {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 
 	if doc == nil {
 		return nil
@@ -184,7 +184,7 @@ func (app *App) saveOriginal(window *mygo.Window, doc *text.Document, encodingID
 	if saveAsPath != "" {
 		return app.writeSaveAs(window, doc, saveAsPath, encodingID)
 	}
-	return app.finishSave(window, doc, title, app.session.Save(doc, encodingID))
+	return app.finishSave(window, doc, title, app.session.save(doc, encodingID))
 }
 
 // saveDocumentAs 用原生对话框选择路径。encodingID 为空时沿用当前编码。
@@ -192,7 +192,7 @@ func (app *App) saveDocumentAs(window *mygo.Window, doc *text.Document, encoding
 	if !doc.CanSaveAs() {
 		return false, nil
 	}
-	app.session.Activate(doc)
+	app.session.activate(doc)
 	defaultPath := doc.Path
 
 	if defaultPath == "" {
@@ -207,10 +207,10 @@ func (app *App) saveDocumentAs(window *mygo.Window, doc *text.Document, encoding
 	if err != nil {
 		return app.finishSave(window, doc, "Could not Save", err)
 	}
-	if path == "" || !app.session.Contains(doc) {
+	if path == "" || !app.session.contains(doc) {
 		return false, nil
 	}
-	if app.session.ByPath(path) == doc {
+	if app.session.byPath(path) == doc {
 		return app.saveOriginal(window, doc, encodingID, path)
 	}
 	return app.writeSaveAs(window, doc, path, encodingID)
@@ -218,7 +218,7 @@ func (app *App) saveDocumentAs(window *mygo.Window, doc *text.Document, encoding
 
 // writeSaveAs 写入已确认的目标，或聚焦已打开该目标的标签。
 func (app *App) writeSaveAs(window *mygo.Window, doc *text.Document, path, encodingID string) (bool, error) {
-	_, isAlreadyOpen, err := app.session.SaveAs(doc, path, encodingID)
+	_, isAlreadyOpen, err := app.session.saveAs(doc, path, encodingID)
 
 	if isAlreadyOpen {
 		return false, nil
@@ -246,7 +246,7 @@ func (app *App) finishSave(window *mygo.Window, doc *text.Document, title string
 
 // detectActiveEncoding 重新检测当前活动文件的编码。
 func (app *App) detectActiveEncoding(window *mygo.Window) error {
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 
 	if doc == nil || doc.Path == "" || doc.Editor.ReadOnly {
 		return nil

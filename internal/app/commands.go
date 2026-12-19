@@ -56,6 +56,7 @@ func (resolution paletteResolution) description(selected int) string {
 
 // paletteContext 保存影响候选或说明的状态，便于跳过与命令无关的界面更新。
 type paletteContext struct {
+	hasTab              bool
 	hasDocument         bool
 	hasEditableDocument bool
 	hasDiskPath         bool
@@ -67,8 +68,10 @@ type paletteContext struct {
 
 // paletteContext 读取焦点标签和已提交的主题。
 func (app *App) paletteContext() paletteContext {
-	doc := app.session.Active()
+	item := app.session.layout.current()
+	doc := item.document()
 	state := paletteContext{
+		hasTab:      item != nil,
 		hasDocument: doc != nil,
 		hasDiskPath: doc != nil && doc.Path != "",
 		encoding:    text.EncodingLabel(doc),
@@ -127,7 +130,7 @@ func (app *App) eolArgs(current string) []paletteItem {
 			Label:    option.Label,
 			IsActive: option.Label == current,
 			Run: func(*mygo.Window) error {
-				app.applyLineEnding(app.session.Active(), option.Ending)
+				app.applyLineEnding(app.session.activeDoc(), option.Ending)
 				return nil
 			},
 		})
@@ -147,29 +150,29 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 		{
 			Name:      "close-all",
 			Doc:       "Close all open tabs.",
-			IsEnabled: state.hasDocument,
+			IsEnabled: state.hasTab,
 			Run:       app.closeAllTabs,
 		},
 		{
 			Name:      "close-below",
 			Doc:       "Close all tabs below the active tab.",
-			IsEnabled: state.hasDocument,
+			IsEnabled: state.hasTab,
 			Run: func(window *mygo.Window) error {
-				return app.closeTabsBelow(window, app.session.Active())
+				return app.closeTabsBelow(window, app.session.layout.current())
 			},
 		},
 		{
 			Name:      "close-others",
 			Doc:       "Close all tabs except the active tab.",
-			IsEnabled: state.hasDocument,
+			IsEnabled: state.hasTab,
 			Run: func(window *mygo.Window) error {
-				return app.closeOtherTabs(window, app.session.Active())
+				return app.closeOtherTabs(window, app.session.layout.current())
 			},
 		},
 		{
 			Name:      "close-tab",
 			Doc:       fmt.Sprintf("Close the active tab (%s).", ui.ShortcutText(ui.Cmd, ui.KeyW)),
-			IsEnabled: state.hasDocument,
+			IsEnabled: state.hasTab,
 			Run:       app.closeActiveTab,
 		},
 		{
@@ -309,7 +312,7 @@ func matchPaletteItems(items []paletteItem, filter string) []paletteItem {
 // runEditorCommand 在当前活动编辑器上执行内置命令（如 Find / FindReplace）。
 func (app *App) runEditorCommand(command editor.Command) func(*mygo.Window) error {
 	return func(*mygo.Window) error {
-		if doc := app.session.Active(); doc != nil {
+		if doc := app.session.activeDoc(); doc != nil {
 			doc.Editor.Run(command)
 		}
 		return nil

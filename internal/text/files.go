@@ -19,8 +19,7 @@ var ErrFileAccessDenied = fmt.Errorf("file access denied: %w", os.ErrPermission)
 
 // Content 保存新建、打开或恢复文档时载入的正文、格式与磁盘基线。
 type Content struct {
-	TabID string
-	Path  string
+	Path string
 	// Text 是调用方已准备好的缓冲区文本，包含逐行行尾。
 	Text              string
 	Encoding          string

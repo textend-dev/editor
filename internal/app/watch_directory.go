@@ -134,7 +134,7 @@ func (app *App) endDirectoryWatch(key string, watch *directoryWatch, watchRoot s
 		delete(app.watchers, doc)
 		// 祖先监听下的目录重建后也可能超限，重新注册会走现有的单文件回退。
 		if (watchRoot != "" || (errors.Is(err, mygo.ErrWatchLimit) && key != subscription.path)) &&
-			!app.isQuitting && doc.Path == subscription.path && app.session.Contains(doc) {
+			!app.isQuitting && doc.Path == subscription.path && app.session.contains(doc) {
 			app.registerDocumentWatch(doc, watchRoot)
 		}
 	}

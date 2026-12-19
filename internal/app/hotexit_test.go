@@ -29,7 +29,7 @@ func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 			if err := os.WriteFile(path, []byte("old version"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			doc, err := app.session.Open(path)
+			doc, err := app.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
@@ -63,11 +63,11 @@ func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 			if isRestored, err := restored.restoreSession(); !isRestored || err != nil || restoreDialogs.diskChangePrompts != 0 || len(restoreDialogs.errors) != 0 {
 				t.Fatalf("restoreSession = (%v, %v), prompts=%d, errors=%v, want successful restore without dialogs", isRestored, err, restoreDialogs.diskChangePrompts, restoreDialogs.errors)
 			}
-			active := restored.session.Active()
+			active := restored.session.activeDoc()
 			restored.windowHasFocus = func() bool { return true }
 			restored.checkActiveFile()
 
-			if restoreDialogs.diskChangePrompts != 1 || len(restoreDialogs.errors) != 1 || restored.session.Active() != active || active.Path != doc.Path || active.Stamp != stamp || !active.IsDirty() || active.Editor.Buffer.String() != "draft" || restored.sessionStore != app.sessionStore {
+			if restoreDialogs.diskChangePrompts != 1 || len(restoreDialogs.errors) != 1 || restored.session.activeDoc() != active || active.Path != doc.Path || active.Stamp != stamp || !active.IsDirty() || active.Editor.Buffer.String() != "draft" || restored.sessionStore != app.sessionStore {
 				t.Fatal("failed conflict prompt after focus should preserve the restored tab, draft, baseline and session store")
 			}
 		})
@@ -82,7 +82,7 @@ func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := app.session.Open(path)
+	doc, err := app.session.open(path)
 
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	if isRestored, err := restored.restoreSession(); err != nil || !isRestored {
 		t.Fatalf("restoreSession = (%v, %v), want (true, nil)", isRestored, err)
 	}
-	active := restored.session.Active()
+	active := restored.session.activeDoc()
 	buffer := active.Editor.Buffer
 
 	if active.Encoding != "UTF-16 LE" || active.IsDirty() || buffer.Len() != 0 {
@@ -139,7 +139,7 @@ func TestSessionRestoreKeepsBothScrollAxes(t *testing.T) {
 	}
 	view.Scroll(bounds.Center(), 0, 300)
 	view.Scroll(bounds.Center(), 420, 0)
-	state := original.session.Active().Editor
+	state := original.session.activeDoc().Editor
 	horizontal, vertical := state.ScrollX(), state.ScrollY()
 
 	if horizontal <= 0 || vertical <= 0 {
@@ -158,7 +158,7 @@ func TestSessionRestoreKeepsBothScrollAxes(t *testing.T) {
 	restartedView := ui.NewTester(restarted.View, 900, 600)
 	t.Cleanup(restartedView.Close)
 	restartedView.Frame()
-	state = restarted.session.Active().Editor
+	state = restarted.session.activeDoc().Editor
 
 	if gotX, gotY := state.ScrollX(), state.ScrollY(); gotX != horizontal || gotY != vertical {
 		t.Errorf("restored scroll = (X=%g Y=%g), want (X=%g Y=%g)", gotX, gotY, horizontal, vertical)
@@ -187,7 +187,7 @@ func TestSessionRestoreKeepsOriginalPathAfterExternalMove(t *testing.T) {
 				t.Fatal(err)
 			}
 			original, _ := newTestApp(t)
-			doc, err := original.session.Open(source)
+			doc, err := original.session.open(source)
 
 			if err != nil {
 				t.Fatal(err)
@@ -207,12 +207,12 @@ func TestSessionRestoreKeepsOriginalPathAfterExternalMove(t *testing.T) {
 			if isRestored, err := restarted.restoreSession(); !isRestored || err != nil {
 				t.Fatalf("restoreSession = (%v, %v), want (true, nil)", isRestored, err)
 			}
-			restored := restarted.session.Active()
+			restored := restarted.session.activeDoc()
 
 			if restored == nil || restored.Path != doc.Path || !restored.Missing {
 				t.Fatal("session must restore the original path as missing")
 			}
-			if restarted.session.ByPath(destination) != nil || !restored.IsDirty() || restored.Editor.Buffer.String() != draft {
+			if restarted.session.byPath(destination) != nil || !restored.IsDirty() || restored.Editor.Buffer.String() != draft {
 				t.Fatal("session must preserve the draft on the original tab without opening the destination")
 			}
 		})
@@ -230,11 +230,11 @@ func TestSessionCachesKnownMissingFiles(t *testing.T) {
 		if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := app.session.Open(path); err != nil {
+		if _, err := app.session.open(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	docs := app.session.Documents()
+	docs := app.session.documents()
 
 	if err := os.Remove(docs[0].Path); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestSessionCachesKnownMissingFiles(t *testing.T) {
 		if isRestored, err := app.restoreSession(); err != nil || !isRestored {
 			t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
 		}
-		docs = app.session.Documents()
+		docs = app.session.documents()
 
 		if !docs[0].Missing || docs[0].IsDirty() || docs[0].HasPendingAccessWarning || docs[0].Editor.Buffer.String() != "original" {
 			t.Fatal("the known missing file should retain its clean contents without a warning")
@@ -278,7 +278,7 @@ func TestSessionRestoreClearsMissingTabWhenFileReappears(t *testing.T) {
 	}
 	original, _ := newTestApp(t)
 
-	if _, err := original.session.Open(path); err != nil {
+	if _, err := original.session.open(path); err != nil {
 		t.Fatal(err)
 	}
 	if err := original.saveSession(); err != nil {
@@ -314,7 +314,7 @@ func TestSessionRestoreClearsMissingTabWhenFileReappears(t *testing.T) {
 	if isRestored, err := restored.restoreSession(); err != nil || !isRestored {
 		t.Fatalf("restoreSession = (%v, %v), want (true, nil)", isRestored, err)
 	}
-	doc := restored.session.Active()
+	doc := restored.session.activeDoc()
 
 	if !doc.Missing {
 		t.Fatal("restored tab is not marked Missing")
@@ -365,12 +365,12 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 				t.Fatal(err)
 			}
 			original, _ := newTestApp(t)
-			doc, err := original.session.Open(path)
+			doc, err := original.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
 			}
-			original.session.New()
+			original.session.openUntitled()
 
 			if err := original.saveSession(); err != nil {
 				t.Fatal(err)
@@ -392,8 +392,8 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 			if isRestored, err := restored.restoreSession(); !isRestored || err != nil {
 				t.Fatalf("restoreSession = (%v, %v), want (true, nil)", isRestored, err)
 			}
-			missing := restored.session.ByPath(doc.Path)
-			other := restored.session.Active()
+			missing := restored.session.byPath(doc.Path)
+			other := restored.session.activeDoc()
 
 			if missing == nil || !missing.Missing || missing.Editor.ReadOnly || missing == other || missing.Editor.Buffer.String() != "" {
 				t.Fatal("the missing file should restore as an empty background tab")
@@ -416,7 +416,7 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 				}
 			}
 			dialogs.fileReadChoice = testCase.choice
-			restored.session.Activate(missing)
+			restored.session.activate(missing)
 
 			if testCase.hasReturned {
 				if len(dialogs.fileReadPrompts) != 0 || missing.Missing || missing.Editor.Buffer.String() != text {
@@ -428,15 +428,15 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 				t.Fatal("activation should offer Close Tab and Keep Open for the missing file")
 			}
 			if testCase.choice == fileReadCloseTab {
-				if restored.session.Contains(missing) || restored.session.Active() != other || hub.callbacks[doc.Path] != nil {
+				if restored.session.contains(missing) || restored.session.activeDoc() != other || hub.callbacks[doc.Path] != nil {
 					t.Fatal("Close Tab should close the missing tab and stop watching it")
 				}
 				return
 			}
-			restored.session.Activate(other)
-			restored.session.Activate(missing)
+			restored.session.activate(other)
+			restored.session.activate(missing)
 
-			if restored.session.Active() != missing || !missing.Missing || len(dialogs.fileReadPrompts) != 1 {
+			if restored.session.activeDoc() != missing || !missing.Missing || len(dialogs.fileReadPrompts) != 1 {
 				t.Fatal("Keep Open should retain the missing tab without prompting again")
 			}
 			if testCase.isDirectory {
@@ -480,7 +480,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 				if err := os.WriteFile(path, []byte("saved text"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				doc, err := original.session.Open(path)
+				doc, err := original.session.open(path)
 
 				if err != nil {
 					t.Fatal(err)
@@ -527,7 +527,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			if isRestored, err := restarted.restoreSession(); err == nil || isRestored {
 				t.Errorf("restore with unreadable draft = (%v, %v), want (false, error)", isRestored, err)
 			}
-			if count := len(restarted.session.Documents()); count != 0 {
+			if count := len(restarted.session.documents()); count != 0 {
 				t.Errorf("restore with unreadable draft opened %d tabs, want 0", count)
 			}
 			restarted.ensureTab()
@@ -542,7 +542,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 				return event.DefaultPrevented()
 			}
 			if !testCase.isSessionEnding {
-				restarted.session.Active().Editor.Buffer.Set("new edit")
+				restarted.session.activeDoc().Editor.Buffer.Set("new edit")
 				dialogs.closeChoices = []closeChoice{closeCancel, closeDontSave}
 
 				if !closeWasCanceled() || len(dialogs.closeChoices) != 1 {
@@ -555,7 +555,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			if testCase.isWindowClose {
 				restarted.onWindowClosed()
 
-				if doc := restarted.session.Active(); !doc.IsBlankUntitled() {
+				if doc := restarted.session.activeDoc(); !doc.IsBlankUntitled() {
 					t.Errorf("window close kept discarded tab %+v", doc)
 				}
 			}
@@ -578,7 +578,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			if isRestored, err := recovered.restoreSession(); err != nil || !isRestored {
 				t.Fatalf("restore after repairing draft = (%v, %v), want (true, nil)", isRestored, err)
 			}
-			docs := recovered.session.Documents()
+			docs := recovered.session.documents()
 
 			if len(docs) != len(drafts) {
 				t.Fatalf("recovered %d tabs, want %d", len(docs), len(drafts))
@@ -602,7 +602,7 @@ func TestSessionRestoreRejectsPathCollision(t *testing.T) {
 		if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		doc, err := original.session.Open(path)
+		doc, err := original.session.open(path)
 
 		if err != nil {
 			t.Fatal(err)
@@ -658,13 +658,13 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 		}
 	}
 	original, _ := newTestApp(t)
-	draft, err := original.session.Open(draftPath)
+	draft, err := original.session.open(draftPath)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 	draft.Editor.Buffer.Set(draftText)
-	clean, err := original.session.Open(cleanPath)
+	clean, err := original.session.open(cleanPath)
 
 	if err != nil {
 		t.Fatal(err)
@@ -700,7 +700,7 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 	if isRestored, err := recovered.restoreSession(); !isRestored || err != nil {
 		t.Fatalf("restore after disk read recovers = (%t, %v), want (true, nil)", isRestored, err)
 	}
-	docs := recovered.session.Documents()
+	docs := recovered.session.documents()
 
 	if len(docs) != 2 || docs[0].Path != draft.Path || docs[1].Path != clean.Path {
 		t.Fatal("quitting after the read error did not preserve the original session")
@@ -735,7 +735,7 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			doc, err := original.session.Open(path)
+			doc, err := original.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
@@ -759,7 +759,7 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 			if isRestored, err := restored.restoreSession(); !isRestored || err != nil {
 				t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
 			}
-			locked := restored.session.Active()
+			locked := restored.session.activeDoc()
 			hasContents := testCase.wasLocked || testCase.isDirty
 
 			if locked == nil || !locked.Editor.ReadOnly || locked.Missing || locked.IsDirty() != testCase.isDirty || locked.Editor.Buffer.String() != testCase.cachedText || locked.CanSaveAs() != hasContents {
@@ -782,14 +782,14 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 				t.Fatal("the warning should reflect available contents and appear once without another prompt")
 			}
 			if testCase.shouldClose {
-				docs := restored.session.Documents()
+				docs := restored.session.documents()
 
-				if len(docs) != 1 || !docs[0].IsBlankUntitled() || restored.session.Active() != docs[0] || hub.unwatched[locked.Path] != 1 || hub.callbacks[locked.Path] != nil {
+				if len(docs) != 1 || !docs[0].IsBlankUntitled() || restored.session.activeDoc() != docs[0] || hub.unwatched[locked.Path] != 1 || hub.callbacks[locked.Path] != nil {
 					t.Fatal("closing the restored tab should stop its watcher and activate a fresh blank tab")
 				}
 				return
 			}
-			if restored.session.Active() != locked || !locked.Editor.ReadOnly || hub.callbacks[locked.Path] == nil {
+			if restored.session.activeDoc() != locked || !locked.Editor.ReadOnly || hub.callbacks[locked.Path] == nil {
 				t.Fatal("keeping the restored tab open should preserve its lock and watcher")
 			}
 			if err := os.Chmod(path, 0o600); err != nil {
@@ -824,7 +824,7 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 			if err := app.settings.Load(); err != nil {
 				t.Fatal(err)
 			}
-			app.session.Active().Editor.Buffer.Set("draft")
+			app.session.activeDoc().Editor.Buffer.Set("draft")
 			app.openPalette()
 			app.applyThemeVariant("ayu-dark")
 
@@ -883,7 +883,7 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 				t.Fatal(err)
 			}
 			const draft = "unsaved contents"
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			doc.Editor.Buffer.Set(draft)
 			dialogs.closeChoices = []closeChoice{closeCancel}
 			closeEvent := &mygo.CloseEvent{}
@@ -895,7 +895,7 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 				}
 			} else {
 				if !closeEvent.DefaultPrevented() || len(dialogs.closeChoices) != 0 || app.isSessionHandled || app.isQuitting ||
-					app.session.Active() != doc || doc.Editor.Buffer.String() != draft {
+					app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft {
 					t.Fatal("Cancel should keep the window and its unsaved text open")
 				}
 				dialogs.closeChoices = []closeChoice{closeDontSave}
@@ -926,10 +926,10 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 					t.Fatal("the subsequent quit event should not repeat the close confirmation")
 				}
 			} else if testCase.wantSession {
-				if app.session.Active() != doc {
+				if app.session.activeDoc() != doc {
 					t.Fatal("macOS Dock reopen should keep the tab when window-close Hot Exit is enabled")
 				}
-			} else if !app.session.Active().IsBlankUntitled() {
+			} else if !app.session.activeDoc().IsBlankUntitled() {
 				t.Fatal("macOS Dock reopen should start with a blank tab")
 			}
 
@@ -954,7 +954,7 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 			if isRestored, err := reopened.restoreSession(); !isRestored || err != nil {
 				t.Fatalf("restoreSession = (%v, %v)", isRestored, err)
 			}
-			if restored := reopened.session.Active(); restored.Editor.Buffer.String() != draft || !restored.IsDirty() {
+			if restored := reopened.session.activeDoc(); restored.Editor.Buffer.String() != draft || !restored.IsDirty() {
 				t.Fatal("restarting should restore the unsaved draft")
 			}
 		})
@@ -972,7 +972,7 @@ func TestSessionEndingRespectsHotExitOff(t *testing.T) {
 	if err := app.settings.Load(); err != nil {
 		t.Fatal(err)
 	}
-	app.session.Active().Editor.Buffer.Set("unsaved edit")
+	app.session.activeDoc().Editor.Buffer.Set("unsaved edit")
 	dialogs.closeChoices = []closeChoice{closeCancel}
 	sessionDir := app.sessionStore.Dir
 
@@ -1002,7 +1002,7 @@ func TestSessionCloseStopsWhenClearingFails(t *testing.T) {
 	for _, name := range []string{"quit with hot exit off", "window close"} {
 		t.Run(name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			doc.Editor.Buffer.Set("draft")
 
 			if err := app.saveSession(); err != nil {
@@ -1044,7 +1044,7 @@ func TestSessionCloseStopsWhenClearingFails(t *testing.T) {
 				app.onBeforeQuit(event)
 				isPrevented = event.DefaultPrevented()
 			}
-			if !isPrevented || app.isSessionHandled || app.isQuitting || len(dialogs.errors) != 1 || app.session.Active() != doc || doc.Editor.Buffer.String() != "draft" || !doc.IsDirty() {
+			if !isPrevented || app.isSessionHandled || app.isQuitting || len(dialogs.errors) != 1 || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != "draft" || !doc.IsDirty() {
 				t.Fatalf("clearing failure should keep the app and draft open, prevented=%v errors=%v", isPrevented, dialogs.errors)
 			}
 		})
@@ -1061,12 +1061,12 @@ func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 	}
 
 	// 先写入临时内容，避免打开文件时复用第一个空白标签。
-	app.session.Active().Editor.Buffer.Set("temp")
+	app.session.activeDoc().Editor.Buffer.Set("temp")
 
-	if _, err := app.session.Open(cleanPath); err != nil {
+	if _, err := app.session.open(cleanPath); err != nil {
 		t.Fatal(err)
 	}
-	docs := app.session.Documents()
+	docs := app.session.documents()
 	docs[0].Editor.Buffer.Reset("")
 
 	if err := app.saveSession(); err != nil {
@@ -1080,14 +1080,14 @@ func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 	if err != nil || !restored {
 		t.Fatalf("restoreSession = (%v, %v), want (true, nil)", restored, err)
 	}
-	restoredDocs := restartedApp.session.Documents()
+	restoredDocs := restartedApp.session.documents()
 
 	if len(restoredDocs) != 2 {
 		t.Fatalf("restored tabs = %d, want 2", len(restoredDocs))
 	}
 	for index, doc := range docs {
-		if got := restoredDocs[index].TabID; got == "" || got != doc.TabID {
-			t.Errorf("restored tab %d ID = %q, want %q", index, got, doc.TabID)
+		if got := restartedApp.session.tabFor(restoredDocs[index]).id; got == "" || got != app.session.tabFor(doc).id {
+			t.Errorf("restored tab %d ID = %q, want %q", index, got, app.session.tabFor(doc).id)
 		}
 	}
 	if !restoredDocs[0].IsBlankUntitled() {
@@ -1101,11 +1101,11 @@ func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 // TestSessionTabIDSurvivesDraftChanges 验证两个同名标签重排、更新草稿和恢复后各自保留身份。
 func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 	app, _ := newTestApp(t)
-	first := app.session.Active()
+	first := app.session.activeDoc()
 	first.Editor.Buffer.Set("first")
-	second := app.session.New()
+	second := app.session.openUntitled()
 	second.Editor.Buffer.Set("second")
-	firstID, secondID := first.TabID, second.TabID
+	firstID, secondID := app.session.tabFor(first).id, app.session.tabFor(second).id
 
 	if firstID == "" || secondID == "" || firstID == secondID {
 		t.Fatal("untitled tabs must have distinct IDs before saving")
@@ -1113,7 +1113,7 @@ func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 	if err := app.saveSession(); err != nil {
 		t.Fatal(err)
 	}
-	app.session.Reorder([]int{0}, 2)
+	app.session.reorder(app.session.tabFor(first), 2)
 	first.Editor.Buffer.Set("updated")
 
 	if err := app.saveSession(); err != nil {
@@ -1125,9 +1125,9 @@ func TestSessionTabIDSurvivesDraftChanges(t *testing.T) {
 	if isRestored, err := restarted.restoreSession(); err != nil || !isRestored {
 		t.Fatalf("restoreSession = (%t, %v)", isRestored, err)
 	}
-	docs := restarted.session.Documents()
+	docs := restarted.session.documents()
 
-	if len(docs) != 2 || docs[0].TabID != secondID || docs[1].TabID != firstID {
+	if len(docs) != 2 || restarted.session.tabFor(docs[0]).id != secondID || restarted.session.tabFor(docs[1]).id != firstID {
 		t.Fatal("restoring reordered tabs lost their original IDs")
 	}
 	if docs[0].Editor.Buffer.String() != "second" || docs[1].Editor.Buffer.String() != "updated" {
@@ -1148,7 +1148,7 @@ func TestSessionRejectsInvalidTabs(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, _ := newTestApp(t)
-			original := app.session.Active()
+			original := app.session.activeDoc()
 			tabs := []hotexit.Tab{{TabID: "first", Encoding: "UTF-8"}, testCase.tab}
 
 			if err := app.sessionStore.Save(hotexit.State{Tabs: tabs}); err != nil {
@@ -1157,7 +1157,7 @@ func TestSessionRejectsInvalidTabs(t *testing.T) {
 			if isRestored, err := app.restoreSession(); isRestored || err == nil {
 				t.Fatalf("restoreSession = (%t, %v), want an invalid tab error", isRestored, err)
 			}
-			if app.sessionStore != nil || app.session.Active() != original {
+			if app.sessionStore != nil || app.session.activeDoc() != original {
 				t.Fatal("invalid session must disable writes and leave the active tab intact")
 			}
 		})
@@ -1174,11 +1174,11 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 		if err := os.WriteFile(path, []byte("initial"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := app.session.Open(path); err != nil {
+		if _, err := app.session.open(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	docs := app.session.Documents()
+	docs := app.session.documents()
 	docs[0].Editor.Buffer.Set("draft 1")
 	docs[1].Editor.Buffer.Set("matched text")
 	docs[2].Editor.Buffer.Set("draft 3")
@@ -1218,7 +1218,7 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 	if restartedDialogs.diskChangePrompts != 0 {
 		t.Fatalf("diskChangePrompts on restore = %d, want none before window focus and tab activation", restartedDialogs.diskChangePrompts)
 	}
-	restoredDocs := restartedApp.session.Documents()
+	restoredDocs := restartedApp.session.documents()
 
 	if len(restoredDocs) != 3 {
 		t.Fatalf("restored tabs = %d, want 3", len(restoredDocs))
@@ -1235,10 +1235,10 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 	restartedApp.windowHasFocus = func() bool { return true }
 	restartedApp.checkActiveFile()
 
-	if restartedApp.session.Active() != restoredDocs[2] || restartedDialogs.diskChangePrompts != 0 || len(restartedDialogs.fileReadPrompts) != 0 {
+	if restartedApp.session.activeDoc() != restoredDocs[2] || restartedDialogs.diskChangePrompts != 0 || len(restartedDialogs.fileReadPrompts) != 0 {
 		t.Fatal("focusing the missing tab with a draft should show neither a read warning nor another tab's conflict")
 	}
-	restartedApp.session.Activate(restoredDocs[0])
+	restartedApp.session.activate(restoredDocs[0])
 
 	if restartedDialogs.diskChangePrompts != 1 || restoredDocs[0].Stamp.Hash != sha256.Sum256([]byte(external)) || restoredDocs[0].Editor.Buffer.String() != "draft 1" || !restoredDocs[0].IsDirty() {
 		t.Errorf("tab 0 after Keep Changes: prompts=%d text=%q dirty=%v", restartedDialogs.diskChangePrompts, restoredDocs[0].Editor.Buffer.String(), restoredDocs[0].IsDirty())

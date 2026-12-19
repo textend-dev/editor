@@ -37,11 +37,11 @@ func TestRecentDocuments(t *testing.T) {
 	if err := app.openFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	first := app.session.Active()
+	first := app.session.activeDoc()
 	first.Editor.Buffer.Set("draft")
 	app.openFiles(dir, "missing", writeTestFile(t, dir, "README"), "first.txt")
 
-	if len(dialogs.errors) != 1 || app.session.Active() != first || !first.IsDirty() {
+	if len(dialogs.errors) != 1 || app.session.activeDoc() != first || !first.IsDirty() {
 		t.Fatal("opening an existing path should preserve its draft")
 	}
 	if err := app.saveActive(nil); err != nil {
@@ -55,7 +55,7 @@ func TestRecentDocuments(t *testing.T) {
 	if err := app.openSettings(nil); err != nil {
 		t.Fatal(err)
 	}
-	app.session.Activate(first)
+	app.session.activate(first)
 
 	if err := app.saveSession(); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestFirstSaveRecordsOnlySuccessfulPath(t *testing.T) {
 		recorded = append(recorded, path)
 		return os.ErrPermission
 	}
-	doc := app.session.Active()
+	doc := app.session.activeDoc()
 	doc.Editor.Buffer.Set("draft")
 
 	if err := app.saveActive(nil); err != nil {
@@ -140,12 +140,12 @@ func TestOpenFilesResolvesSenderPathsAndFileURLs(t *testing.T) {
 
 	app.openFiles(dir, "README", urls[0])
 
-	if len(dialogs.errors) != 0 || app.session.Count() != 2 || app.session.Active() != app.session.ByPath(second) {
+	if len(dialogs.errors) != 0 || app.session.tabCount() != 2 || app.session.activeDoc() != app.session.byPath(second) {
 		t.Fatalf("expected both files to open in order, errors: %v", dialogs.errors)
 	}
 	app.openFiles(t.TempDir(), first)
 
-	if app.session.Count() != 2 || app.session.Active() != app.session.ByPath(first) {
+	if app.session.tabCount() != 2 || app.session.activeDoc() != app.session.byPath(first) {
 		t.Fatal("an absolute path should focus the tab opened by relative path")
 	}
 }
@@ -161,15 +161,15 @@ func TestDropFilesOpensTabsAndPreservesDraft(t *testing.T) {
 	first := writeTestFile(t, dir, "第一份 文件.TXT")
 	second := writeTestFile(t, dir, "README")
 
-	firstDoc := app.session.Active()
+	firstDoc := app.session.activeDoc()
 
 	if !tester.DropFiles(ui.Point{X: 400, Y: 200}, first, second) {
 		t.Fatal("editor did not accept files")
 	}
-	if app.session.Count() != 2 || app.session.ByPath(first) != firstDoc || app.session.Active() != app.session.ByPath(second) {
+	if app.session.tabCount() != 2 || app.session.byPath(first) != firstDoc || app.session.activeDoc() != app.session.byPath(second) {
 		t.Fatal("drop should reuse the blank tab and activate the last file")
 	}
-	if len(app.watchers) != 2 || app.session.Active().Editor.Buffer.String() != "README" {
+	if len(app.watchers) != 2 || app.session.activeDoc().Editor.Buffer.String() != "README" {
 		t.Fatal("dropped files should be loaded and watched")
 	}
 
@@ -178,7 +178,7 @@ func TestDropFilesOpensTabsAndPreservesDraft(t *testing.T) {
 	if !tester.DropFiles(ui.Point{X: 40, Y: 90}, first) {
 		t.Fatal("sidebar did not accept files")
 	}
-	if app.session.Count() != 2 || app.session.Active() != firstDoc || firstDoc.Editor.Buffer.String() != "unsaved" || !firstDoc.IsDirty() {
+	if app.session.tabCount() != 2 || app.session.activeDoc() != firstDoc || firstDoc.Editor.Buffer.String() != "unsaved" || !firstDoc.IsDirty() {
 		t.Fatal("dropping an open file should focus its existing draft")
 	}
 	if len(dialogs.errors) != 0 {
@@ -193,7 +193,7 @@ func TestDropFilesReportsOpenErrorAndContinues(t *testing.T) {
 	t.Cleanup(tester.Close)
 	tester.Frame()
 
-	draft := app.session.Active()
+	draft := app.session.activeDoc()
 	draft.Editor.Buffer.Set("draft")
 	dialogs.openPath = t.TempDir()
 
@@ -208,7 +208,7 @@ func TestDropFilesReportsOpenErrorAndContinues(t *testing.T) {
 	if len(dialogs.errors) != 2 || dialogs.errors[1] != dialogs.errors[0] {
 		t.Fatalf("drop should report the same error as Open File: %v", dialogs.errors)
 	}
-	if app.session.Count() != 2 || app.session.Active() != app.session.ByPath(path) || draft.Editor.Buffer.String() != "draft" {
+	if app.session.tabCount() != 2 || app.session.activeDoc() != app.session.byPath(path) || draft.Editor.Buffer.String() != "draft" {
 		t.Fatal("drop should keep the draft and open the remaining file")
 	}
 }
@@ -245,7 +245,7 @@ func TestOpeningCaseAliasReusesExistingTab(t *testing.T) {
 			t.Cleanup(tester.Close)
 			dialogs.openPath = path
 			tester.Key(ui.Cmd, ui.KeyO)
-			opened := app.session.Active()
+			opened := app.session.activeDoc()
 
 			if opened == nil || opened.Editor.Buffer.String() != diskText {
 				t.Fatal("Cmd+O did not open the original file")
@@ -257,7 +257,7 @@ func TestOpeningCaseAliasReusesExistingTab(t *testing.T) {
 				t.Fatal("the opened tab should have an unsaved edit")
 			}
 			tester.Key(ui.Cmd, ui.KeyT)
-			untitled := app.session.Active()
+			untitled := app.session.activeDoc()
 
 			if untitled == opened || !untitled.IsBlankUntitled() {
 				t.Fatal("Cmd+T did not activate a separate Untitled tab")
@@ -277,7 +277,7 @@ func TestOpeningCaseAliasReusesExistingTab(t *testing.T) {
 					t.Error("Save As to an open file should keep the Untitled draft unsaved")
 				}
 			}
-			if app.session.Active() != opened || len(app.session.Documents()) != 2 {
+			if app.session.activeDoc() != opened || len(app.session.documents()) != 2 {
 				t.Errorf("%s of a case alias should focus the existing tab without opening another one", operation)
 			}
 			if opened.Editor.Buffer.String() != openText || !opened.IsDirty() || len(dialogs.errors) != 0 || dialogs.diskChangePrompts != 0 {
@@ -323,7 +323,7 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 				}
 				wantMode = info.Mode().Perm()
 			}
-			doc, err := app.session.Open(path)
+			doc, err := app.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
@@ -352,7 +352,7 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 			if saved, err := app.showFileAccessWarning(nil, doc); !saved || err != nil {
 				t.Fatalf("Save As to original path = (%v, %v), want (true, nil)", saved, err)
 			}
-			if doc.Editor.ReadOnly || doc.IsDirty() || app.session.Active() != doc || doc.Path != originalPath || doc.Editor.Buffer != buffer || !buffer.CanUndo() || hub.unwatched[originalPath] != 0 {
+			if doc.Editor.ReadOnly || doc.IsDirty() || app.session.activeDoc() != doc || doc.Path != originalPath || doc.Editor.Buffer != buffer || !buffer.CanUndo() || hub.unwatched[originalPath] != 0 {
 				t.Fatal("replacing the file should unlock the same saved tab and preserve its buffer and watcher")
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != "open draft\n" {
@@ -372,7 +372,7 @@ func TestSaveChecksReadPermissionBeforeWatcher(t *testing.T) {
 	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := app.session.Open(path)
+	doc, err := app.session.open(path)
 
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +403,7 @@ func TestWritePermissionLossLocksTabAndKeepsDraft(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			doc, err := app.session.Open(path)
+			doc, err := app.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
@@ -412,12 +412,12 @@ func TestWritePermissionLossLocksTabAndKeepsDraft(t *testing.T) {
 			buffer.Set(draft)
 
 			if trigger == "tab activation" {
-				app.session.New()
+				app.session.openUntitled()
 			}
 			removeWritePermission(t, path)
 
 			if trigger == "tab activation" {
-				app.session.Activate(doc)
+				app.session.activate(doc)
 			} else if err := app.saveActive(nil); err != nil {
 				t.Fatal(err)
 			}
@@ -455,7 +455,7 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 				t.Fatal(err)
 			}
 			if operation == "restore session" {
-				if _, err := app.session.Open(path); err != nil {
+				if _, err := app.session.open(path); err != nil {
 					t.Fatal(err)
 				}
 				if err := app.saveSession(); err != nil {
@@ -477,7 +477,7 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 					t.Fatal("restoring the session must defer prompting until window focus")
 				}
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 
 			if doc == nil || !doc.Editor.ReadOnly || doc.Missing || doc.Editor.Buffer.String() != contents || doc.IsDirty() || !doc.CanSaveAs() {
 				t.Fatal("opening a readable file without write permission must keep its disk contents in a clean, read-only tab")
@@ -502,7 +502,7 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			doc, err := app.session.Open(path)
+			doc, err := app.session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
@@ -542,7 +542,7 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 			if !errors.Is(err, os.ErrPermission) || len(dialogs.errors) != 1 || !strings.HasPrefix(dialogs.errors[0], "Could not Save: ") {
 				t.Fatalf("save error = %v, dialogs = %v, want one save error", err, dialogs.errors)
 			}
-			if dialogs.diskChangePrompts != 0 || len(dialogs.fileReadPrompts) != 0 || app.session.Active() != doc || doc.Path != originalPath || doc.Stamp != stamp || doc.Editor.Buffer != buffer || buffer.String() != "draft" || !doc.IsDirty() || doc.Editor.ReadOnly != isReadOnly || !buffer.CanUndo() {
+			if dialogs.diskChangePrompts != 0 || len(dialogs.fileReadPrompts) != 0 || app.session.activeDoc() != doc || doc.Path != originalPath || doc.Stamp != stamp || doc.Editor.Buffer != buffer || buffer.String() != "draft" || !doc.IsDirty() || doc.Editor.ReadOnly != isReadOnly || !buffer.CanUndo() {
 				t.Fatal("failed write should preserve the tab, unsaved contents, and undo history")
 			}
 			if isReadOnly {
@@ -560,7 +560,7 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 func TestSaveWithEncodingUsesSaveAsRules(t *testing.T) {
 	t.Run("failed Untitled save keeps the preset", func(t *testing.T) {
 		app, dialogs := newTestApp(t)
-		doc := app.session.Active()
+		doc := app.session.activeDoc()
 		doc.Editor.Buffer.Set("draft")
 		encodingID, hasBOM := doc.Encoding, doc.BOM
 		dialogs.savePath = t.TempDir()
@@ -580,7 +580,7 @@ func TestSaveWithEncodingUsesSaveAsRules(t *testing.T) {
 		if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		doc, err := app.session.Open(path)
+		doc, err := app.session.open(path)
 
 		if err != nil {
 			t.Fatal(err)
@@ -700,7 +700,7 @@ func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 			if err := app.openFile(nil); err != nil {
 				t.Fatal(err)
 			}
-			doc := app.session.Active()
+			doc := app.session.activeDoc()
 			originalPath = doc.Path
 
 			if err := os.Remove(originalPath); err != nil {
@@ -721,7 +721,7 @@ func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 			if dialogs.saveDefaultPath != originalPath {
 				t.Fatalf("Save As suggestion = %q, want original path %q", dialogs.saveDefaultPath, originalPath)
 			}
-			if doc.Path != originalPath || doc.Missing != wasMissing || !doc.IsDirty() || doc.Editor.Buffer.String() != draft || app.session.Active() != doc {
+			if doc.Path != originalPath || doc.Missing != wasMissing || !doc.IsDirty() || doc.Editor.Buffer.String() != draft || app.session.activeDoc() != doc {
 				t.Fatal("canceling Save As must preserve the open document and its draft")
 			}
 			if _, err := os.Stat(originalPath); !os.IsNotExist(err) {
@@ -743,7 +743,7 @@ func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 			}
 			savedPath, err := filepath.EvalSymlinks(dialogs.savePath)
 
-			if err != nil || doc.Path != savedPath || app.session.Active() != doc || len(app.session.Documents()) != 1 || doc.Missing || doc.IsDirty() || len(dialogs.errors) != 0 {
+			if err != nil || doc.Path != savedPath || app.session.activeDoc() != doc || len(app.session.documents()) != 1 || doc.Missing || doc.IsDirty() || len(dialogs.errors) != 0 {
 				t.Fatalf("after saving: path=%q want %q, resolve error=%v, missing=%v dirty=%v dialog errors=%v",
 					doc.Path, savedPath, err, doc.Missing, doc.IsDirty(), dialogs.errors)
 			}
