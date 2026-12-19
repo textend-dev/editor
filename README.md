@@ -102,6 +102,7 @@ Creating a `.dmg` requires macOS. Building a Windows installer on macOS or Linux
 - [x] Tab bar
   - [x] Tab context menu
   - [x] Tab drag-and-drop reordering
+  - [x] Nested split views
   - [x] File status indicators
   - [x] Tab switching from the macOS Dock
 - [x] Editor

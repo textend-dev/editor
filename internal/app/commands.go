@@ -57,6 +57,7 @@ func (resolution paletteResolution) description(selected int) string {
 // paletteContext 保存影响候选或说明的状态，便于跳过与命令无关的界面更新。
 type paletteContext struct {
 	hasTab              bool
+	split               *split
 	hasDocument         bool
 	hasEditableDocument bool
 	hasDiskPath         bool
@@ -72,6 +73,7 @@ func (app *App) paletteContext() paletteContext {
 	doc := item.document()
 	state := paletteContext{
 		hasTab:      item != nil,
+		split:       app.session.layout.visible().split,
 		hasDocument: doc != nil,
 		hasDiskPath: doc != nil && doc.Path != "",
 		encoding:    text.EncodingLabel(doc),
@@ -212,6 +214,15 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Run:       app.openSettings,
 		},
 		{
+			Name:      "remove-from-split",
+			Doc:       "Move the active tab out of the split.",
+			IsEnabled: state.split.hasNestedSplit(),
+			Run: func(*mygo.Window) error {
+				app.session.detach(app.session.layout.current())
+				return nil
+			},
+		},
+		{
 			Name:      "reopen-encoding",
 			Doc:       fmt.Sprintf("Reopen or set the active buffer's character encoding (current: %s).", state.encoding),
 			IsEnabled: state.hasEditableDocument,
@@ -246,6 +257,15 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Doc:       fmt.Sprintf("Change the editor color theme (current: %s).", state.themeID),
 			IsEnabled: true,
 			Args:      func() []paletteItem { return app.themeArgs(state.themeID) },
+		},
+		{
+			Name:      "unsplit",
+			Doc:       "Separate all tabs in the active split.",
+			IsEnabled: state.split != nil,
+			Run: func(*mygo.Window) error {
+				app.session.unsplit(app.session.layout.current())
+				return nil
+			},
 		},
 	}
 }

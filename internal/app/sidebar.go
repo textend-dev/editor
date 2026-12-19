@@ -269,6 +269,15 @@ func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 	menu.Item("Close Below").Disabled(index+1 >= count).OnClick(func() { _ = app.closeTabsBelow(nil, item) })
 	menu.Separator()
 	menu.Item("Close All").OnClick(func() { _ = app.closeAllTabs(nil) })
+
+	if branch := app.session.layout.groupFor(item).root.split; branch != nil {
+		menu.Separator()
+
+		if branch.hasNestedSplit() {
+			menu.Item("Remove from Split").OnClick(func() { app.session.detach(item) })
+		}
+		menu.Item("Unsplit").OnClick(func() { app.session.unsplit(item) })
+	}
 }
 
 // tabAdd 绘制固定在侧栏底部的新建标签按钮。

@@ -102,6 +102,7 @@ bun scripts/build.ts windows/amd64
 - [x] 标签栏
   - [x] 标签页右键菜单
   - [x] 标签页拖拽排序
+  - [x] 嵌套分屏
   - [x] 文件状态标记
   - [x] 通过 macOS Dock 切换标签页
 - [x] 编辑区
