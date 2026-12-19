@@ -33,8 +33,7 @@ func (app *App) saveSession() error {
 	if len(layout.groups) == 0 {
 		return app.sessionStore.Clear()
 	}
-	active := layout.current()
-	var state hotexit.State
+	state := layout.saveGroups()
 
 	for item := range layout.all {
 		doc := item.document()
@@ -42,37 +41,39 @@ func (app *App) saveSession() error {
 		if doc == nil {
 			return fmt.Errorf("session: unsupported content for tab %q", item.id)
 		}
-		saved := hotexit.Tab{
-			TabID:    item.id,
-			Path:     doc.Path,
-			Dirty:    doc.IsDirty(),
-			Encoding: doc.Encoding,
-			BOM:      doc.BOM,
-			Stamp:    doc.Stamp,
-			ScrollX:  doc.Editor.ScrollX(),
-			ScrollY:  doc.Editor.ScrollY(),
-		}
-		isUnavailable := doc.Missing || doc.Editor.ReadOnly
-
-		if saved.Dirty || doc.Path == "" || (isUnavailable && doc.HasFileContents()) {
-			buffer := doc.Editor.Buffer
-			saved.WriteDraft = func(writer io.Writer) error {
-				_, err := buffer.WriteTo(writer)
-				return err
-			}
-		}
-		selections := doc.Editor.Selections()
-		saved.Selections = make([]hotexit.Selection, len(selections))
-
-		for index, selection := range selections {
-			saved.Selections[index] = hotexit.Selection{Anchor: selection.Anchor, Head: selection.Head}
-		}
-		if item == active {
-			state.Active = len(state.Tabs)
-		}
-		state.Tabs = append(state.Tabs, saved)
+		state.Tabs = append(state.Tabs, saveTextTab(item.id, doc))
 	}
 	return app.sessionStore.Save(state)
+}
+
+// saveTextTab 同时取编辑状态和正文快照，流式写入时保留逐行行尾。
+func saveTextTab(id string, doc *text.Document) hotexit.Tab {
+	savedText := &hotexit.Text{
+		Path:     doc.Path,
+		Dirty:    doc.IsDirty(),
+		Encoding: doc.Encoding,
+		BOM:      doc.BOM,
+		Stamp:    doc.Stamp,
+		ScrollX:  doc.Editor.ScrollX(),
+		ScrollY:  doc.Editor.ScrollY(),
+	}
+	saved := hotexit.Tab{TabID: id, Text: savedText}
+	isUnavailable := doc.Missing || doc.Editor.ReadOnly
+
+	if savedText.Dirty || doc.Path == "" || (isUnavailable && doc.HasFileContents()) {
+		snapshot := doc.Editor.Buffer.Snapshot()
+		saved.WriteDraft = func(writer io.Writer) error {
+			_, err := snapshot.WriteTo(writer)
+			return err
+		}
+	}
+	selections := doc.Editor.Selections()
+	savedText.Selections = make([]hotexit.Selection, len(selections))
+
+	for index, selection := range selections {
+		savedText.Selections[index] = hotexit.Selection{Anchor: selection.Anchor, Head: selection.Head}
+	}
+	return saved
 }
 
 // restoreSession 读取会话索引与独立草稿文件并恢复所有标签，同时核对关闭期间的外部磁盘修改。
@@ -92,27 +93,35 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 	}
 	state, err := app.sessionStore.Load()
 
-	if err != nil || state == nil || len(state.Tabs) == 0 {
+	if err != nil || state == nil {
 		return false, err
 	}
 
-	// 先核对标签身份和编码，再读草稿。
-	seenTabIDs := make(map[string]bool, len(state.Tabs))
+	// 先按 ID 核对内容和布局，所有草稿与磁盘文件都可恢复后才替换当前会话。
+	tabs := make(map[string]*tab, len(state.Tabs))
 
 	for index, saved := range state.Tabs {
 		if saved.TabID == "" {
 			return false, fmt.Errorf("session: missing ID for tab %d", index+1)
 		}
-		if seenTabIDs[saved.TabID] {
+		if _, exists := tabs[saved.TabID]; exists {
 			return false, fmt.Errorf("session: duplicate tab ID %q", saved.TabID)
 		}
-		seenTabIDs[saved.TabID] = true
+		tabs[saved.TabID] = nil
 
-		id := saved.Encoding
+		if saved.Text == nil {
+			return false, fmt.Errorf("session: missing content for tab %q", saved.TabID)
+		}
+		id := saved.Text.Encoding
 
 		if encoding, ok := text.FindEncoding(id); !ok || encoding.ID != id || encoding.BOM {
 			return false, fmt.Errorf("session: invalid encoding %q for tab %d", id, index+1)
 		}
+	}
+	layout, err := restoreLayout(state, tabs)
+
+	if err != nil {
+		return false, err
 	}
 	drafts := make([]string, len(state.Tabs))
 
@@ -123,7 +132,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 			return false, err
 		}
 	}
-	app.resetDocuments()
+	restored := session{layout: layout, newEditor: app.newEditor}
 
 	for index, saved := range state.Tabs {
 		content, err := app.restoreContent(saved, drafts[index])
@@ -131,8 +140,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		if err != nil {
 			return false, err
 		}
-		item := &tab{id: saved.TabID}
-		doc, err := app.session.restoreDocument(content, item)
+		doc, err := restored.restoreDocument(content, tabs[saved.TabID])
 
 		if err != nil {
 			return false, err
@@ -140,21 +148,23 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		if doc.Missing && saved.DraftID == "" {
 			doc.HasPendingAccessWarning = true
 		}
-		restoreView(doc, saved)
-		app.session.layout.add(item)
+		restoreView(doc, saved.Text)
+	}
+
+	app.unwatchAllDocuments()
+	app.session.layout = restored.layout
+	app.session.notify()
+
+	for _, doc := range app.session.documents() {
 		app.watchDocument(doc)
 	}
-	if state.Active >= 0 && state.Active < len(state.Tabs) {
-		app.session.layout.active = app.session.layout.groups[state.Active]
-	}
-	app.session.notify()
 	return true, nil
 }
 
 // restoreContent 核对草稿和磁盘内容。冲突时保留旧基线，等标签激活后再确认。
 // 文件缺失或权限不足时保留标签和草稿，其他读取错误中止会话恢复。
 func (app *App) restoreContent(savedTab hotexit.Tab, draftText string) (text.Content, error) {
-	savedText := savedTab
+	savedText := savedTab.Text
 	restored := text.Content{
 		Path:     savedText.Path,
 		Text:     draftText,
@@ -203,16 +213,16 @@ func (app *App) restoreContent(savedTab hotexit.Tab, draftText string) (text.Con
 }
 
 // restoreView 将会话选区转换为编辑器选区并恢复视图。
-func restoreView(doc *text.Document, savedTab hotexit.Tab) {
-	selections := make([]editor.Selection, 0, len(savedTab.Selections))
+func restoreView(doc *text.Document, savedText *hotexit.Text) {
+	selections := make([]editor.Selection, 0, len(savedText.Selections))
 
-	for _, selection := range savedTab.Selections {
+	for _, selection := range savedText.Selections {
 		selections = append(selections, editor.Selection{
 			Anchor: selection.Anchor,
 			Head:   selection.Head,
 		})
 	}
-	doc.RestoreView(selections, savedTab.ScrollX, savedTab.ScrollY)
+	doc.RestoreView(selections, savedText.ScrollX, savedText.ScrollY)
 }
 
 // onBeforeQuit 在 MyGo 退出时完成会话处理，失败或取消时保留窗口。

@@ -74,7 +74,6 @@ func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 	}
 }
 
-// TestSessionRestoreKeepsEncodingOfCleanEmptyFile 验证恢复干净空文件时保留原编码。
 func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	app, _ := newTestApp(t)
 	path := filepath.Join(t.TempDir(), "empty.txt")
@@ -117,7 +116,6 @@ func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	}
 }
 
-// TestSessionRestoreKeepsBothScrollAxes 验证会话恢复时保留两个方向的滚动位置。
 func TestSessionRestoreKeepsBothScrollAxes(t *testing.T) {
 	original, _ := newTestApp(t)
 	path := filepath.Join(t.TempDir(), "wide.txt")
@@ -267,7 +265,6 @@ func TestSessionCachesKnownMissingFiles(t *testing.T) {
 	}
 }
 
-// TestSessionRestoreClearsMissingTabWhenFileReappears 验证文件重新出现后恢复时清除缺失标记。
 func TestSessionRestoreClearsMissingTabWhenFileReappears(t *testing.T) {
 	const name = "deleted.txt"
 	const text = "file content"
@@ -854,7 +851,6 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 	}
 }
 
-// TestWindowCloseHotExitPolicy 验证窗口关闭时遵守用户选择的会话策略。
 func TestWindowCloseHotExitPolicy(t *testing.T) {
 	for _, testCase := range []struct {
 		name        string
@@ -961,7 +957,6 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 	}
 }
 
-// TestSessionEndingRespectsHotExitOff 验证系统结束会话时尊重禁用 Hot Exit 的设置。
 func TestSessionEndingRespectsHotExitOff(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	settings := []byte(`{"files":{"hotExit":"off"}}`)
@@ -997,7 +992,6 @@ func TestSessionEndingRespectsHotExitOff(t *testing.T) {
 	}
 }
 
-// TestSessionCloseStopsWhenClearingFails 验证会话清理失败时阻止关闭。
 func TestSessionCloseStopsWhenClearingFails(t *testing.T) {
 	for _, name := range []string{"quit with hot exit off", "window close"} {
 		t.Run(name, func(t *testing.T) {
@@ -1051,7 +1045,6 @@ func TestSessionCloseStopsWhenClearingFails(t *testing.T) {
 	}
 }
 
-// TestSessionRestorePreservesBlankAndCleanTabs 验证空白标签与未修改的文件都能恢复。
 func TestSessionRestorePreservesBlankAndCleanTabs(t *testing.T) {
 	app, _ := newTestApp(t)
 	cleanPath := filepath.Join(t.TempDir(), "notes.txt")
@@ -1141,17 +1134,20 @@ func TestSessionRejectsInvalidTabs(t *testing.T) {
 		name string
 		tab  hotexit.Tab
 	}{
-		{"missing ID", hotexit.Tab{Encoding: "UTF-8"}},
-		{"duplicate ID", hotexit.Tab{TabID: "first", Encoding: "UTF-8"}},
-		{"missing encoding", hotexit.Tab{TabID: "second"}},
-		{"unknown encoding", hotexit.Tab{TabID: "second", Encoding: "unknown"}},
+		{"missing ID", hotexit.Tab{Text: &hotexit.Text{Encoding: "UTF-8"}}},
+		{"duplicate ID", hotexit.Tab{TabID: "first", Text: &hotexit.Text{Encoding: "UTF-8"}}},
+		{"missing content", hotexit.Tab{TabID: "second"}},
+		{"missing encoding", hotexit.Tab{TabID: "second", Text: &hotexit.Text{}}},
+		{"unknown encoding", hotexit.Tab{TabID: "second", Text: &hotexit.Text{Encoding: "unknown"}}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, _ := newTestApp(t)
 			original := app.session.activeDoc()
-			tabs := []hotexit.Tab{{TabID: "first", Encoding: "UTF-8"}, testCase.tab}
+			tabs := []hotexit.Tab{{TabID: "first", Text: &hotexit.Text{Encoding: "UTF-8"}}, testCase.tab}
 
-			if err := app.sessionStore.Save(hotexit.State{Tabs: tabs}); err != nil {
+			groups := []hotexit.Group{{Root: hotexit.Pane{TabID: "first"}}, {Root: hotexit.Pane{TabID: "second"}}}
+
+			if err := app.sessionStore.Save(hotexit.State{Tabs: tabs, Groups: groups}); err != nil {
 				t.Fatal(err)
 			}
 			if isRestored, err := app.restoreSession(); isRestored || err == nil {
