@@ -31,20 +31,50 @@ func (app *App) View() {
 func (app *App) mainColumn() {
 	ui.Column().Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
-			ui.DynamicOn(func() *tab {
+			ui.DynamicOn(func() pane {
 				app.documentRevision.Get()
-				return app.session.layout.current()
-			}, func(item *tab) {
-				if item != nil {
-					app.mountTab(item)
-				}
-			})
+				return app.session.layout.visible()
+			}, func(root pane) { app.mountPane(root) })
 		})
 		ui.Show(func() bool { return app.overlaySignal.Get() == overlayPalette }, func() {
 			ui.Box().Style(style.Height(statusBarHeight), style.Width(style.Fill))
 			app.renderPalette()
 		}, app.statusBar)
 	})
+}
+
+// mountPane 挂载可见区域，向上返回最小尺寸，避免外层分隔线拖动时遮住内层区域。
+func (app *App) mountPane(root pane) ui.Size {
+	if root.tab != nil {
+		app.mountTab(root.tab)
+		// MyGo Split 的叶子至少占 40px，分隔线默认占 1px。
+		return ui.Size{Width: 40, Height: 40}
+	}
+	branch := root.split
+
+	if branch == nil {
+		return ui.Size{}
+	}
+	mount := ui.SplitPercent
+
+	if branch.isVertical {
+		mount = ui.SplitVerticalPercent
+	}
+	percent := ui.NewSignal(branch.firstPercent)
+	var first, second ui.Size
+	divider := mount(percent,
+		func() { first = app.mountPane(branch.first) },
+		func() { second = app.mountPane(branch.second) },
+	)
+	divider.Reset(50).Style(style.Width(style.Fill), style.Height(style.Fill)).
+		OnChange(func() { branch.firstPercent = percent.Peek() })
+
+	if branch.isVertical {
+		divider.Limits(ui.SplitLimits{FirstMin: first.Height, SecondMin: second.Height})
+		return ui.Size{Width: max(first.Width, second.Width), Height: first.Height + 1 + second.Height}
+	}
+	divider.Limits(ui.SplitLimits{FirstMin: first.Width, SecondMin: second.Width})
+	return ui.Size{Width: first.Width + 1 + second.Width, Height: max(first.Height, second.Height)}
 }
 
 // mount 复用文档的编辑器状态和撤销历史。

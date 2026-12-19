@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/xueelf/textend/internal/hotexit"
 )
 
@@ -79,6 +80,86 @@ func TestSessionRestoresSplitGroups(t *testing.T) {
 
 	if branch.first.tab != ordered[0] || branch.second.tab != ordered[2] || branch.firstPercent != 40 || restored.current() != ordered[2] {
 		t.Fatal("closing the restored middle tab should retain the outer divider and promote the right pane")
+	}
+}
+
+// TestSessionCloseMiddleColumn 验证外观相同的三栏在恢复前后都按父子关系补位，按侧栏顺序聚焦。
+func TestSessionCloseMiddleColumn(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		isLeftPair   bool
+		firstPercent float32
+	}{
+		{"A (B C)", false, 40},
+		{"(A B) C", true, 70},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			original, _ := newTestApp(t)
+			directory := t.TempDir()
+
+			for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+				if _, err := original.session.open(writeTestFile(t, directory, name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			layout := &original.session.layout
+			items := layout.tabs()
+			first, middle, last := items[0], items[1], items[2]
+			layout.split(last, first, splitRight)
+
+			if test.isLeftPair {
+				layout.split(middle, first, splitRight)
+				layout.visible().split.first.split.firstPercent = 40.0 / 70 * 100
+			} else {
+				layout.split(middle, last, splitLeft)
+			}
+			layout.visible().split.firstPercent = test.firstPercent
+
+			if err := original.saveSession(); err != nil {
+				t.Fatal(err)
+			}
+			checkClose := func(app *App) {
+				t.Helper()
+				// 除去侧栏和外层分隔线，剩余 1000px。内层分隔线只占所在两栏的 1px。
+				tester := ui.NewTester(app.View, 1161, 630)
+				defer tester.Close()
+				tester.Frame()
+				check := func(focusID string, expected ...float32) {
+					t.Helper()
+					var widths []float32
+
+					for _, item := range tester.AccessAll() {
+						if item.Name == "Textend editor" {
+							widths = append(widths, item.Bounds.W)
+						}
+					}
+					if !slices.EqualFunc(widths, expected, func(got, want float32) bool { return got >= want-1 && got <= want }) {
+						t.Fatalf("got column widths %v, want %v before the inner divider", widths, expected)
+					}
+					active := app.session.layout.current()
+
+					if active.id != focusID || !active.document().Editor.Focused() {
+						t.Fatalf("expected keyboard focus on %q, active tab is %q", focusID, active.id)
+					}
+				}
+				check(middle.id, 400, 300, 300)
+				tester.Key(ui.Cmd, ui.KeyW)
+				check(last.id, test.firstPercent*10, 1000-test.firstPercent*10)
+				outer := app.session.layout.visible().split
+
+				if outer.firstPercent != test.firstPercent || outer.first.tab.id != first.id || outer.second.tab.id != last.id {
+					t.Fatalf("expected A and C to retain the outer split at %g%%", test.firstPercent)
+				}
+			}
+			checkClose(original)
+			restarted, _ := newTestApp(t)
+			restarted.sessionStore = original.sessionStore
+
+			if restored, err := restarted.restoreSession(); !restored || err != nil {
+				t.Fatalf("restoreSession = (%v, %v)", restored, err)
+			}
+			checkClose(restarted)
+		})
 	}
 }
 
