@@ -74,7 +74,7 @@ func (a *App) closeTabBatch(win *mygo.Window, targets []*text.Document) error {
 			continue
 		}
 		previousActive := a.documents.Active()
-		if !a.confirmDirtyTab(win, doc) {
+		if !a.confirmSave(win, doc) {
 			return nil
 		}
 		if err := a.documents.Close(doc, previousActive); err != nil {
