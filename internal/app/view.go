@@ -82,9 +82,10 @@ func (page *textPage) mount() ui.Element {
 	return editor.View(page.doc.Editor)
 }
 
-// mountTab 双向同步当前标签和键盘焦点。
+// mountTab 双向同步当前标签和键盘焦点。文本和界面共用同一套聚焦与拖放规则。
 func (app *App) mountTab(target *tab) {
 	area := target.content.mount().Style(style.Width(style.Fill), style.Height(style.Fill))
+	app.paneDrop(area, target)
 	ui.Watch(area.FocusWithin, func(focused, _ bool) {
 		if focused {
 			app.session.focus(target)
@@ -108,7 +109,7 @@ func (app *App) focusContent() {
 	}
 }
 
-// selectTab 再次选择当前标签时，取回键盘焦点，无需重新挂载。
+// selectTab 再次选择当前标签时，从分隔线取回键盘焦点，无需重新挂载。
 func (app *App) selectTab(item *tab) {
 	if app.session.layout.current() == item {
 		app.focusContent()

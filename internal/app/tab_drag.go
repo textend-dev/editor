@@ -53,3 +53,71 @@ func (app *App) sidebarDrop(list *ui.ListElement[*tab, *tab]) {
 		app.session.reorder(item, before)
 	})
 }
+
+// splitEdgeAt 只在其他标签的外侧 20% 范围内分屏。角落按横纵相对距离选择较近的一边。
+func splitEdgeAt(item, target *tab, bounds ui.Rect, at ui.Point) splitEdge {
+	if item == target {
+		return noSplit
+	}
+	x := (at.X - bounds.X) / bounds.W
+	y := (at.Y - bounds.Y) / bounds.H
+	nearest := min(x, 1-x, y, 1-y)
+
+	switch {
+	case nearest > 0.2:
+		return noSplit
+	case nearest == x:
+		return splitLeft
+	case nearest == 1-x:
+		return splitRight
+	case nearest == y:
+		return splitTop
+	default:
+		return splitBottom
+	}
+}
+
+// paneDrop 预览和松手共用落点规则。整区高亮时聚焦标签，半区高亮时分屏。
+func (app *App) paneDrop(area ui.Element, target *tab) {
+	var isOver bool
+	var preview splitEdge
+	area.OnDragOver(func(_ *tab, over bool) {
+		isOver = over
+		area.Repaint()
+	})
+	area.OnDragMove(func(item *tab, at ui.Point) {
+		if edge := splitEdgeAt(item, target, area.Bounds(), at); edge != preview {
+			preview = edge
+			area.Repaint()
+		}
+	})
+	area.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+		if !isOver {
+			return
+		}
+		switch preview {
+		case splitLeft, splitRight:
+			bounds.W /= 2
+
+			if preview == splitRight {
+				bounds.X += bounds.W
+			}
+		case splitTop, splitBottom:
+			bounds.H /= 2
+
+			if preview == splitBottom {
+				bounds.Y += bounds.H
+			}
+		}
+		painter.Fill(bounds, style.Palette.Accent.Alpha(0.16), 0)
+	})
+	area.OnDrop(func(item *tab, at ui.Point) {
+		edge := splitEdgeAt(item, target, area.Bounds(), at)
+
+		if edge == noSplit {
+			app.selectTab(item)
+		} else if app.session.layout.split(item, target, edge) {
+			app.session.notify()
+		}
+	})
+}

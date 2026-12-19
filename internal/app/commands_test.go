@@ -407,3 +407,36 @@ func TestPaletteExactLineEnding(t *testing.T) {
 		t.Fatalf("line-ending cr followed by two Tabs: got %q, want CRLF", got)
 	}
 }
+
+// TestPaletteTargetsFocusedTab 验证聚焦非文本页时，保留关闭命令且不借用邻近文档。
+func TestPaletteTargetsFocusedTab(t *testing.T) {
+	app, _ := newTestApp(t)
+	layout := &app.session.layout
+	textTab := layout.current()
+	textTab.document().Editor.Buffer.Set("untouched")
+	pageTab := &tab{id: "page", content: splitTestPage{}}
+	layout.add(pageTab)
+	layout.split(pageTab, textTab, splitRight)
+	state := app.paletteContext()
+
+	if state.hasDocument || !state.hasTab {
+		t.Fatalf("wrong palette context for a page beside a document: %+v", state)
+	}
+	for _, spec := range app.commandSpecs(state) {
+		switch spec.Name {
+		case "save", "save-as", "find", "replace", "line-ending", "reopen-encoding", "save-encoding":
+			if spec.IsEnabled {
+				t.Errorf("unexpected document command %q for a page", spec.Name)
+			}
+		case "close-tab", "close-below", "close-others", "close-all":
+			if !spec.IsEnabled {
+				t.Errorf("missing tab command %q", spec.Name)
+			}
+		}
+	}
+	closeTab := app.resolvePalette("close-tab", state).Items[0]
+
+	if err := closeTab.Run(nil); err != nil || layout.current() != textTab || textTab.document().Editor.Buffer.String() != "untouched" {
+		t.Fatalf("closing the non-text page changed the neighboring document: %v", err)
+	}
+}
