@@ -1,7 +1,7 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xueelf/textend/internal/text"
 )
@@ -20,20 +20,20 @@ var eolOptions = []eolOption{
 }
 
 // toggleStatusPicker 切换状态栏的编码或行尾弹窗，只允许为可编辑文档打开。
-func (a *App) toggleStatusPicker(kind overlayKind) {
-	if a.overlaySignal.Peek() == kind {
-		a.closeOverlay()
+func (app *App) toggleStatusPicker(kind overlayKind) {
+	if app.overlaySignal.Peek() == kind {
+		app.closeOverlay()
 		return
 	}
-	if doc := a.documents.Active(); doc != nil && !doc.Editor.ReadOnly {
-		a.overlaySignal.Set(kind)
+	if doc := app.session.Active(); doc != nil && !doc.Editor.ReadOnly {
+		app.overlaySignal.Set(kind)
 	}
 }
 
 // closeOverlay 关闭浮层并回滚未提交的主题预览。
-func (a *App) closeOverlay() {
-	a.overlaySignal.Set(overlayNone)
-	a.applyThemeVariant(a.committedThemeID())
+func (app *App) closeOverlay() {
+	app.overlaySignal.Set(overlayNone)
+	app.applyThemeVariant(app.committedThemeID())
 }
 
 // revealOverlayRow 将键盘选中的行滚入补全栏或编码列表的视口。
@@ -46,19 +46,19 @@ func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 }
 
 // attachPicker 在状态项左上方按零间距打开选择器。
-func (a *App) attachPicker(anchor ui.Element, label string, width int, build func(ui.Element)) {
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: s.Start, EdgeMargin: -1}, func(panel ui.Element) {
+func (app *App) attachPicker(anchor ui.Element, label string, width int, build func(ui.Element)) {
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: -1}, func(panel ui.Element) {
 		panel.KeepFocus().Role(ui.RoleDialog).Label(label).
-			OnPressOutside(a.closeOverlay).
-			OverlayShortcut(0, ui.KeyEscape, a.closeOverlay).
-			Style(s.Width(width), s.Padding(0), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+			OnPressOutside(app.closeOverlay).
+			OverlayShortcut(0, ui.KeyEscape, app.closeOverlay).
+			Style(style.Width(width), style.Padding(0), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 		build(panel)
 	})
 }
 
 // renderEOLPicker 绘制无内边距的行尾选择器。
-func (a *App) renderEOLPicker(anchor ui.Element) {
-	doc := a.documents.Active()
+func (app *App) renderEOLPicker(anchor ui.Element) {
+	doc := app.session.Active()
 	currentLabel := text.LineEndingLabel(doc.Editor.Buffer)
 	initial := 0
 	for index, option := range eolOptions {
@@ -69,11 +69,11 @@ func (a *App) renderEOLPicker(anchor ui.Element) {
 	}
 	selected := ui.NewSignal(initial)
 	apply := func(index int) {
-		a.applyLineEnding(doc, eolOptions[index].Ending)
-		a.closeOverlay()
+		app.applyLineEnding(doc, eolOptions[index].Ending)
+		app.closeOverlay()
 	}
 
-	a.attachPicker(anchor, "Line endings", 144, func(panel ui.Element) {
+	app.attachPicker(anchor, "Line endings", 144, func(panel ui.Element) {
 		// 打开时接收键盘导航，关闭时把焦点交回编辑器。
 		panel.Focusable().AutoFocus().OverlayShortcut(0, ui.KeyDown, func() {
 			advancePickerRow(selected, len(eolOptions), 1)
@@ -91,11 +91,11 @@ func (a *App) renderEOLPicker(anchor ui.Element) {
 }
 
 // renderEncodingPicker 绘制无内边距的编码选择器。
-func (a *App) renderEncodingPicker(anchor ui.Element) {
-	currentLabel := text.EncodingLabel(a.documents.Active())
-	all := text.Encodings()
+func (app *App) renderEncodingPicker(anchor ui.Element) {
+	currentLabel := text.EncodingLabel(app.session.Active())
+	encodings := text.Encodings()
 	initial := 0
-	for index, encoding := range all {
+	for index, encoding := range encodings {
 		if encoding.ID == currentLabel {
 			initial = index
 			break
@@ -105,8 +105,8 @@ func (a *App) renderEncodingPicker(anchor ui.Element) {
 	selected := ui.NewSignal(initial)
 	matches := ui.NewMemoFunc(func() []text.EncodingInfo {
 		filter := query.Get()
-		filtered := make([]text.EncodingInfo, 0, len(all))
-		for _, encoding := range all {
+		filtered := make([]text.EncodingInfo, 0, len(encodings))
+		for _, encoding := range encodings {
 			if encoding.Matches(filter) {
 				filtered = append(filtered, encoding)
 			}
@@ -114,16 +114,16 @@ func (a *App) renderEncodingPicker(anchor ui.Element) {
 		return filtered
 	}, nil)
 	apply := func(encodingID string) {
-		a.closeOverlay()
-		_ = a.applyEncoding(nil, false, encodingID)
-		a.invalidateWindow()
+		app.closeOverlay()
+		_ = app.applyEncoding(nil, false, encodingID)
+		app.invalidateWindow()
 	}
 
-	a.attachPicker(anchor, "Reopen as", 204, func(panel ui.Element) {
+	app.attachPicker(anchor, "Reopen as", 204, func(panel ui.Element) {
 		panel.Children(func() {
 			ui.Row().Style(
-				s.Height(tabRowHeight), s.Width(s.Fill), s.Padding(0, tabLabelPadding), s.Align(s.Center),
-				s.Background(s.Palette.Background), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+				style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Align(style.Center),
+				style.Background(style.Palette.Background), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
 				ui.TextInputBase(query).Placeholder("Search encodings…").OnChange(func() {
 					selected.Set(0)
@@ -145,10 +145,10 @@ func (a *App) renderEncodingPicker(anchor ui.Element) {
 						return false
 					}
 					return true
-				}).Label("Search encodings…").AutoFocus().Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.Text))
+				}).Label("Search encodings…").AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
 			})
 
-			ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.MaxHeight(240), s.Padding(0)).Children(func() {
+			ui.ScrollView().Scrollbars(false).Style(style.Width(style.Fill), style.MaxHeight(240), style.Padding(0)).Children(func() {
 				ui.Dynamic(func() {
 					options := matches.Get()
 					rows := make([]ui.Element, len(options))
@@ -172,40 +172,40 @@ func advancePickerRow(selected *ui.Signal[int], count, delta int) {
 
 // pickerRow 绘制编码或行尾选择器中的 30px 整行项。
 func pickerRow(name, description string, isActive bool, isSelected func() bool, onClick func()) ui.Element {
-	background := s.Background(func() s.Color {
+	background := style.Background(func() style.Color {
 		switch {
 		case isActive:
-			return s.Palette.Background
+			return style.Palette.Background
 		case isSelected():
-			return s.Palette.SurfaceHover
+			return style.Palette.SurfaceHover
 		default:
-			return s.Palette.Surface
+			return style.Palette.Surface
 		}
 	})
-	textColor := s.TextColor(func() s.Color {
+	textColor := style.TextColor(func() style.Color {
 		switch {
 		case isActive:
-			return s.Palette.Accent
+			return style.Palette.Accent
 		case isSelected():
-			return s.Palette.Text
+			return style.Palette.Text
 		default:
-			return s.Palette.TextMuted
+			return style.Palette.TextMuted
 		}
 	})
-	attrs := []s.Attr{
-		s.Height(tabRowHeight), s.Width(s.Fill), s.Padding(0, tabLabelPadding), s.Gap(8),
-		s.Align(s.Center), s.Cursor(s.CursorPointer), background, textColor,
+	attrs := []style.Attr{
+		style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(8),
+		style.Align(style.Center), style.Cursor(style.CursorPointer), background, textColor,
 	}
-	metaColor, metaOpacity := s.Palette.TextMuted, float32(1)
+	metaColor, metaOpacity := style.Palette.TextMuted, float32(1)
 	if isActive {
-		metaColor, metaOpacity = s.Palette.Accent, 0.85
+		metaColor, metaOpacity = style.Palette.Accent, 0.85
 	} else {
-		attrs = append(attrs, s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
+		attrs = append(attrs, style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text)))
 	}
 	return ui.Row().OnClick(onClick).Style(attrs...).Children(func() {
-		ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.FontSize(12))
+		ui.Text(name).Style(style.SingleLine(true), style.Grow(1), style.FontSize(12))
 		if description != "" {
-			ui.Text(description).Style(s.SingleLine(true), s.FontSize(11), s.TextColor(metaColor), s.Opacity(metaOpacity))
+			ui.Text(description).Style(style.SingleLine(true), style.FontSize(11), style.TextColor(metaColor), style.Opacity(metaOpacity))
 		}
 	})
 }

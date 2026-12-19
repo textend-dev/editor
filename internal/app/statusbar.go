@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xueelf/textend/internal/text"
 )
@@ -14,37 +14,37 @@ const statusBarHeight = 30
 var iconChevronDown = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>`))
 
 // statusBar 绘制 30px 的核心状态区。
-func (a *App) statusBar() {
+func (app *App) statusBar() {
 	ui.Row().KeepFocus().Style(
-		s.Height(statusBarHeight), s.Width(s.Fill), s.Padding(0, 8), s.Gap(4), s.Align(s.Center),
-		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+		style.Height(statusBarHeight), style.Width(style.Fill), style.Padding(0, 8), style.Gap(4), style.Align(style.Center),
+		style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 	).Children(func() {
-		ui.Box().Style(s.Grow(1))
+		ui.Box().Style(style.Grow(1))
 		ui.Show(func() bool {
-			a.documentRevision.Get()
-			return a.documents.Active() != nil
-		}, a.statusItems)
+			app.documentRevision.Get()
+			return app.session.Active() != nil
+		}, app.statusItems)
 	})
 }
 
 // statusItems 绑定当前标签的编辑状态，并保留编码和行尾弹窗的锚点。
-func (a *App) statusItems() {
+func (app *App) statusItems() {
 	statusStaticItem(func() string {
-		a.documentRevision.Get()
-		doc := a.documents.Active()
+		app.documentRevision.Get()
+		doc := app.session.Active()
 		if doc == nil {
 			return ""
 		}
-		pos := doc.Editor.CursorPos()
-		return fmt.Sprintf("Ln %d, Col %d", pos.Line+1, pos.Col+1)
+		cursor := doc.Editor.CursorPos()
+		return fmt.Sprintf("Ln %d, Col %d", cursor.Line+1, cursor.Col+1)
 	})
 	encoding := func() string {
-		a.documentRevision.Get()
-		return text.EncodingLabel(a.documents.Active())
+		app.documentRevision.Get()
+		return text.EncodingLabel(app.session.Active())
 	}
 	eol := ui.NewMemo(func() string {
-		a.documentRevision.Get()
-		doc := a.documents.Active()
+		app.documentRevision.Get()
+		doc := app.session.Active()
 		if doc == nil {
 			return ""
 		}
@@ -52,14 +52,14 @@ func (a *App) statusItems() {
 		return text.LineEndingLabel(doc.Editor.Buffer)
 	})
 	encodingAnchor := statusActionItem(encoding, func() bool { return false },
-		func() bool { return a.overlaySignal.Get() == overlayEncoding },
-		func() { a.toggleStatusPicker(overlayEncoding) })
+		func() bool { return app.overlaySignal.Get() == overlayEncoding },
+		func() { app.toggleStatusPicker(overlayEncoding) })
 	eolAnchor := statusActionItem(eol.Get, func() bool { return eol.Get() == "Mixed" },
-		func() bool { return a.overlaySignal.Get() == overlayEOL },
-		func() { a.toggleStatusPicker(overlayEOL) })
+		func() bool { return app.overlaySignal.Get() == overlayEOL },
+		func() { app.toggleStatusPicker(overlayEOL) })
 
-	ui.Show(func() bool { return a.overlaySignal.Get() == overlayEOL }, func() { a.renderEOLPicker(eolAnchor) })
-	ui.Show(func() bool { return a.overlaySignal.Get() == overlayEncoding }, func() { a.renderEncodingPicker(encodingAnchor) })
+	ui.Show(func() bool { return app.overlaySignal.Get() == overlayEOL }, func() { app.renderEOLPicker(eolAnchor) })
+	ui.Show(func() bool { return app.overlaySignal.Get() == overlayEncoding }, func() { app.renderEncodingPicker(encodingAnchor) })
 
 	statusStaticItem(fmt.Sprintf("Spaces: %d", defaultTabSize))
 	statusStaticItem("Plain Text")
@@ -67,30 +67,30 @@ func (a *App) statusItems() {
 
 // statusStaticItem 绘制静态不可点击的状态栏项。
 func statusStaticItem[V ui.StringValue](label V) {
-	ui.Row().Style(s.Height(s.Fill), s.Padding(0, 8), s.Align(s.Center)).Children(func() {
-		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(style.Height(style.Fill), style.Padding(0, 8), style.Align(style.Center)).Children(func() {
+		ui.Text(label).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 // statusActionItem 绘制带下拉箭头的状态栏项，主题配色与标签栏统一。
 func statusActionItem(label func() string, hasAccent, isSelected func() bool, onClick func()) ui.Element {
 	return ui.Row().Label(label).OnClick(onClick).Style(
-		s.Height(s.Fill), s.Align(s.Center), s.Gap(3), s.Padding(0, 8), s.Cursor(s.CursorPointer),
-		s.Dynamic(func() s.Attr {
-			foreground, hover := s.Palette.TextMuted, s.Palette.Text
-			background, hoverBackground := s.Transparent, s.Palette.SurfaceHover
+		style.Height(style.Fill), style.Align(style.Center), style.Gap(3), style.Padding(0, 8), style.Cursor(style.CursorPointer),
+		style.Dynamic(func() style.Attr {
+			foreground, hover := style.Palette.TextMuted, style.Palette.Text
+			background, hoverBackground := style.Transparent, style.Palette.SurfaceHover
 			if isSelected() {
-				foreground = s.Palette.Text
-				background, hoverBackground = s.Palette.Background, s.Palette.Background
+				foreground = style.Palette.Text
+				background, hoverBackground = style.Palette.Background, style.Palette.Background
 			}
 			if hasAccent() {
-				foreground, hover = s.Palette.Accent, s.Palette.Accent
+				foreground, hover = style.Palette.Accent, style.Palette.Accent
 			}
-			return s.Of(s.TextColor(foreground), s.Background(background),
-				s.Hover(s.Background(hoverBackground), s.TextColor(hover)))
+			return style.Of(style.TextColor(foreground), style.Background(background),
+				style.Hover(style.Background(hoverBackground), style.TextColor(hover)))
 		}),
 	).Children(func() {
-		ui.Text(label).Style(s.FontSize(11))
-		ui.Icon(iconChevronDown).Style(s.Width(10), s.Height(10))
+		ui.Text(label).Style(style.FontSize(11))
+		ui.Icon(iconChevronDown).Style(style.Width(10), style.Height(10))
 	})
 }

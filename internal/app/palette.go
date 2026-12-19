@@ -3,27 +3,27 @@ package app
 import (
 	"math"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // openPalette 打开底部命令栏。
-func (a *App) openPalette() {
-	a.overlaySignal.Set(overlayPalette)
+func (app *App) openPalette() {
+	app.overlaySignal.Set(overlayPalette)
 }
 
 // renderPalette 在状态栏位置显示命令输入框，补全列表位于它上方。
 // Tab 预览只改输入框和选中项。手动输入才更新过滤词。
-func (a *App) renderPalette() {
+func (app *App) renderPalette() {
 	query := ui.NewSignal("")
 	filter := ui.NewSignal("")
 	selected := ui.NewSignal(-1)
 	context := ui.NewMemo(func() paletteContext {
-		a.documentRevision.Get()
-		return a.paletteContext()
+		app.documentRevision.Get()
+		return app.paletteContext()
 	})
 	matches := ui.NewMemoFunc(func() paletteResolution {
-		return a.resolvePalette(filter.Get(), context.Get())
+		return app.resolvePalette(filter.Get(), context.Get())
 	}, nil)
 	var input *ui.TextInputElement
 	isReplacingQuery := false
@@ -43,18 +43,22 @@ func (a *App) renderPalette() {
 	}
 	advance := func(delta int) {
 		resolution := matches.Peek()
+
 		if count := len(resolution.Items); count > 0 {
 			index := selected.Peek()
+
 			if index < 0 && delta == -1 {
 				index = 0
 			}
 			index = (index + delta + count) % count
 			selected.Set(index)
 			item := resolution.Items[index]
+
 			if item.Preview != nil {
 				item.Preview()
 			}
 			text := item.Label
+
 			if resolution.Command != "" {
 				text = resolution.Command + " " + text
 			}
@@ -69,6 +73,7 @@ func (a *App) renderPalette() {
 			index = 0
 		}
 		item := resolution.Items[index]
+
 		if item.HasArgs {
 			text := item.Label + " "
 			replaceQuery(text)
@@ -76,7 +81,7 @@ func (a *App) renderPalette() {
 			return
 		}
 		if item.Run != nil && item.Run(nil) == nil {
-			a.closeOverlay()
+			app.closeOverlay()
 		}
 	}
 	handleKey := func(key ui.TextKey) bool {
@@ -96,12 +101,13 @@ func (a *App) renderPalette() {
 		case key.Key == ui.KeyEnter:
 			index := selected.Peek()
 			resolution := matches.Peek()
+
 			if index < 0 && key.Text() != filter.Peek() {
-				resolution = a.resolvePalette(key.Text(), context.Peek())
+				resolution = app.resolvePalette(key.Text(), context.Peek())
 			}
 			executeOrDrill(resolution, index)
 		case key.Key == ui.KeyEscape:
-			a.closeOverlay()
+			app.closeOverlay()
 		default:
 			return false
 		}
@@ -112,31 +118,32 @@ func (a *App) renderPalette() {
 	ui.Column().TabStop(false).KeepFocus().
 		Role(ui.RoleDialog).
 		Label("Command palette").
-		OnPressOutside(a.closeOverlay).
-		OverlayShortcut(0, ui.KeyEscape, a.closeOverlay).
-		Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0)).
+		OnPressOutside(app.closeOverlay).
+		OverlayShortcut(0, ui.KeyEscape, app.closeOverlay).
+		Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)).
 		Children(func() {
 			description := ui.NewMemo(func() string {
 				return matches.Get().description(selected.Get())
 			})
 			ui.Show(func() bool { return description.Get() != "" }, func() {
 				ui.Row().Style(
-					s.Height(28), s.Padding(0, 10), s.Align(s.Center),
-					s.Background(s.Palette.Background), s.BorderWidth(1, 1, 0, 0), s.BorderColor(s.Palette.Border),
+					style.Height(28), style.Padding(0, 10), style.Align(style.Center),
+					style.Background(style.Palette.Background), style.BorderWidth(1, 1, 0, 0), style.BorderColor(style.Palette.Border),
 				).Children(func() {
-					ui.Text(description).Style(s.SingleLine(true), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					ui.Text(description).Style(style.SingleLine(true), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 
 			ui.Dynamic(func() {
 				resolution := matches.Get()
+
 				if len(resolution.Items) == 0 {
 					return
 				}
 				rows := make([]ui.Element, len(resolution.Items))
 				ui.ScrollView().Scrollbars(false).Style(
-					s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Height(tabRowHeight), s.Width(s.Fill),
-					s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+					style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(tabRowHeight), style.Width(style.Fill),
+					style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 				).Children(func() {
 					for index, item := range resolution.Items {
 						rows[index] = paletteRow(item, func() bool { return selected.Get() == index }, func() {
@@ -148,48 +155,49 @@ func (a *App) renderPalette() {
 			})
 
 			ui.Row().Style(
-				s.Height(statusBarHeight), s.Width(s.Fill), s.Padding(0, tabLabelPadding), s.Gap(6), s.Align(s.Center),
-				s.Background(s.Palette.Background), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+				style.Height(statusBarHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(6), style.Align(style.Center),
+				style.Background(style.Palette.Background), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
-				ui.Text(">").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+				ui.Text(">").Style(style.FontSize(12), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Accent))
 				input = ui.TextInputBase(query).Placeholder("Type a command…").OnTextKey(handleKey).OnChange(func() {
 					if isReplacingQuery {
 						return
 					}
 					setFilter(query.Peek())
-					a.applyThemeVariant(a.committedThemeID())
+					app.applyThemeVariant(app.committedThemeID())
 				})
-				input.Label("Command palette query").AutoFocus().Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.Text))
+				input.Label("Command palette query").AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
 			})
 		})
 }
 
 // paletteRow 绘制命令补全栏中的单行候选项。
-func paletteRow(item paletteCell, isSelected func() bool, onClick func()) ui.Element {
-	textColor := s.TextColor(func() s.Color {
+func paletteRow(item paletteItem, isSelected func() bool, onClick func()) ui.Element {
+	textColor := style.TextColor(func() style.Color {
 		switch {
 		case item.IsActive:
-			return s.Palette.Accent
+			return style.Palette.Accent
 		case isSelected():
-			return s.Palette.Text
+			return style.Palette.Text
 		default:
-			return s.Palette.TextMuted
+			return style.Palette.TextMuted
 		}
 	})
-	hover := s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))
+	hover := style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text))
+
 	if item.IsActive {
-		hover = s.Hover(s.Background(s.Palette.SurfaceHover))
+		hover = style.Hover(style.Background(style.Palette.SurfaceHover))
 	}
 
 	return ui.Row().OnClick(onClick).Style(
-		s.Height(tabRowHeight), s.Shrink(0), s.Padding(0, 10), s.Align(s.Center), s.Cursor(s.CursorPointer),
-		s.Background(func() s.Color {
+		style.Height(tabRowHeight), style.Shrink(0), style.Padding(0, 10), style.Align(style.Center), style.Cursor(style.CursorPointer),
+		style.Background(func() style.Color {
 			if isSelected() {
-				return s.Palette.SurfaceHover
+				return style.Palette.SurfaceHover
 			}
-			return s.Palette.Surface
+			return style.Palette.Surface
 		}), textColor, hover,
 	).Children(func() {
-		ui.Text(item.Label).Style(s.SingleLine(true), s.FontSize(12))
+		ui.Text(item.Label).Style(style.SingleLine(true), style.FontSize(12))
 	})
 }

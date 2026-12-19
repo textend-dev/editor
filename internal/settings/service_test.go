@@ -31,7 +31,7 @@ func TestLoadUsesNestedSettingsAndNotifiesOnce(t *testing.T) {
 	expected.Editor.NoScrollPastEnd = true
 	expected.Files.HotExit = "off"
 	changes := 0
-	service.OnDidChange(func(previous, current Config) {
+	service.OnChange(func(previous, current Config) {
 		changes++
 		if previous != initial || current != expected {
 			t.Errorf("change = (%+v, %+v), want (%+v, %+v)", previous, current, initial, expected)
@@ -106,7 +106,7 @@ func TestSetThemePreservesDiskAndBufferBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var themes []string
-	service.OnDidChange(func(_, current Config) { themes = append(themes, current.Theme) })
+	service.OnChange(func(_, current Config) { themes = append(themes, current.Theme) })
 	expectedDisk := "\ufeff{\r\n\t\"unknown\":[1,{\"a\":\"x,y\"}],\r\n\t\"theme\" : \"ayu-dark\"\r\n}\r\n"
 	if err := service.SetTheme("ayu-dark"); err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestSettingsWritesPreserveDanglingSymlink(t *testing.T) {
 }
 
 func TestThemeEditKeepsOriginalJSON(t *testing.T) {
-	for _, tc := range []struct{ name, input, expected string }{
+	for _, testCase := range []struct{ name, input, expected string }{
 		{"compact insertion", `{"list":[1,{"a":"x,y"}]}`, `{"list":[1,{"a":"x,y"}],"theme":"ayu-dark"}`},
 		{"duplicate key", `{"theme":"ayu-light","th\u0065me": "ayu-mirage"}`, `{"theme":"ayu-light","th\u0065me": "ayu-dark"}`},
 		{"multiline insertion", "{\r\n\t\"tabs\":{\"width\":180}\r\n}\r\n", "{\r\n\t\"tabs\":{\"width\":180},\r\n\t\"theme\": \"ayu-dark\"\r\n}\r\n"},
@@ -185,13 +185,13 @@ func TestThemeEditKeepsOriginalJSON(t *testing.T) {
 		{"empty multiline", "{\r\n\t}\r\n", "{\r\n\t  \"theme\": \"ayu-dark\"\r\n\t}\r\n"},
 		{"compact empty spaces", "{ }", "{\"theme\":\"ayu-dark\" }"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			edit, err := themeEdit(tc.input, "ayu-dark")
+		t.Run(testCase.name, func(t *testing.T) {
+			edit, err := themeEdit(testCase.input, "ayu-dark")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if actual := tc.input[:edit.Start] + edit.Text + tc.input[edit.End:]; actual != tc.expected {
-				t.Errorf("patched = %q, want %q", actual, tc.expected)
+			if actual := testCase.input[:edit.Start] + edit.Text + testCase.input[edit.End:]; actual != testCase.expected {
+				t.Errorf("patched = %q, want %q", actual, testCase.expected)
 			}
 		})
 	}

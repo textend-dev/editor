@@ -62,29 +62,29 @@ func New(defaultTheme string, themeIDs []string) *Service {
 }
 
 // SetPath 设置 settings.json 的位置。
-func (s *Service) SetPath(path string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.path = path
+func (service *Service) SetPath(path string) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.path = path
 }
 
 // FilePath 返回 settings.json 的位置。
-func (s *Service) FilePath() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.path
+func (service *Service) FilePath() string {
+	service.mu.RLock()
+	defer service.mu.RUnlock()
+	return service.path
 }
 
 // Current 返回当前生效设置的一份快照。
-func (s *Service) Current() Config {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.current
+func (service *Service) Current() Config {
+	service.mu.RLock()
+	defer service.mu.RUnlock()
+	return service.current
 }
 
 // Load 读取嵌套设置。单个字段无效时使用默认值，根对象无效时保留当前配置。
-func (s *Service) Load() error {
-	path := s.FilePath()
+func (service *Service) Load() error {
+	path := service.FilePath()
 	data, _, err := fileio.ReadRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -104,8 +104,8 @@ func (s *Service) Load() error {
 	_ = json.Unmarshal(root["tabs"], &tabs)
 	_ = json.Unmarshal(root["editor"], &editor)
 	_ = json.Unmarshal(root["files"], &files)
-	current := s.defaults
-	current.Theme = enumValue(root["theme"], current.Theme, s.themeIDs...)
+	current := service.defaults
+	current.Theme = enumValue(root["theme"], current.Theme, service.themeIDs...)
 	current.Tabs.Position = enumValue(tabs["position"], current.Tabs.Position, "left", "right")
 	current.Editor.LineNumbers = enumValue(editor["lineNumbers"], current.Editor.LineNumbers, "on", "relative", "off")
 	current.Files.HotExit = enumValue(files["hotExit"], current.Files.HotExit, "onExit", "onExitAndWindowClose", "off")
@@ -115,7 +115,7 @@ func (s *Service) Load() error {
 	}
 	_ = json.Unmarshal(editor["noScrollPastEnd"], &current.Editor.NoScrollPastEnd)
 
-	s.setCurrent(current)
+	service.setCurrent(current)
 	return nil
 }
 
@@ -129,8 +129,8 @@ func enumValue(raw json.RawMessage, fallback string, options ...string) string {
 }
 
 // EnsureFile 在 settings.json 缺失时写入一份规范 JSON；已有文件不改。
-func (s *Service) EnsureFile() error {
-	path, err := s.writeTarget()
+func (service *Service) EnsureFile() error {
+	path, err := service.writeTarget()
 	if err != nil {
 		return err
 	}
@@ -139,42 +139,42 @@ func (s *Service) EnsureFile() error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("settings: stat %q: %w", path, err)
 	}
-	data, err := canonical(s.Current())
+	data, err := canonical(service.Current())
 	if err != nil {
 		return err
 	}
-	return writeSettingsAtomic(path, data)
+	return writeAtomic(path, data)
 }
 
 // CanRestoreDefaults 判断当前设置路径是否允许替换为默认值。
-func (s *Service) CanRestoreDefaults() bool {
-	_, err := fileio.StatRegular(s.FilePath())
+func (service *Service) CanRestoreDefaults() bool {
+	_, err := fileio.StatRegular(service.FilePath())
 	return err == nil
 }
 
 // RestoreDefaults 原子替换已有设置文件，并在写入成功后应用默认值。
-func (s *Service) RestoreDefaults() error {
-	path, err := s.writeTarget()
+func (service *Service) RestoreDefaults() error {
+	path, err := service.writeTarget()
 	if err != nil {
 		return err
 	}
 	if _, err := fileio.StatRegular(path); err != nil {
 		return fmt.Errorf("settings: replace %q: %w", path, err)
 	}
-	data, err := canonical(s.defaults)
+	data, err := canonical(service.defaults)
 	if err != nil {
 		return err
 	}
-	if err := writeSettingsAtomic(path, data); err != nil {
+	if err := writeAtomic(path, data); err != nil {
 		return err
 	}
-	s.setCurrent(s.defaults)
+	service.setCurrent(service.defaults)
 	return nil
 }
 
 // SetTheme 只改写未打开的设置文件中的 theme，写盘成功后更新内存。
-func (s *Service) SetTheme(id string) error {
-	path, err := s.writeTarget()
+func (service *Service) SetTheme(id string) error {
+	path, err := service.writeTarget()
 	if err != nil {
 		return err
 	}
@@ -183,22 +183,22 @@ func (s *Service) SetTheme(id string) error {
 		return fmt.Errorf("settings: read %q: %w", path, err)
 	}
 	text := string(data)
-	edit, err := s.ThemeEdit(text, id)
+	edit, err := service.ThemeEdit(text, id)
 	if err != nil {
 		return err
 	}
 	if edit.Changes(text) {
-		if err := writeSettingsAtomic(path, []byte(edit.apply(text))); err != nil {
+		if err := writeAtomic(path, []byte(edit.apply(text))); err != nil {
 			return err
 		}
 	}
-	s.ApplyTheme(id)
+	service.ApplyTheme(id)
 	return nil
 }
 
 // ThemeEdit 根据设置文本生成一次主题范围编辑。
-func (s *Service) ThemeEdit(text, id string) (TextEdit, error) {
-	if !slices.Contains(s.themeIDs, id) {
+func (service *Service) ThemeEdit(text, id string) (TextEdit, error) {
+	if !slices.Contains(service.themeIDs, id) {
 		return TextEdit{}, fmt.Errorf("settings: unknown theme %q", id)
 	}
 	body, hasBOM := strings.CutPrefix(text, jsonUTF8BOM)
@@ -206,7 +206,7 @@ func (s *Service) ThemeEdit(text, id string) (TextEdit, error) {
 		return themeEdit(text, id)
 	}
 	// 空文件直接用当前配置和新主题生成正文，保留已有的 BOM。
-	config := s.Current()
+	config := service.Current()
 	config.Theme = id
 	data, err := canonical(config)
 	if err != nil {
@@ -220,41 +220,41 @@ func (s *Service) ThemeEdit(text, id string) (TextEdit, error) {
 }
 
 // ApplyTheme 更新已验证的主题，并保留其余已加载的设置。
-func (s *Service) ApplyTheme(id string) {
-	s.mu.Lock()
-	previous := s.current
-	s.current.Theme = id
-	current := s.current
-	s.mu.Unlock()
-	s.notify(previous, current)
+func (service *Service) ApplyTheme(id string) {
+	service.mu.Lock()
+	previous := service.current
+	service.current.Theme = id
+	current := service.current
+	service.mu.Unlock()
+	service.notify(previous, current)
 }
 
 // setCurrent 替换生效配置，并在锁外通知订阅者。
-func (s *Service) setCurrent(current Config) {
-	s.mu.Lock()
-	previous := s.current
-	s.current = current
-	s.mu.Unlock()
-	s.notify(previous, current)
+func (service *Service) setCurrent(current Config) {
+	service.mu.Lock()
+	previous := service.current
+	service.current = current
+	service.mu.Unlock()
+	service.notify(previous, current)
 }
 
-// OnDidChange 在生效配置改变后通知一次，回调在锁外执行。
-func (s *Service) OnDidChange(fn func(previous, current Config)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.changed = append(s.changed, fn)
+// OnChange 在生效配置改变后通知一次，回调在锁外执行。
+func (service *Service) OnChange(onChange func(previous, current Config)) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.changed = append(service.changed, onChange)
 }
 
 // notify 通知订阅者已提交的配置变化。
-func (s *Service) notify(previous, current Config) {
+func (service *Service) notify(previous, current Config) {
 	if previous == current {
 		return
 	}
-	s.mu.RLock()
-	listeners := slices.Clone(s.changed)
-	s.mu.RUnlock()
-	for _, fn := range listeners {
-		fn(previous, current)
+	service.mu.RLock()
+	listeners := slices.Clone(service.changed)
+	service.mu.RUnlock()
+	for _, onChange := range listeners {
+		onChange(previous, current)
 	}
 }
 
@@ -268,8 +268,8 @@ func canonical(config Config) ([]byte, error) {
 }
 
 // writeTarget 解析一次 settings.json，后续读取和写入使用同一个文件。
-func (s *Service) writeTarget() (string, error) {
-	path := s.FilePath()
+func (service *Service) writeTarget() (string, error) {
+	path := service.FilePath()
 	target, err := fileio.ResolveTarget(path)
 	if err != nil {
 		return "", fmt.Errorf("settings: resolve %q: %w", path, err)
@@ -277,8 +277,8 @@ func (s *Service) writeTarget() (string, error) {
 	return target, nil
 }
 
-// writeSettingsAtomic 创建应用设置目录，再原子写入 settings.json。
-func writeSettingsAtomic(path string, data []byte) error {
+// writeAtomic 创建应用设置目录，再原子写入 settings.json。
+func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("settings: create %q: %w", dir, err)

@@ -81,7 +81,7 @@ func New() *App {
 		app.updateSaveMenu()
 		app.checkActiveFile()
 	}
-	app.settings.OnDidChange(app.onSettingChanged)
+	app.settings.OnChange(app.onSettingChanged)
 	return app
 }
 

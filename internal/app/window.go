@@ -8,10 +8,10 @@ import (
 )
 
 // createWindow 创建窗口并挂上关闭监听；红叉后 Dock 重开也走这里。
-func (a *App) createWindow() {
-	mygo.Theme.SetSource(a.theme.Appearance)
-	mygo.App.SetMenu(a.menu())
-	a.window = mygo.NewWindow(mygo.WindowOptions{
+func (app *App) createWindow() {
+	mygo.Theme.SetSource(app.theme.Appearance)
+	mygo.App.SetMenu(app.menu())
+	app.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Textend",
 		Width:     1000,
 		Height:    700,
@@ -19,55 +19,56 @@ func (a *App) createWindow() {
 		MinHeight: 400,
 		StateKey:  "main",
 		Content: ui.View(func() {
-			a.View()
+			app.View()
 			if runtime.GOOS == "darwin" {
-				a.watchDockTabs()
+				app.watchDockTabs()
 			}
 		}),
 	})
-	a.updateTitle()
-	a.window.OnClose(func(e *mygo.CloseEvent) {
-		a.onWindowClose(e, runtime.GOOS != "darwin")
+	app.updateTitle()
+	app.window.OnClose(func(event *mygo.CloseEvent) {
+		app.onWindowClose(event, runtime.GOOS != "darwin")
 	})
-	a.window.OnClosed(a.onWindowClosed)
-	a.window.OnFocus(a.checkActiveFile)
-	a.checkActiveFile()
+	app.window.OnClosed(app.onWindowClosed)
+	app.window.OnFocus(app.checkActiveFile)
+	app.checkActiveFile()
 }
 
 // focusWindow 在重复启动或点击 Dock 时聚焦原窗口。仅在窗口已关闭时重建。
-func (a *App) focusWindow() {
-	if a.window == nil {
-		a.createWindow()
+func (app *App) focusWindow() {
+	if app.window == nil {
+		app.createWindow()
 	} else {
-		a.window.Restore()
+		app.window.Restore()
 	}
-	a.window.Focus()
+	app.window.Focus()
 }
 
 // onWindowClosed 清除已关闭的窗口。继续运行时准备从 Dock 重开。
-func (a *App) onWindowClosed() {
-	a.window = nil
-	if a.isQuitting {
+func (app *App) onWindowClosed() {
+	app.window = nil
+
+	if app.isQuitting {
 		return
 	}
-	a.closeOverlay()
-	a.isSessionHandled = false
-	if a.canHotExitOnWindowClose() && a.documents.Count() > 0 {
+	app.closeOverlay()
+	app.isSessionHandled = false
+	if app.canHotExitOnWindowClose() && app.session.Count() > 0 {
 		return
 	}
-	a.resetDocuments()
-	a.ensureTab()
+	app.resetDocuments()
+	app.ensureTab()
 }
 
 // updateTitle 将窗口标题更新为当前活动文件的完整路径；无路径 Untitled
 // 文档显示 Textend。
-func (a *App) updateTitle() {
-	if a.window == nil {
+func (app *App) updateTitle() {
+	if app.window == nil {
 		return
 	}
 	title := "Textend"
-	if doc := a.documents.Active(); doc != nil && doc.Path != "" {
+	if doc := app.session.Active(); doc != nil && doc.Path != "" {
 		title = doc.Path
 	}
-	a.window.SetTitle(title)
+	app.window.SetTitle(title)
 }
