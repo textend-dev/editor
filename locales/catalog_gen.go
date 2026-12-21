@@ -980,6 +980,18 @@ func (msgs Messages) ExtensionsDisabled() string {
 	return Catalog.Format(msgs.locale, "extensionsDisabled", nil)
 }
 
+// ExtensionsDownloadStats says "Monthly downloads: {monthly}\nWeekly downloads: {weekly}\nDependents: {dependents}"
+// in the language the app shows.
+func ExtensionsDownloadStats(monthly string, weekly string, dependents string) string {
+	return Catalog.Say("extensionsDownloadStats", map[string]any{"monthly": monthly, "weekly": weekly, "dependents": dependents})
+}
+
+// ExtensionsDownloadStats says "Monthly downloads: {monthly}\nWeekly downloads: {weekly}\nDependents: {dependents}"
+// in the language of msgs.
+func (msgs Messages) ExtensionsDownloadStats(monthly string, weekly string, dependents string) string {
+	return Catalog.Format(msgs.locale, "extensionsDownloadStats", map[string]any{"monthly": monthly, "weekly": weekly, "dependents": dependents})
+}
+
 // ExtensionsEmpty says "No extensions installed"
 // in the language the app shows.
 func ExtensionsEmpty() string {
@@ -1052,6 +1064,18 @@ func (msgs Messages) ExtensionsInstall() string {
 	return Catalog.Format(msgs.locale, "extensionsInstall", nil)
 }
 
+// ExtensionsInstallRelease says "Install"
+// in the language the app shows.
+func ExtensionsInstallRelease() string {
+	return Catalog.Say("extensionsInstallRelease", nil)
+}
+
+// ExtensionsInstallRelease says "Install"
+// in the language of msgs.
+func (msgs Messages) ExtensionsInstallRelease() string {
+	return Catalog.Format(msgs.locale, "extensionsInstallRelease", nil)
+}
+
 // ExtensionsInstalled says "Installed"
 // in the language the app shows.
 func ExtensionsInstalled() string {
@@ -1076,6 +1100,66 @@ func (msgs Messages) ExtensionsLoadDevelopment() string {
 	return Catalog.Format(msgs.locale, "extensionsLoadDevelopment", nil)
 }
 
+// ExtensionsLoading says "Loading extensions…"
+// in the language the app shows.
+func ExtensionsLoading() string {
+	return Catalog.Say("extensionsLoading", nil)
+}
+
+// ExtensionsLoading says "Loading extensions…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsLoading() string {
+	return Catalog.Format(msgs.locale, "extensionsLoading", nil)
+}
+
+// ExtensionsMarket says "Marketplace"
+// in the language the app shows.
+func ExtensionsMarket() string {
+	return Catalog.Say("extensionsMarket", nil)
+}
+
+// ExtensionsMarket says "Marketplace"
+// in the language of msgs.
+func (msgs Messages) ExtensionsMarket() string {
+	return Catalog.Format(msgs.locale, "extensionsMarket", nil)
+}
+
+// ExtensionsMarketCount says "{count, plural, one {# extension} other {# extensions}}"
+// in the language the app shows.
+func ExtensionsMarketCount(count int) string {
+	return Catalog.Say("extensionsMarketCount", map[string]any{"count": count})
+}
+
+// ExtensionsMarketCount says "{count, plural, one {# extension} other {# extensions}}"
+// in the language of msgs.
+func (msgs Messages) ExtensionsMarketCount(count int) string {
+	return Catalog.Format(msgs.locale, "extensionsMarketCount", map[string]any{"count": count})
+}
+
+// ExtensionsMarketError says "Couldn’t load extensions"
+// in the language the app shows.
+func ExtensionsMarketError() string {
+	return Catalog.Say("extensionsMarketError", nil)
+}
+
+// ExtensionsMarketError says "Couldn’t load extensions"
+// in the language of msgs.
+func (msgs Messages) ExtensionsMarketError() string {
+	return Catalog.Format(msgs.locale, "extensionsMarketError", nil)
+}
+
+// ExtensionsMarketSearch says "Search marketplace"
+// in the language the app shows.
+func ExtensionsMarketSearch() string {
+	return Catalog.Say("extensionsMarketSearch", nil)
+}
+
+// ExtensionsMarketSearch says "Search marketplace"
+// in the language of msgs.
+func (msgs Messages) ExtensionsMarketSearch() string {
+	return Catalog.Format(msgs.locale, "extensionsMarketSearch", nil)
+}
+
 // ExtensionsNoMatches says "No matching extensions"
 // in the language the app shows.
 func ExtensionsNoMatches() string {
@@ -1088,6 +1172,30 @@ func (msgs Messages) ExtensionsNoMatches() string {
 	return Catalog.Format(msgs.locale, "extensionsNoMatches", nil)
 }
 
+// ExtensionsReleaseDate says "Version {version} released {date}"
+// in the language the app shows.
+func ExtensionsReleaseDate(version string, date string) string {
+	return Catalog.Say("extensionsReleaseDate", map[string]any{"version": version, "date": date})
+}
+
+// ExtensionsReleaseDate says "Version {version} released {date}"
+// in the language of msgs.
+func (msgs Messages) ExtensionsReleaseDate(version string, date string) string {
+	return Catalog.Format(msgs.locale, "extensionsReleaseDate", map[string]any{"version": version, "date": date})
+}
+
+// ExtensionsRetry says "Retry"
+// in the language the app shows.
+func ExtensionsRetry() string {
+	return Catalog.Say("extensionsRetry", nil)
+}
+
+// ExtensionsRetry says "Retry"
+// in the language of msgs.
+func (msgs Messages) ExtensionsRetry() string {
+	return Catalog.Format(msgs.locale, "extensionsRetry", nil)
+}
+
 // ExtensionsSearch says "Search installed"
 // in the language the app shows.
 func ExtensionsSearch() string {
@@ -1098,6 +1206,90 @@ func ExtensionsSearch() string {
 // in the language of msgs.
 func (msgs Messages) ExtensionsSearch() string {
 	return Catalog.Format(msgs.locale, "extensionsSearch", nil)
+}
+
+// ExtensionsSort says "Sort extensions"
+// in the language the app shows.
+func ExtensionsSort() string {
+	return Catalog.Say("extensionsSort", nil)
+}
+
+// ExtensionsSort says "Sort extensions"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSort() string {
+	return Catalog.Format(msgs.locale, "extensionsSort", nil)
+}
+
+// ExtensionsSortDependents says "Most Dependents"
+// in the language the app shows.
+func ExtensionsSortDependents() string {
+	return Catalog.Say("extensionsSortDependents", nil)
+}
+
+// ExtensionsSortDependents says "Most Dependents"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortDependents() string {
+	return Catalog.Format(msgs.locale, "extensionsSortDependents", nil)
+}
+
+// ExtensionsSortMonthly says "Monthly Downloads"
+// in the language the app shows.
+func ExtensionsSortMonthly() string {
+	return Catalog.Say("extensionsSortMonthly", nil)
+}
+
+// ExtensionsSortMonthly says "Monthly Downloads"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortMonthly() string {
+	return Catalog.Format(msgs.locale, "extensionsSortMonthly", nil)
+}
+
+// ExtensionsSortName says "Name"
+// in the language the app shows.
+func ExtensionsSortName() string {
+	return Catalog.Say("extensionsSortName", nil)
+}
+
+// ExtensionsSortName says "Name"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortName() string {
+	return Catalog.Format(msgs.locale, "extensionsSortName", nil)
+}
+
+// ExtensionsSortRelevance says "Relevance"
+// in the language the app shows.
+func ExtensionsSortRelevance() string {
+	return Catalog.Say("extensionsSortRelevance", nil)
+}
+
+// ExtensionsSortRelevance says "Relevance"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortRelevance() string {
+	return Catalog.Format(msgs.locale, "extensionsSortRelevance", nil)
+}
+
+// ExtensionsSortUpdated says "Recently Updated"
+// in the language the app shows.
+func ExtensionsSortUpdated() string {
+	return Catalog.Say("extensionsSortUpdated", nil)
+}
+
+// ExtensionsSortUpdated says "Recently Updated"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortUpdated() string {
+	return Catalog.Format(msgs.locale, "extensionsSortUpdated", nil)
+}
+
+// ExtensionsSortWeekly says "Weekly Downloads"
+// in the language the app shows.
+func ExtensionsSortWeekly() string {
+	return Catalog.Say("extensionsSortWeekly", nil)
+}
+
+// ExtensionsSortWeekly says "Weekly Downloads"
+// in the language of msgs.
+func (msgs Messages) ExtensionsSortWeekly() string {
+	return Catalog.Format(msgs.locale, "extensionsSortWeekly", nil)
 }
 
 // ExtensionsSwitchDevelopment says "Switch to Development"
@@ -1170,6 +1362,30 @@ func ExtensionsUnlink() string {
 // in the language of msgs.
 func (msgs Messages) ExtensionsUnlink() string {
 	return Catalog.Format(msgs.locale, "extensionsUnlink", nil)
+}
+
+// ExtensionsUpdateTo says "Update to {version}"
+// in the language the app shows.
+func ExtensionsUpdateTo(version string) string {
+	return Catalog.Say("extensionsUpdateTo", map[string]any{"version": version})
+}
+
+// ExtensionsUpdateTo says "Update to {version}"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUpdateTo(version string) string {
+	return Catalog.Format(msgs.locale, "extensionsUpdateTo", map[string]any{"version": version})
+}
+
+// ExtensionsUpdated says "Updated {relative}"
+// in the language the app shows.
+func ExtensionsUpdated(relative string) string {
+	return Catalog.Say("extensionsUpdated", map[string]any{"relative": relative})
+}
+
+// ExtensionsUpdated says "Updated {relative}"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUpdated(relative string) string {
+	return Catalog.Format(msgs.locale, "extensionsUpdated", map[string]any{"relative": relative})
 }
 
 // MenuCheckUpdates says "Check for Updates…"

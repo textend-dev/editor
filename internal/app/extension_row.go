@@ -1,9 +1,17 @@
 package app
 
 import (
+	"crypto/sha256"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/netimage"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/marketplace"
 	"github.com/textend-dev/editor/locales"
 )
 
@@ -26,8 +34,9 @@ func statusButton(status extension.Status, menu func(*ui.Menu), isBusy func() bo
 	})
 }
 
-// row 按扩展状态显示管理菜单和进度。
-func (page *extensionsPage) row(status extension.Status, row ui.ListRow, width extensionWidth) {
+// row 两个列表共用三行布局和包级进度，管理菜单只属于 Installed。
+func (page *extensionsPage) row(status extension.Status, listing marketplace.Listing, row ui.ListRow, width extensionWidth) {
+	isMarket := page.isMarket.Peek()
 	isBusy := func() bool {
 		job := page.host.progress.Get()[status.Selected().PackageName]
 		return job != nil && (!status.IsEnabled || !job.canInterrupt())
@@ -38,8 +47,12 @@ func (page *extensionsPage) row(status extension.Status, row ui.ListRow, width e
 		}
 	}
 	container := ui.Row()
-	pkg := status.Selected().Manifest
-	container.PopoverMenu(menu)
+	pkg := listing.Manifest
+
+	if !isMarket {
+		pkg = status.Selected().Manifest
+		container.PopoverMenu(menu)
+	}
 	if status.Source != "" && !status.IsEnabled && !status.HasLoadError {
 		container.Style(style.TextColor(func() style.Color {
 			if page.isEnabling(pkg.PackageName) {
@@ -60,10 +73,10 @@ func (page *extensionsPage) row(status extension.Status, row ui.ListRow, width e
 				return style.Palette.Border
 			}),
 		).Children(func() {
-			page.heading(pkg, status, width)
+			page.heading(pkg, status, listing, width)
 			ui.Text(pkg.Description).TooltipTruncated().Style(style.Width(style.Fill), style.Height(18), style.SingleLine(true))
 			ui.Row().Style(style.Width(style.Fill), style.Height(18), style.Align(style.Center), style.Gap(width.measure(16, 10))).Children(func() {
-				ui.Box().Style(style.Grow(1))
+				listingMeta(listing, width)
 
 				page.rowAction(pkg.PackageName, style.End, func(job *extensionJob) {
 					switch {
@@ -71,8 +84,12 @@ func (page *extensionsPage) row(status extension.Status, row ui.ListRow, width e
 						page.operationProgress(job, locales.ExtensionsEnabling)
 					case job != nil && job.operation == uninstallExtension:
 						ui.Text(locales.ExtensionsUninstalling).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
-					default:
+					case !isMarket:
 						statusButton(status, menu, isBusy)
+					case status.Release.Directory != "":
+						ui.Text(locales.DialogUninstall).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+					default:
+						ui.Text(locales.ExtensionsInstallRelease).Style(style.NoShrink(true), style.TextColor(style.Palette.Accent))
 					}
 				})
 			})
@@ -117,10 +134,16 @@ func (page *extensionsPage) operationProgress(job *extensionJob, label func() st
 	})
 }
 
-// heading 选中开发版时划掉已安装的正式版版本号。
-func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Status, width extensionWidth) {
+// heading 选中开发版时不提示更新。市场始终显示该包的已发布版本。
+func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Status, listing marketplace.Listing, width extensionWidth) {
+	isMarket := page.isMarket.Peek()
 	version := status.Release.Version
-	isDevelopment := status.Source == extension.Development
+	isDevelopment := !isMarket && status.Source == extension.Development
+	hasUpdate := status.CanUpdate(listing.Manifest)
+
+	if isMarket && status.Source != extension.Release {
+		version = listing.Version
+	}
 	ui.Row().Style(style.Width(style.Fill), style.Height(18), style.Align(style.Center), style.Gap(width.measure(16, 10)), style.Overflow(style.Clip)).Children(func() {
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(func() float32 {
 			if width() < 350 {
@@ -142,6 +165,75 @@ func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Sta
 			if isDevelopment {
 				ui.Text(locales.ExtensionsDevelopment).Style(style.NoShrink(true), style.FontWeight(500), style.TextColor(style.Palette.Text))
 			}
+			if isMarket && status.Source == extension.Release && (status.HasLoadError || !status.IsEnabled) {
+				ui.Show(func() bool { return !page.isEnabling(pkg.PackageName) }, func() {
+					if status.HasLoadError {
+						ui.Text(locales.ExtensionsFailed).TooltipTruncated().Style(style.SingleLine(true), style.TextColor(style.Palette.Danger))
+					} else {
+						ui.Text(locales.ExtensionsDisabled).TooltipTruncated().Style(style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
+					}
+				})
+			}
+			if hasUpdate {
+				ui.Text(locales.ExtensionsUpdateTo(listing.Version)).Style(style.NoShrink(true), style.TextColor(style.Palette.Accent))
+			}
 		})
+
+		if listing.PackageName != "" {
+			locale := i18n.Locale()
+			number := func(value int64) string { return i18n.FormatNumber(locale, value, i18n.NumberOptions{}) }
+			monthly := number(listing.Downloads.Monthly)
+			stats := locales.ExtensionsDownloadStats(monthly, number(listing.Downloads.Weekly), number(listing.Dependents))
+			ui.Row().Tooltip(stats).Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.TextColor(style.Palette.TextMuted)).Children(func() {
+				ui.Text(monthly)
+				ui.Icon(iconExtensionDownload).Style(style.Width(14), style.Height(14))
+			})
+		}
+	})
+}
+
+// listingMeta 两个列表都使用 npm 返回的首位维护人和发布时间，较窄的分屏缩短日期。
+func listingMeta(listing marketplace.Listing, width extensionWidth) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(width.measure(8, 6)), style.Align(style.Center), style.TextColor(style.Palette.TextMuted), style.Overflow(style.Clip)).Children(func() {
+		owner := listing.Maintainer
+
+		if owner.Username != "" {
+			ui.Row().Tooltip("@"+owner.Username).Style(style.MinWidth(0), style.Gap(4), style.Align(style.Center)).Children(func() {
+				maintainerAvatar(owner)
+				ui.Text(owner.Username).Style(style.SingleLine(true))
+			})
+		}
+		if listing.PublishedAt.IsZero() {
+			return
+		}
+		if owner.Username != "" {
+			ui.Text("·")
+		}
+		published := listing.PublishedAt.Local()
+		days := int(time.Since(published).Hours() / 24)
+		ui.Text(func() string {
+			if width() < 520 {
+				return i18n.FormatRelativeTime(i18n.Locale(), -float64(days), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true, Style: i18n.RelativeNarrow})
+			}
+			return locales.ExtensionsUpdated(i18n.FormatRelativeTime(i18n.Locale(), -float64(days), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true}))
+		}).Tooltip(locales.ExtensionsReleaseDate(listing.Version, published.Format(time.DateOnly))).Style(style.NoShrink(true))
+	})
+}
+
+// maintainerAvatar 仅发送规范化邮箱的摘要，头像到达前由 MyGo 绘制姓名首字母。
+func maintainerAvatar(owner marketplace.Maintainer) {
+	var avatar ui.Reader[ui.ImageSource]
+
+	if email := strings.TrimSpace(owner.Email); email != "" {
+		hash := sha256.Sum256([]byte(strings.ToLower(email)))
+		avatar = netimage.Load(fmt.Sprintf("https://gravatar.com/avatar/%x?s=48&d=identicon", hash))
+	}
+	ui.Dynamic(func() {
+		var photo *ui.Bitmap
+
+		if avatar != nil {
+			photo, _ = avatar.Get().(*ui.Bitmap)
+		}
+		ui.Avatar(owner.Username, photo).Style(style.Width(16), style.Height(16), style.Radius(8))
 	})
 }

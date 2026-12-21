@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/marketplace"
 	"github.com/textend-dev/editor/locales"
 )
 
@@ -38,7 +39,7 @@ func TestInstalledPage(t *testing.T) {
 	page := current.content.(*extensionsPage)
 	entries := page.results()
 
-	if len(entries) != 2 || entries[0].Selected().Name != "Alpha" || !tester.HasExactText("Installed") {
+	if len(entries) != 2 || entries[0].Selected().Name != "Alpha" || !tester.HasExactText("Installed") || !tester.HasExactText("Marketplace") {
 		t.Fatal(tester.Texts())
 	}
 	if err := tester.Click("Search installed"); err != nil {
@@ -254,6 +255,11 @@ func TestInstalledActions(t *testing.T) {
 	if !tester.HasExactText("Switch to Release") || tester.HasExactText("Uninstall…") || !tester.HasExactText("Disable") || !tester.HasExactText("Reload") {
 		t.Fatal(tester.Texts())
 	}
+	// 暂不交付重载结果，检查两个菜单和市场更新入口是否跟随所选版本。
+	page := app.session.layout.current().content.(*extensionsPage)
+	listing := marketplace.Listing{Manifest: app.extensions.statuses.Peek()[0].Release.Manifest}
+	listing.Version = "1.3.0"
+	page.appendResults(marketplace.Page{Items: []marketplace.Listing{listing}, Total: 1})
 	checkLoading := func(command string, source extension.Source) {
 		t.Helper()
 		before := app.extensions.statuses.Peek()[0]
@@ -283,9 +289,12 @@ func TestInstalledActions(t *testing.T) {
 			}
 		}
 		tester.Key(0, ui.KeyEscape)
-		if app.extensions.statuses.Peek()[0] != before {
-			t.Fatalf("snapshot during %s: %v", command, tester.Texts())
+		click("Marketplace")
+
+		if !tester.HasExactText("Uninstall") || tester.HasExactText("Update to 1.3.0") != isRelease || app.extensions.statuses.Peek()[0] != before {
+			t.Fatalf("marketplace or snapshot during %s: %v", command, tester.Texts())
 		}
+		click("Installed")
 		finish()
 
 		if status := app.extensions.statuses.Peek()[0]; status.Source != source || !status.IsActive || status.HasLoadError {
@@ -510,14 +519,5 @@ func TestInstalledScroll(t *testing.T) {
 
 	if page.scroll.Y() != 0 || !tester.HasExactText("Example 1") {
 		t.Fatalf("filtered scroll: %v, %v", page.scroll.Y(), tester.Texts())
-	}
-}
-
-// clickExtension 通过可访问名称点击界面上的入口。
-func clickExtension(t *testing.T, tester *ui.Tester, label string) {
-	t.Helper()
-
-	if err := tester.Click(label); err != nil {
-		t.Fatalf("%s: %v, %v", label, err, tester.Texts())
 	}
 }

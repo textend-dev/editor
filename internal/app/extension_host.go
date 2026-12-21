@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/marketplace"
 	"github.com/textend-dev/editor/locales"
 )
 
@@ -22,6 +23,7 @@ type extensionHost struct {
 	locales       localePacks
 	refreshThemes func([]extension.Status)
 	settingsDir   string
+	listings      map[string]marketplace.Listing
 	progress      *ui.Signal[map[string]*extensionJob]
 	queue         []*extensionJob
 	dispatch      func(func())
@@ -54,6 +56,7 @@ func (app *App) initExtensions(dataDir string) {
 		settingsDir:   filepath.Join(dataDir, "config", "extensions"),
 		statuses:      ui.NewSignalFunc(statuses, nil),
 		isBusy:        ui.NewSignal(false),
+		listings:      make(map[string]marketplace.Listing),
 		// WhenReady 异步投递结果，退出时主线程可以等待后台任务结束。
 		dispatch: mygo.App.WhenReady,
 	}

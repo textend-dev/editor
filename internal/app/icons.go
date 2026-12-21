@@ -16,11 +16,17 @@ var (
 	arrowDownSVG []byte
 	//go:embed icons/search-line.svg
 	searchSVG []byte
+	//go:embed icons/sort-desc.svg
+	sortDescSVG []byte
+	//go:embed icons/download-line.svg
+	downloadSVG []byte
 )
 
 var (
-	iconClose       = ui.MustParseSVG(closeSVG)
-	iconPlus        = ui.MustParseSVG(addSVG)
-	iconChevronDown = ui.MustParseSVG(arrowDownSVG)
-	iconSearch      = ui.MustParseSVG(searchSVG)
+	iconClose             = ui.MustParseSVG(closeSVG)
+	iconPlus              = ui.MustParseSVG(addSVG)
+	iconChevronDown       = ui.MustParseSVG(arrowDownSVG)
+	iconSearch            = ui.MustParseSVG(searchSVG)
+	iconExtensionSort     = ui.MustParseSVG(sortDescSVG)
+	iconExtensionDownload = ui.MustParseSVG(downloadSVG)
 )
