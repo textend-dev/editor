@@ -12,11 +12,37 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/mod/semver"
 )
 
-// Install 从本地文件或市场响应流安装 tar.gz。市场传入所选清单以核对 ID 和版本，本地传 nil。
-// 调用方负责关闭输入流。返回非空 ID 表示已安装，即使首次启用失败也可重试。
+// Install 从本地文件或市场响应流安装 tar.gz。市场传入所选清单以核对包名和版本，本地传 nil。
+// 调用方负责关闭输入流，安装成功后由宿主发起启用。
 func (loader *Loader) Install(ctx context.Context, archive io.Reader, listing *Manifest) (string, error) {
+	return loader.install(ctx, archive, listing, nil)
+}
+
+// CanUpdate 只有选中正式版且市场版本优先级更高时才提供更新。
+func (installation Installation) CanUpdate(listing Manifest) bool {
+	return installation.Source == Release && installation.Release.PackageName == listing.PackageName &&
+		installation.Release.Version != "" && semver.Compare("v"+listing.Version, "v"+installation.Release.Version) > 0
+}
+
+// Update 下载排队结束后重新核对目标，保留开发目录、启用选择和用户配置。
+func (loader *Loader) Update(ctx context.Context, archive io.Reader, listing Manifest) (string, error) {
+	current, err := loader.find(listing.PackageName)
+
+	if err != nil {
+		return "", err
+	}
+	if !current.CanUpdate(listing) {
+		return "", fmt.Errorf("cannot update %q to %s", listing.PackageName, listing.Version)
+	}
+	return loader.install(ctx, archive, &listing, current)
+}
+
+// install 首次安装和更新共用解包、清单和入口检查。只有显式更新才会传入已有记录。
+func (loader *Loader) install(ctx context.Context, archive io.Reader, listing *Manifest, current *entry) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -41,52 +67,98 @@ func (loader *Loader) Install(ctx context.Context, archive io.Reader, listing *M
 		return "", fmt.Errorf("unpack extension: %w", err)
 	}
 
-	// 用相对目录句柄跨越重命名，清单和 TypeScript 入口始终来自同一个目录。
 	root, err := directory.OpenRoot(source)
 
 	if err != nil {
 		return "", err
 	}
 	manifest, err := readRelease(root, listing)
+	root.Close()
 
 	if err != nil {
-		root.Close()
+		return "", err
+	}
+	if err := loader.checkID(manifest); err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
-		root.Close()
 		return "", err
 	}
-	if err := directory.Rename(source, manifest.ID); err != nil {
-		root.Close()
-		return "", fmt.Errorf("install extension %q: %w", manifest.ID, err)
+	if current != nil {
+		return loader.replaceRelease(ctx, directory, source, manifest, current)
 	}
-	candidate := Package{Directory: filepath.Join(loader.directory, manifest.ID), Manifest: manifest}
-	id, err := loader.attach(ctx, candidate, Release, root)
+	packageName := manifest.PackageName
+	scope, _, isScoped := strings.Cut(packageName, "/")
+	isNewScope := false
 
-	if id == "" {
-		return "", errors.Join(err, directory.RemoveAll(manifest.ID))
+	if isScoped {
+		err := directory.Mkdir(scope, 0700)
+
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			return "", fmt.Errorf("create extension scope %q: %w", scope, err)
+		}
+		isNewScope = err == nil
 	}
-	return id, err
+	var installed string
+
+	if err = directory.Rename(source, packageName); err != nil {
+		err = fmt.Errorf("install extension %q: %w", packageName, err)
+	} else {
+		candidate := Package{Directory: filepath.Join(loader.directory, packageName), Manifest: manifest}
+		installed, err = loader.attach(ctx, candidate, Release)
+
+		if installed == "" {
+			err = errors.Join(err, directory.RemoveAll(packageName))
+		}
+	}
+	if isNewScope && installed == "" {
+		err = errors.Join(err, directory.Remove(scope))
+	}
+	return installed, err
 }
 
-// readRelease 在移入安装目录前核对清单和入口，TypeScript 执行结果只影响启用状态。
+// replaceRelease 先移出旧目录，新目录就位后再清理旧文件。重载沿用原启用状态。
+func (loader *Loader) replaceRelease(ctx context.Context, directory *os.Root, source string, manifest Manifest, current *entry) (string, error) {
+	name := manifest.PackageName
+
+	if err := loader.checkReleaseRemoval(directory, name); err != nil {
+		return "", err
+	}
+	previous := ".previous-" + rand.Text()
+
+	if err := directory.Rename(name, previous); err != nil {
+		return "", fmt.Errorf("move previous release of %q: %w", name, err)
+	}
+	if err := directory.Rename(source, name); err != nil {
+		return "", errors.Join(fmt.Errorf("update %q: %w", name, err), directory.Rename(previous, name))
+	}
+	current.Release.Manifest = manifest
+	current.hasLoadError = false
+	var loadErr error
+
+	if current.IsEnabled {
+		loadErr = loader.load(ctx, current, false)
+	}
+	return name, errors.Join(loadErr, directory.RemoveAll(previous))
+}
+
+// readRelease 在移入安装目录前核对清单、入口和市场选中的确切版本。
 func readRelease(root *os.Root, listing *Manifest) (Manifest, error) {
 	manifest, err := ReadManifest(root.FS(), Release)
 
 	if err != nil {
 		return Manifest{}, err
 	}
-	if listing != nil && (manifest.ID != listing.ID || manifest.Version != listing.Version) {
-		return Manifest{}, fmt.Errorf("expected extension %q %s, got %q %s", listing.ID, listing.Version, manifest.ID, manifest.Version)
-	}
 	if err := manifest.checkEntry(root.FS()); err != nil {
 		return Manifest{}, err
+	}
+	if listing != nil && (manifest.PackageName != listing.PackageName || manifest.Version != listing.Version) {
+		return Manifest{}, fmt.Errorf("expected extension %q %s, got %q %s", listing.PackageName, listing.Version, manifest.PackageName, manifest.Version)
 	}
 	return manifest, nil
 }
 
-// unpack 只解开一层 npm 包目录。普通本地归档也可直接在根目录提供清单。
+// unpack 去掉 npm 的 package/ 或源码归档唯一的外层目录。也接受直接放在根目录的清单。
 func unpack(ctx context.Context, archive io.Reader, directory *os.Root, staging string) (string, error) {
 	root, err := directory.OpenRoot(staging)
 

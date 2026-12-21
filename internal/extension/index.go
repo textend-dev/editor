@@ -15,14 +15,14 @@ import (
 
 const indexFile = "index.gob"
 
-// indexEntry 仅保存不能从正式版目录和清单还原的用户选择，扩展 ID 是索引的键。
+// indexEntry 保存用户选择，正式版由安装目录确定。
 type indexEntry struct {
 	Source               Source
 	IsEnabled            bool
 	DevelopmentDirectory string
 }
 
-// Open 从本地索引和清单恢复安装记录，不执行 TypeScript。索引损坏时保留原文件并返回 nil。
+// Open 按完整 npm 包名恢复安装记录，读取本地清单，不执行入口。
 func Open(directory string) (*Loader, error) {
 	if directory == "" {
 		return nil, errors.New("open extensions: missing directory")
@@ -37,36 +37,66 @@ func Open(directory string) (*Loader, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err := os.ReadDir(directory)
-
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("scan extensions: %w", err)
+	loader := &Loader{
+		directory: directory,
+		run:       runBackground,
+		entries:   make(map[string]*entry, len(index)),
+		loading:   make(map[string]context.CancelFunc),
 	}
 
-	loader := &Loader{directory: directory, entries: make(map[string]*entry, len(index))}
+	for packageName, record := range index {
+		loader.restore(packageName, record)
 
-	for id, record := range index {
-		loader.restore(id, record)
-	}
-	for _, file := range files {
-		id := file.Name()
-
-		if file.IsDir() && idPattern.MatchString(id) && index[id].Source != Release {
-			loader.discoverRelease(id)
+		if record.IsEnabled {
+			loader.loading[packageName] = nil
 		}
+	}
+	if err := loader.scanReleases(""); err != nil {
+		return nil, err
 	}
 	return loader, nil
 }
 
+// scanReleases 只检查安装根目录与官方作用域，不进入扩展源码或依赖目录。
+func (loader *Loader) scanReleases(prefix string) error {
+	files, err := os.ReadDir(filepath.Join(loader.directory, prefix))
+
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("scan extensions: %w", err)
+	}
+	for _, file := range files {
+		if !file.IsDir() {
+			continue
+		}
+		packageName := prefix + file.Name()
+
+		if packageName == "@textend" {
+			if err := loader.scanReleases(packageName + "/"); err != nil {
+				return err
+			}
+			continue
+		}
+		if !validPackageName(packageName) {
+			continue
+		}
+		if current := loader.entries[packageName]; current == nil || current.Source != Release {
+			loader.discoverRelease(packageName)
+		}
+	}
+	return nil
+}
+
 // restore 从已校验的索引恢复关联。目录暂时不可用时仍保留用户选择。
-func (loader *Loader) restore(id string, record indexEntry) {
-	current := loader.register(id, Installation{Source: record.Source, IsEnabled: record.IsEnabled})
+func (loader *Loader) restore(packageName string, record indexEntry) {
+	current := loader.register(packageName, Installation{Source: record.Source, IsEnabled: record.IsEnabled})
+
+	identity := Manifest{PackageName: packageName}
 
 	if record.Source == Release {
-		current.Release = Package{Directory: filepath.Join(loader.directory, id), Manifest: Manifest{ID: id}}
+		current.Release = Package{Directory: filepath.Join(loader.directory, packageName), Manifest: identity}
 	}
 	if record.DevelopmentDirectory != "" {
-		current.Development = Package{Directory: record.DevelopmentDirectory, Manifest: Manifest{ID: id}}
+		current.Development = Package{Directory: record.DevelopmentDirectory, Manifest: identity}
 	}
 
 	for _, source := range []Source{Release, Development} {
@@ -75,7 +105,7 @@ func (loader *Loader) restore(id string, record indexEntry) {
 		if target.Directory == "" {
 			continue
 		}
-		root, manifest, err := openPackage(target.Directory, source, id)
+		root, manifest, err := loader.openManifest(target.Directory, source, packageName)
 
 		if err == nil {
 			target.Manifest = manifest
@@ -89,17 +119,17 @@ func (loader *Loader) restore(id string, record indexEntry) {
 func (loader *Loader) LoadEnabled(ctx context.Context) error {
 	var failures []error
 
-	for _, id := range loader.ids() {
+	for _, packageName := range loader.packageNames() {
 		if ctx.Err() != nil {
 			break
 		}
-		current := loader.entries[id]
+		current := loader.entries[packageName]
 
 		if !current.IsEnabled {
 			continue
 		}
-		if err := current.load(ctx, id); err != nil {
-			failures = append(failures, fmt.Errorf("restore extension %q: %w", id, err))
+		if err := loader.load(ctx, current, true); err != nil && !errors.Is(err, context.Canceled) {
+			failures = append(failures, fmt.Errorf("restore extension %q: %w", packageName, err))
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -109,23 +139,23 @@ func (loader *Loader) LoadEnabled(ctx context.Context) error {
 }
 
 // discoverRelease 补全开发版对应的正式版。单独发现的有效扩展默认禁用。
-func (loader *Loader) discoverRelease(id string) {
-	directory := filepath.Join(loader.directory, id)
-	root, manifest, err := openPackage(directory, Release, id)
+func (loader *Loader) discoverRelease(packageName string) {
+	directory := filepath.Join(loader.directory, packageName)
+	root, manifest, err := loader.openPackage(directory, Release, packageName)
 
 	if err != nil {
 		return
 	}
 	root.Close()
-	current := loader.entries[id]
+	current := loader.entries[packageName]
 
 	if current == nil {
-		current = loader.register(id, Installation{Source: Release})
+		current = loader.register(packageName, Installation{Source: Release})
 	}
 	current.Release = Package{Directory: directory, Manifest: manifest}
 }
 
-// readIndex 在执行任何入口前校验全部记录，避免用恢复了一部分的数据覆盖原索引。
+// readIndex 校验全部记录，避免部分恢复后覆盖原索引。
 func readIndex(path string) (map[string]indexEntry, error) {
 	data, _, err := fileio.ReadRegular(path)
 
@@ -140,31 +170,31 @@ func readIndex(path string) (map[string]indexEntry, error) {
 	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&index); err != nil {
 		return nil, fmt.Errorf("decode extension index: %w", err)
 	}
-	for id, record := range index {
-		if !idPattern.MatchString(id) {
-			return nil, fmt.Errorf("extension index: invalid id %q", id)
+	for packageName, record := range index {
+		if !validPackageName(packageName) {
+			return nil, fmt.Errorf("extension index: invalid package name %q", packageName)
 		}
 		if record.DevelopmentDirectory != "" && !filepath.IsAbs(record.DevelopmentDirectory) {
-			return nil, fmt.Errorf("extension index: %q requires an absolute development path", id)
+			return nil, fmt.Errorf("extension index: %q requires an absolute development path", packageName)
 		}
 		if record.Source != Release && (record.Source != Development || record.DevelopmentDirectory == "") {
-			return nil, fmt.Errorf("extension index: invalid source %q for %q", record.Source, id)
+			return nil, fmt.Errorf("extension index: invalid source %q for %q", record.Source, packageName)
 		}
 	}
 	return index, nil
 }
 
-// saveIndex 原子替换索引，next 为 nil 时移除该 ID。
-func (loader *Loader) saveIndex(id string, next *Installation) error {
+// saveIndex 原子替换索引，next 为 nil 时移除该记录。
+func (loader *Loader) saveIndex(packageName string, next *Installation) error {
 	index := make(map[string]indexEntry, len(loader.entries))
 
-	for key, current := range loader.entries {
-		if key != id {
-			index[key] = current.indexEntry()
+	for name, current := range loader.entries {
+		if name != packageName {
+			index[name] = current.indexEntry()
 		}
 	}
 	if next != nil {
-		index[id] = next.indexEntry()
+		index[packageName] = next.indexEntry()
 	}
 
 	if err := os.MkdirAll(loader.directory, 0700); err != nil {
@@ -180,8 +210,7 @@ func (loader *Loader) saveIndex(id string, next *Installation) error {
 	return nil
 }
 
-// indexEntry 排除清单、图标和本次运行的加载结果。
-func (installation *Installation) indexEntry() indexEntry {
+func (installation Installation) indexEntry() indexEntry {
 	return indexEntry{
 		Source:               installation.Source,
 		IsEnabled:            installation.IsEnabled,

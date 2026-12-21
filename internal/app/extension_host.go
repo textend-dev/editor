@@ -21,7 +21,7 @@ type extensionHost struct {
 	pending  sync.WaitGroup
 }
 
-// extensionAction 返回受影响的扩展 ID。启动或未安装成功时没有单个目标。
+// extensionAction 返回受影响的扩展包名。启动或未安装成功时没有单个目标。
 type extensionAction func(context.Context, *extension.Loader) (string, error)
 
 // initExtensions 在执行入口之前恢复本地扩展记录。

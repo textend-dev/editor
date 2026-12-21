@@ -38,7 +38,11 @@ func TestExtensionLifecycle(t *testing.T) {
 	(<-callbacks)()
 	var loadErr error
 	app.extensions.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return loader.Add(ctx, development, extension.Development)
+		name, err := loader.Add(ctx, development, extension.Development)
+		if err != nil {
+			return name, err
+		}
+		return name, loader.Enable(ctx, name)
 	}, func(err error) { loadErr = err })
 	(<-callbacks)()
 	stopExtensions()
@@ -46,7 +50,7 @@ func TestExtensionLifecycle(t *testing.T) {
 		t.Fatal(loadErr)
 	}
 
-	if _, ok := app.extensions.loader.Status("git"); ok {
+	if _, ok := app.extensions.loader.Status("textend-extension-git"); ok {
 		t.Fatal("quit retained the extension")
 	}
 
@@ -82,7 +86,7 @@ func TestExtensionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return "git", loader.Reload(ctx, "git")
+		return "textend-extension-git", loader.Reload(ctx, "textend-extension-git")
 	}, func(err error) { loadErr = err })
 	apply = <-callbacks
 

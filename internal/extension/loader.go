@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 )
 
 // Package 保存一个来源的目录和最近一次通过校验的清单。
@@ -31,10 +32,28 @@ type Status struct {
 	HasLoadError bool
 }
 
-// Loader 由 Open 创建，按扩展 ID 管理实例。宿主串行调用，耗时的入口可通过 context 取消。
+// Loader 按包名管理两个来源。宿主串行调用，耗时的入口可通过 context 取消。
 type Loader struct {
 	directory string
+	run       func(context.Context, *os.Root, Manifest) (instance, error)
 	entries   map[string]*entry
+
+	// 只有入口的取消操作跨线程。已排队的启动项值为 nil，开始加载时换成取消函数。
+	mu      sync.Mutex
+	loading map[string]context.CancelFunc
+}
+
+// Interrupt 取消指定包待执行的启动项或中断正在执行的入口，不访问安装记录。
+func (loader *Loader) Interrupt(packageName string) bool {
+	loader.mu.Lock()
+	cancel, ok := loader.loading[packageName]
+	delete(loader.loading, packageName)
+	loader.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	return ok
 }
 
 // instance 由加载器在停用、重载或退出时释放。
@@ -49,8 +68,7 @@ type entry struct {
 	hasLoadError bool
 }
 
-// Add 关联已解包的正式版或开发目录。首次添加时尝试启用，另一个来源沿用原启用状态。
-// 如果入口执行失败，返回已关联的 ID 和错误，供用户修复后重试。
+// Add 首次关联只保存安装记录。为已有扩展添加开发目录时沿用启用状态。
 func (loader *Loader) Add(ctx context.Context, directory string, source Source) (string, error) {
 	if loader.directory == "" || directory == "" {
 		return "", errors.New("add extension: missing installation or source directory")
@@ -60,85 +78,78 @@ func (loader *Loader) Add(ctx context.Context, directory string, source Source) 
 	if err != nil {
 		return "", fmt.Errorf("locate extension: %w", err)
 	}
-	root, manifest, err := openPackage(directory, source, "")
+	root, manifest, err := loader.openPackage(directory, source, "")
 
 	if err != nil {
 		return "", err
 	}
-	id := manifest.ID
+	root.Close()
+	packageName := manifest.PackageName
 
-	if source == Release && directory != filepath.Join(loader.directory, id) {
-		root.Close()
-		return "", fmt.Errorf("extension %q: expected release in %q", id, filepath.Join(loader.directory, id))
+	if source == Release && directory != filepath.Join(loader.directory, packageName) {
+		return "", fmt.Errorf("extension %q: expected release in %q", packageName, filepath.Join(loader.directory, packageName))
 	}
-	return loader.attach(ctx, Package{Directory: directory, Manifest: manifest}, source, root)
+	return loader.attach(ctx, Package{Directory: directory, Manifest: manifest}, source)
 }
 
-// attach 接管已校验的目录句柄，归档安装和直接关联目录共用启用、共存及索引写入逻辑。
-func (loader *Loader) attach(ctx context.Context, candidate Package, source Source, root *os.Root) (string, error) {
-	id := candidate.ID
-	current := loader.entries[id]
+// checkID 只允许同一包的正式版和开发版共用 ID。禁用扩展不释放 ID。
+func (loader *Loader) checkID(manifest Manifest) error {
+	for name, other := range loader.entries {
+		if name != manifest.PackageName && (other.Release.ID == manifest.ID || other.Development.ID == manifest.ID) {
+			return fmt.Errorf("extension ID %q is already in use by %q", manifest.ID, name)
+		}
+	}
+	return nil
+}
+
+// attach 本地目录与归档共用安装记录。新包由宿主在安装完成后另行启用。
+func (loader *Loader) attach(ctx context.Context, candidate Package, source Source) (string, error) {
+	packageName := candidate.PackageName
+	current := loader.entries[packageName]
 
 	if current == nil {
-		current = loader.register(id, Installation{Source: source})
+		current = loader.register(packageName, Installation{Source: source})
 		*current.origin(source) = candidate
-		loadErr := current.start(ctx, root)
 
-		if err := loader.saveIndex(id, &current.Installation); err != nil {
-			current.stop()
-			delete(loader.entries, id)
-			return "", errors.Join(loadErr, err)
+		if err := loader.saveIndex(packageName, &current.Installation); err != nil {
+			delete(loader.entries, packageName)
+			return "", err
 		}
-		return id, loadErr
+		return packageName, nil
 	}
 	if current.origin(source).Directory != "" {
-		root.Close()
-		return "", fmt.Errorf("extension %q already has a %s version", id, source)
+		return "", fmt.Errorf("extension %q already has a %s version", packageName, source)
 	}
 	// 补装正式版不改变选择，其目录可以在下次启动时直接发现。
 	if source == Release {
 		current.Release = candidate
-		root.Close()
-		return id, nil
+		return packageName, nil
 	}
 	next := current.Installation
 	next.Development = candidate
 	next.Source = Development
-
-	if err := loader.saveIndex(id, &next); err != nil {
-		root.Close()
-		return "", err
-	}
-	current.Installation = next
-
-	if !current.IsEnabled {
-		root.Close()
-		current.hasLoadError = false
-		return id, nil
-	}
-	current.stop()
-	return id, current.start(ctx, root)
+	return packageName, loader.changeSource(ctx, packageName, current, next)
 }
 
-// ids 让本地资源和入口按相同的扩展 ID 顺序加载。
-func (loader *Loader) ids() []string {
+// packageNames 让本地资源和入口按相同顺序加载。
+func (loader *Loader) packageNames() []string {
 	return slices.Sorted(maps.Keys(loader.entries))
 }
 
-// Statuses 按 ID 返回所有安装记录和加载结果的快照，无需启动扩展。
+// Statuses 按包名返回所有安装记录和加载结果的快照，无需启动扩展。
 func (loader *Loader) Statuses() []Status {
 	statuses := make([]Status, 0, len(loader.entries))
 
-	for _, id := range loader.ids() {
-		status, _ := loader.Status(id)
+	for _, packageName := range loader.packageNames() {
+		status, _ := loader.Status(packageName)
 		statuses = append(statuses, status)
 	}
 	return statuses
 }
 
-// Status 返回独立的状态快照，未关联的 ID 返回 false。
-func (loader *Loader) Status(id string) (Status, bool) {
-	current, ok := loader.entries[id]
+// Status 返回独立的状态快照，未关联的包名返回 false。
+func (loader *Loader) Status(packageName string) (Status, bool) {
+	current, ok := loader.entries[packageName]
 
 	if !ok {
 		return Status{}, false
@@ -151,19 +162,25 @@ func (loader *Loader) Status(id string) (Status, bool) {
 }
 
 // Enable 只在入口执行成功后启用扩展。已启用的扩展通过 Reload 重试。
-func (loader *Loader) Enable(ctx context.Context, id string) error {
-	current, err := loader.find(id)
+func (loader *Loader) Enable(ctx context.Context, packageName string) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
 	if current.IsEnabled {
-		return fmt.Errorf("extension %q is already enabled", id)
+		return fmt.Errorf("extension %q is already enabled", packageName)
 	}
-	if err := current.load(ctx, id); err != nil {
+	if err := loader.load(ctx, current, false); err != nil {
 		return err
 	}
-	if err := loader.saveIndex(id, &current.Installation); err != nil {
+	// 在写入启用选择前响应取消，释放刚完成初始化的实例。
+	err = ctx.Err()
+
+	if err == nil {
+		err = loader.saveIndex(packageName, &current.Installation)
+	}
+	if err != nil {
 		current.stop()
 		current.IsEnabled = false
 		return err
@@ -172,8 +189,8 @@ func (loader *Loader) Enable(ctx context.Context, id string) error {
 }
 
 // Disable 停止当前实例并清除本次加载失败标记，保留两个来源。
-func (loader *Loader) Disable(id string) error {
-	current, err := loader.find(id)
+func (loader *Loader) Disable(packageName string) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
@@ -182,7 +199,7 @@ func (loader *Loader) Disable(id string) error {
 		next := current.Installation
 		next.IsEnabled = false
 
-		if err := loader.saveIndex(id, &next); err != nil {
+		if err := loader.saveIndex(packageName, &next); err != nil {
 			return err
 		}
 		current.stop()
@@ -193,39 +210,39 @@ func (loader *Loader) Disable(id string) error {
 }
 
 // Reload 重载已启用的正式版或开发版。失败时保留启用意愿。
-func (loader *Loader) Reload(ctx context.Context, id string) error {
-	current, err := loader.find(id)
+func (loader *Loader) Reload(ctx context.Context, packageName string) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
 	if !current.IsEnabled {
-		return fmt.Errorf("extension %q is disabled", id)
+		return fmt.Errorf("extension %q is disabled", packageName)
 	}
-	return current.load(ctx, id)
+	return loader.load(ctx, current, false)
 }
 
 // Switch 先切换到已关联的目标来源，仅在启用时重载，失败也不切回原来源。
-func (loader *Loader) Switch(ctx context.Context, id string, source Source) error {
-	current, err := loader.find(id)
+func (loader *Loader) Switch(ctx context.Context, packageName string, source Source) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
 	if target := current.origin(source); target == nil || target.Directory == "" {
-		return fmt.Errorf("extension %q has no %q source", id, source)
+		return fmt.Errorf("extension %q has no %q source", packageName, source)
 	}
 	if current.Source == source {
 		return nil
 	}
 	next := current.Installation
 	next.Source = source
-	return loader.changeSource(ctx, id, current, next)
+	return loader.changeSource(ctx, packageName, current, next)
 }
 
 // changeSource 一次保存关联和选择。只解除未选中的开发目录时，正式版无需重载。
-func (loader *Loader) changeSource(ctx context.Context, id string, current *entry, next Installation) error {
-	if err := loader.saveIndex(id, &next); err != nil {
+func (loader *Loader) changeSource(ctx context.Context, packageName string, current *entry, next Installation) error {
+	if err := loader.saveIndex(packageName, &next); err != nil {
 		return err
 	}
 	previous := current.Source
@@ -234,11 +251,12 @@ func (loader *Loader) changeSource(ctx context.Context, id string, current *entr
 	if previous == next.Source {
 		return nil
 	}
+
 	if !current.IsEnabled {
 		current.hasLoadError = false
 		return nil
 	}
-	return current.load(ctx, id)
+	return loader.load(ctx, current, false)
 }
 
 // Close 结束所有实例并释放目录句柄。
@@ -249,19 +267,19 @@ func (loader *Loader) Close() {
 	clear(loader.entries)
 }
 
-// register 为新 ID 创建一条记录，尚未执行入口。
-func (loader *Loader) register(id string, installation Installation) *entry {
+// register 为新安装的扩展创建一条记录，尚未执行入口。
+func (loader *Loader) register(packageName string, installation Installation) *entry {
 	current := &entry{Installation: installation}
-	loader.entries[id] = current
+	loader.entries[packageName] = current
 	return current
 }
 
 // find 只查找已关联的扩展，不隐式安装或启用。
-func (loader *Loader) find(id string) (*entry, error) {
-	current := loader.entries[id]
+func (loader *Loader) find(packageName string) (*entry, error) {
+	current := loader.entries[packageName]
 
 	if current == nil {
-		return nil, fmt.Errorf("unknown extension %q", id)
+		return nil, fmt.Errorf("unknown extension %q", packageName)
 	}
 	return current, nil
 }
@@ -283,28 +301,36 @@ func (installation *Installation) origin(source Source) *Package {
 	}
 }
 
-// load 先释放旧实例，再读取所选目录。清单损坏或 ID 不符时保留原有展示信息。
-func (current *entry) load(ctx context.Context, id string) error {
-	current.stop()
+// load 在同一把锁内检查启动项并登记取消函数，避免两步之间漏掉中断。
+func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) error {
 	target := current.origin(current.Source)
-	root, manifest, err := openPackage(target.Directory, current.Source, id)
+	loader.mu.Lock()
+
+	if _, ok := loader.loading[target.PackageName]; isStartup && !ok {
+		loader.mu.Unlock()
+		return nil
+	}
+	activationCtx, cancel := context.WithCancel(ctx)
+	loader.loading[target.PackageName] = cancel
+	loader.mu.Unlock()
+	defer loader.Interrupt(target.PackageName)
+
+	if current.IsEnabled {
+		current.stop()
+	}
+	root, manifest, err := loader.openPackage(target.Directory, current.Source, target.PackageName)
 
 	if err != nil {
 		current.hasLoadError = true
 		return err
 	}
 	target.Manifest = manifest
-	return current.start(ctx, root)
-}
 
-// start 将校验清单时打开的目录交给 TypeScript，启用失败和重载失败各自保留原启用状态。
-func (current *entry) start(ctx context.Context, root *os.Root) error {
-	state, err := runBackground(ctx, root, current.origin(current.Source).Manifest)
-	current.hasLoadError = err != nil
+	state, err := loader.run(activationCtx, root, target.Manifest)
+	current.hasLoadError = err != nil && !errors.Is(err, context.Canceled)
 
 	if err != nil {
-		// 安装时目录已重命名，句柄仍记着临时路径。错误应指向用户能找到的目录。
-		return fmt.Errorf("load extension %q: %w", current.origin(current.Source).Directory, err)
+		return fmt.Errorf("load extension %q: %w", target.Directory, err)
 	}
 	current.state = state
 	current.IsEnabled = true
@@ -313,29 +339,49 @@ func (current *entry) start(ctx context.Context, root *os.Root) error {
 
 // stop 仅销毁实例，不改变选择和启用意愿。
 func (current *entry) stop() {
+
 	if current.state != nil {
 		current.state.Close()
 		current.state = nil
 	}
 }
 
-// openPackageRoot 从父目录打开正式版，允许 Windows 在卸载成功后再释放实例。
-func openPackageRoot(directory string, source Source) (*os.Root, error) {
+// openPackageRoot 将正式版限制在安装目录内，防止作用域目录的软链接指向外部。
+func (loader *Loader) openPackageRoot(directory string, source Source) (*os.Root, error) {
 	if source != Release {
 		return os.OpenRoot(directory)
 	}
-	parent, err := os.OpenRoot(filepath.Dir(directory))
+	relative, err := filepath.Rel(loader.directory, directory)
+
+	if err != nil {
+		return nil, err
+	}
+	parent, err := os.OpenRoot(loader.directory)
 
 	if err != nil {
 		return nil, err
 	}
 	defer parent.Close()
-	return parent.OpenRoot(filepath.Base(directory))
+	return parent.OpenRoot(relative)
 }
 
-// openPackage 在同一目录内读取清单并为执行入口保留句柄。
-func openPackage(directory string, source Source, expectedID string) (*os.Root, Manifest, error) {
-	root, err := openPackageRoot(directory, source)
+// openPackage 新关联、发现正式版和执行入口时，均在读取清单的同一目录内检查入口。
+func (loader *Loader) openPackage(directory string, source Source, expectedName string) (*os.Root, Manifest, error) {
+	root, manifest, err := loader.openManifest(directory, source, expectedName)
+
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	if err := manifest.checkEntry(root.FS()); err != nil {
+		root.Close()
+		return nil, Manifest{}, fmt.Errorf("extension %q: %w", directory, err)
+	}
+	return root, manifest, nil
+}
+
+// openManifest 恢复和加载共用包名与 ID 校验。调用方接管目录句柄。
+func (loader *Loader) openManifest(directory string, source Source, expectedName string) (*os.Root, Manifest, error) {
+	root, err := loader.openPackageRoot(directory, source)
 
 	if err != nil {
 		return nil, Manifest{}, fmt.Errorf("open extension: %w", err)
@@ -346,13 +392,13 @@ func openPackage(directory string, source Source, expectedID string) (*os.Root, 
 		root.Close()
 		return nil, Manifest{}, fmt.Errorf("extension %q: %w", directory, err)
 	}
-	if expectedID != "" && manifest.ID != expectedID {
+	if expectedName != "" && manifest.PackageName != expectedName {
 		root.Close()
-		return nil, Manifest{}, fmt.Errorf("%s: expected id %q, got %q", filepath.Join(directory, "package.json"), expectedID, manifest.ID)
+		return nil, Manifest{}, fmt.Errorf("%s: expected name %q, got %q", filepath.Join(directory, "package.json"), expectedName, manifest.PackageName)
 	}
-	if err := manifest.checkEntry(root.FS()); err != nil {
+	if err := loader.checkID(manifest); err != nil {
 		root.Close()
-		return nil, Manifest{}, fmt.Errorf("extension %q: %w", directory, err)
+		return nil, Manifest{}, err
 	}
 	return root, manifest, nil
 }

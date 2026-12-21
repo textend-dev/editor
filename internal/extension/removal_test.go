@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-
-	"github.com/MoeForge/moejs"
 )
 
 // TestUnlinkWithRelease 解除关联只在开发版已启用时加载正式版，加载失败也不恢复关联。
@@ -27,42 +25,39 @@ func TestUnlinkWithRelease(t *testing.T) {
 			directory := t.TempDir()
 			loader := openTestLoader(t, directory)
 			release := releaseDir(t, directory, "git")
-			id := addSource(t, loader, release, Release)
-			addSource(t, loader, extensionDir(t, id, ""), Development)
+			packageName := addSource(t, loader, release, Release)
+			addSource(t, loader, extensionDir(t, "git", ""), Development)
 
-			if err := loader.Switch(t.Context(), id, testCase.source); err != nil {
+			if err := loader.Switch(t.Context(), packageName, testCase.source); err != nil {
 				t.Fatal(err)
 			}
 			if !testCase.isEnabled {
-				if err := loader.Disable(id); err != nil {
+				if err := loader.Disable(packageName); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if !testCase.isEnabled || testCase.hasLoadError {
-				writeFile(t, release, "main.ts", `throw new Error("broken release")`)
+				loader.run = failEntry
 			}
-			previousState := loader.entries[id].state
+			previousState := loader.entries[packageName].state
 
-			if err := loader.Unlink(t.Context(), id); (err != nil) != testCase.hasLoadError {
+			if err := loader.Unlink(t.Context(), packageName); (err != nil) != testCase.hasLoadError {
 				t.Fatalf("Unlink = %v", err)
 			}
-			status := checkStatus(t, loader, id, Release, testCase.isEnabled, testCase.hasLoadError)
+			status := checkStatus(t, loader, packageName, Release, testCase.isEnabled, testCase.hasLoadError)
 
 			if status.Development != (Package{}) || status.Release.Directory != release {
 				t.Fatalf("sources after unlink = %+v", status.Installation)
 			}
-			if testCase.source == Release && loader.entries[id].state != previousState {
+			if testCase.source == Release && loader.entries[packageName].state != previousState {
 				t.Fatal("unlink restarted the running release")
 			}
-			if testCase.source == Development && previousState != nil && previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
+			if testCase.source == Development && previousState != nil && !previousState.(*testInstance).closed {
 				t.Fatal("unlink left the development instance running")
 			}
 			loader.Close()
 
-			if testCase.hasLoadError {
-				writeFile(t, release, "main.ts", "export {}")
-			}
-			restored := checkStatus(t, openTestLoader(t, directory), id, Release, testCase.isEnabled, false)
+			restored := checkStatus(t, openTestLoader(t, directory), packageName, Release, testCase.isEnabled, false)
 
 			if restored.Installation != status.Installation {
 				t.Fatalf("restored sources = %+v", restored.Installation)
@@ -76,18 +71,18 @@ func TestUnlinkDevelopmentOnly(t *testing.T) {
 	directory := t.TempDir()
 	loader := openTestLoader(t, directory)
 	source := extensionDir(t, "git", "")
-	id := addSource(t, loader, source, Development)
-	previousState := loader.entries[id].state
+	packageName := addSource(t, loader, source, Development)
+	previousState := loader.entries[packageName].state
 
-	if err := loader.Unlink(t.Context(), id); err != nil {
+	if err := loader.Unlink(t.Context(), packageName); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
+	if _, ok := loader.Status(packageName); ok || !previousState.(*testInstance).closed {
 		t.Fatal("unlink retained the development extension")
 	}
 	loader.Close()
 
-	if _, ok := openTestLoader(t, directory).Status(id); ok {
+	if _, ok := openTestLoader(t, directory).Status(packageName); ok {
 		t.Fatal("unlinked extension returned after restart")
 	}
 	if _, err := os.Stat(filepath.Join(source, "main.ts")); err != nil {
@@ -110,14 +105,14 @@ func TestUninstallBothSources(t *testing.T) {
 	other := addSource(t, loader, extensionDir(t, "other", ""), Development)
 	release := releaseDir(t, directory, "git")
 	source := extensionDir(t, "git", "")
-	id := addSource(t, loader, release, Release)
+	packageName := addSource(t, loader, release, Release)
 	addSource(t, loader, source, Development)
-	previousState := loader.entries[id].state
+	previousState := loader.entries[packageName].state
 
-	if err := loader.Uninstall(id); err != nil {
+	if err := loader.Uninstall(packageName); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
+	if _, ok := loader.Status(packageName); ok || !previousState.(*testInstance).closed {
 		t.Fatal("uninstall retained the extension")
 	}
 	if _, err := os.Stat(release); !errors.Is(err, os.ErrNotExist) {
@@ -133,23 +128,23 @@ func TestUninstallBothSources(t *testing.T) {
 	restored := openTestLoader(t, directory)
 	checkStatus(t, restored, other, Development, true, false)
 
-	if _, ok := restored.Status(id); ok {
+	if _, ok := restored.Status(packageName); ok {
 		t.Fatal("uninstalled extension returned after restart")
 	}
 }
 
-// TestUninstallRelease 卸载运行中的正式版后，可立即用相同 ID 重新安装。
+// TestUninstallRelease 卸载运行中的正式版后，可立即用相同包名重新安装。
 func TestUninstallRelease(t *testing.T) {
 	directory := t.TempDir()
 	loader := openTestLoader(t, directory)
 	release := releaseDir(t, directory, "git")
-	id := addSource(t, loader, release, Release)
-	previousState := loader.entries[id].state
+	packageName := addSource(t, loader, release, Release)
+	previousState := loader.entries[packageName].state
 
-	if err := loader.Uninstall(id); err != nil {
+	if err := loader.Uninstall(packageName); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
+	if _, ok := loader.Status(packageName); ok || !previousState.(*testInstance).closed {
 		t.Fatal("uninstall retained the release")
 	}
 	index, err := readIndex(filepath.Join(directory, indexFile))
@@ -157,8 +152,8 @@ func TestUninstallRelease(t *testing.T) {
 	if err != nil || len(index) != 0 {
 		t.Fatalf("index after uninstall = %v, %v", index, err)
 	}
-	addSource(t, loader, releaseDir(t, directory, id), Release)
-	checkStatus(t, loader, id, Release, true, false)
+	addSource(t, loader, releaseDir(t, directory, "git"), Release)
+	checkStatus(t, loader, packageName, Release, true, false)
 }
 
 // TestUninstallProtectsSource 正式版目录里有已关联的源码时，卸载不能连带删除源码。
@@ -166,19 +161,19 @@ func TestUninstallProtectsSource(t *testing.T) {
 	directory := t.TempDir()
 	loader := openTestLoader(t, directory)
 	release := releaseDir(t, directory, "git")
-	id := addSource(t, loader, release, Release)
+	packageName := addSource(t, loader, release, Release)
 	source := filepath.Join(release, "checkout")
 
-	if err := os.Rename(extensionDir(t, id, ""), source); err != nil {
+	if err := os.Rename(extensionDir(t, "git", ""), source); err != nil {
 		t.Fatal(err)
 	}
 	addSource(t, loader, source, Development)
 
-	if err := loader.Uninstall(id); err == nil {
+	if err := loader.Uninstall(packageName); err == nil {
 		t.Fatal("uninstall accepted a release containing the development folder")
 	}
 	loader.Close()
-	checkStatus(t, openTestLoader(t, directory), id, Development, true, false)
+	checkStatus(t, openTestLoader(t, directory), packageName, Development, true, false)
 }
 
 // TestUninstallPermissionFailure 正式版无法删除时保留当前实例和索引，可在恢复权限后重试。
@@ -191,34 +186,34 @@ func TestUninstallPermissionFailure(t *testing.T) {
 			directory := t.TempDir()
 			loader := openTestLoader(t, directory)
 			release := releaseDir(t, directory, "git")
-			id := addSource(t, loader, release, Release)
+			packageName := addSource(t, loader, release, Release)
 
 			if source == Development {
-				addSource(t, loader, extensionDir(t, id, ""), Development)
+				addSource(t, loader, extensionDir(t, "git", ""), Development)
 			}
-			previous := loader.entries[id].state
+			previous := loader.entries[packageName].state
 
 			if err := os.Chmod(release, 0500); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Chmod(release, 0700) })
 
-			if err := loader.Uninstall(id); !errors.Is(err, os.ErrPermission) {
+			if err := loader.Uninstall(packageName); !errors.Is(err, os.ErrPermission) {
 				t.Fatalf("Uninstall = %v", err)
 			}
-			checkStatus(t, loader, id, source, true, false)
+			checkStatus(t, loader, packageName, source, true, false)
 
-			if loader.entries[id].state != previous {
+			if loader.entries[packageName].state != previous {
 				t.Fatal("failed uninstall replaced the running instance")
 			}
 			loader.Close()
 			restored := openTestLoader(t, directory)
-			checkStatus(t, restored, id, source, true, false)
+			checkStatus(t, restored, packageName, source, true, false)
 
 			if err := os.Chmod(release, 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := restored.Uninstall(id); err != nil {
+			if err := restored.Uninstall(packageName); err != nil {
 				t.Fatal(err)
 			}
 		})

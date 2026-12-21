@@ -9,61 +9,69 @@ import (
 )
 
 // Unlink 解除开发目录关联，保留源码和配置。有正式版时沿用原启用选择。
-func (loader *Loader) Unlink(ctx context.Context, id string) error {
-	current, err := loader.find(id)
+func (loader *Loader) Unlink(ctx context.Context, packageName string) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
 	if current.Development.Directory == "" {
-		return fmt.Errorf("extension %q has no development folder", id)
+		return fmt.Errorf("extension %q has no development folder", packageName)
 	}
 	if current.Release.Directory == "" {
-		return loader.remove(id, current)
+		return loader.remove(packageName, current)
 	}
 	next := current.Installation
 	next.Development = Package{}
 	next.Source = Release
-	return loader.changeSource(ctx, id, current, next)
+	return loader.changeSource(ctx, packageName, current, next)
 }
 
 // Uninstall 移除整个扩展，只有加载器管理的正式版目录可以删除。
-func (loader *Loader) Uninstall(id string) error {
-	current, err := loader.find(id)
+func (loader *Loader) Uninstall(packageName string) error {
+	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
-	return loader.remove(id, current)
+	return loader.remove(packageName, current)
 }
 
 // remove 先保存索引，写入失败时保留原实例和文件。开发目录和用户配置不参与删除。
-func (loader *Loader) remove(id string, current *entry) error {
-	release := current.Release.Directory
+func (loader *Loader) remove(packageName string, current *entry) error {
+	var directory *os.Root
 
-	if release != "" {
-		if err := loader.checkReleaseRemoval(id, release); err != nil {
+	if current.Release.Directory != "" {
+		var err error
+		directory, err = os.OpenRoot(loader.directory)
+
+		if err != nil {
+			return err
+		}
+		defer directory.Close()
+
+		if err := loader.checkReleaseRemoval(directory, packageName); err != nil {
 			return err
 		}
 	}
-	if err := loader.saveIndex(id, nil); err != nil {
+	if err := loader.saveIndex(packageName, nil); err != nil {
 		return err
 	}
-	if release != "" {
-		if err := os.RemoveAll(release); err != nil {
+	if directory != nil {
+		if err := directory.RemoveAll(packageName); err != nil {
 			// 目录可能只删除了一部分，保留记录供用户重试，不执行残留脚本。
-			restoreErr := loader.saveIndex(id, &current.Installation)
-			return errors.Join(fmt.Errorf("remove extension %q: %w", id, err), restoreErr)
+			restoreErr := loader.saveIndex(packageName, &current.Installation)
+			return errors.Join(fmt.Errorf("remove extension %q: %w", packageName, err), restoreErr)
 		}
 	}
 	current.stop()
-	delete(loader.entries, id)
+	delete(loader.entries, packageName)
 	return nil
 }
 
 // checkReleaseRemoval 检查正式版目录是否包含已关联的开发源码。
-func (loader *Loader) checkReleaseRemoval(id, release string) error {
-	info, err := os.Lstat(release)
+func (loader *Loader) checkReleaseRemoval(directory *os.Root, packageName string) error {
+	info, err := directory.Lstat(packageName)
 
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -72,7 +80,7 @@ func (loader *Loader) checkReleaseRemoval(id, release string) error {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("extension %q: expected a release directory at %q", id, release)
+		return fmt.Errorf("extension %q: expected a release directory at %q", packageName, filepath.Join(directory.Name(), packageName))
 	}
 	for _, linked := range loader.entries {
 		if linked.Development.Directory == "" {
@@ -93,7 +101,7 @@ func (loader *Loader) checkReleaseRemoval(id, release string) error {
 				return err
 			}
 			if os.SameFile(info, parent) {
-				return fmt.Errorf("extension %q: release contains development folder %q", id, linked.Development.Directory)
+				return fmt.Errorf("extension %q: release contains development folder %q", packageName, linked.Development.Directory)
 			}
 		}
 	}

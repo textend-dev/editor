@@ -36,7 +36,7 @@ func runOnBackground(t *testing.T, state *background, call func(*moejs.Runtime, 
 
 // TestBackgroundModules 静态导入和稍后的动态导入共用模块，同名文件在不同扩展中独立执行。
 func TestBackgroundModules(t *testing.T) {
-	loader := openTestLoader(t, t.TempDir())
+	loader := openPackages(t, t.TempDir())
 
 	for _, id := range []string{"first", "second"} {
 		directory := extensionDir(t, id, "")
@@ -60,6 +60,9 @@ func TestBackgroundModules(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		name, err := loader.Add(ctx, directory, Development)
 
+		if err == nil {
+			err = loader.Enable(ctx, name)
+		}
 		cancel()
 
 		if err != nil {
@@ -86,7 +89,7 @@ func TestBackgroundModules(t *testing.T) {
 func TestBackgroundTimerInterrupt(t *testing.T) {
 	for _, action := range []string{"disable", "reload", "uninstall", "close"} {
 		t.Run(action, func(t *testing.T) {
-			loader := openTestLoader(t, t.TempDir())
+			loader := openPackages(t, t.TempDir())
 			directory := extensionDir(t, "timer", "")
 			writeFile(t, directory, "main.ts", `
 				export function run(started: () => void) {
