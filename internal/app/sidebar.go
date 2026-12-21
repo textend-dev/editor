@@ -10,23 +10,12 @@ import (
 )
 
 const (
-	// tabRowHeight 是侧栏每一行的高度。
-	tabRowHeight = 30
-	// tabCloseSize 是关闭按钮的 30×30 命中区。
-	tabCloseSize = 30
-	// tabIconSize 是关闭按钮和 New Tab 图标的一致尺寸。
-	tabIconSize = 14
-	// tabLabelPadding 是标签文字的左侧内边距。
-	tabLabelPadding = 8
-	// tabEdgeFadeWidth 是默认状态下右缘的背景渐隐宽度。
-	tabEdgeFadeWidth = 16
-	// tabHoverFadeWidth 是悬停或选中时右缘的背景渐隐宽度。
+	tabRowHeight      = 30
+	tabCloseSize      = 30
+	tabIconSize       = 14
+	tabLabelPadding   = 8
+	tabEdgeFadeWidth  = 16
 	tabHoverFadeWidth = 56
-)
-
-var (
-	iconPlus  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>`))
-	iconClose = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>`))
 )
 
 // isSidebarRight 让侧栏和分隔线一起响应标签位置的变化。
@@ -353,7 +342,6 @@ func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 	}
 }
 
-// tabAdd 绘制固定在侧栏底部的新建标签按钮。
 func (app *App) tabAdd() {
 	ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill), style.NoShrink(true),
 		style.PaddingStart(tabLabelPadding), style.Gap(8), style.Align(style.Center),

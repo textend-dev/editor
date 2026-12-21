@@ -7,13 +7,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openPalette 打开底部命令栏。
+// paletteInset 让命令说明、候选项和输入行从同一位置开始。
+const paletteInset = 8
+
 func (app *App) openPalette() {
 	app.window.overlay.Set(overlayPalette)
 }
 
 // renderPalette 在状态栏位置显示命令输入框，补全列表位于它上方。
-// Tab 预览只改输入框和选中项。手动输入才更新过滤词。
+// Tab 预览只改输入框和选中项，保留手动输入的筛选词。
 func (app *App) renderPalette() {
 	query := ui.NewSignal("")
 	filter := ui.NewSignal("")
@@ -34,7 +36,7 @@ func (app *App) renderPalette() {
 	}
 	replaceQuery := func(text string) {
 		// ReplaceText 同步触发 OnChange。程序化补全保留其撤销记录，
-		// 但只有用户编辑会重新过滤候选或回滚主题预览。
+		// 不触发手动编辑时的筛选和主题回滚。
 		isReplacingQuery = true
 		input.ReplaceText(0, math.MaxInt, text)
 		isReplacingQuery = false
@@ -127,10 +129,10 @@ func (app *App) renderPalette() {
 			})
 			ui.Show(func() bool { return description.Get() != "" }, func() {
 				ui.Row().Style(
-					style.Height(28), style.Padding(0, 10), style.Align(style.Center),
+					style.Height(28), style.PaddingX(paletteInset), style.Align(style.Center),
 					style.Background(style.Palette.Background), style.BorderWidth(1, 1, 0, 0), style.BorderColor(style.Palette.Border),
 				).Children(func() {
-					ui.Text(description).Style(style.SingleLine(true), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					ui.Text(description).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 
@@ -155,7 +157,7 @@ func (app *App) renderPalette() {
 			})
 
 			ui.Row().Style(
-				style.Height(statusBarHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(6), style.Align(style.Center),
+				style.Height(statusBarHeight), style.Width(style.Fill), style.PaddingX(paletteInset), style.Gap(6), style.Align(style.Center),
 				style.Background(style.Palette.Background), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
 				ui.Text(">").Style(style.FontSize(12), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Accent))
@@ -171,7 +173,6 @@ func (app *App) renderPalette() {
 		})
 }
 
-// paletteRow 绘制命令补全栏中的单行候选项。
 func paletteRow(item paletteItem, isSelected func() bool, onClick func()) ui.Element {
 	textColor := style.TextColor(func() style.Color {
 		switch {
@@ -190,7 +191,7 @@ func paletteRow(item paletteItem, isSelected func() bool, onClick func()) ui.Ele
 	}
 
 	return ui.Row().OnClick(onClick).Style(
-		style.Height(tabRowHeight), style.Shrink(0), style.Padding(0, 10), style.Align(style.Center), style.Cursor(style.CursorPointer),
+		style.Height(tabRowHeight), style.Shrink(0), style.PaddingX(paletteInset), style.Align(style.Center), style.Cursor(style.CursorPointer),
 		style.Background(func() style.Color {
 			if isSelected() {
 				return style.Palette.SurfaceHover

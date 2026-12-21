@@ -6,7 +6,6 @@ import (
 	"github.com/textend-dev/editor/internal/text"
 )
 
-// eolOption 描述行尾选择器中的一个目标行尾。
 type eolOption struct {
 	Label       string
 	Description string
@@ -90,7 +89,6 @@ func (app *App) renderEOLPicker(anchor ui.Element) {
 	})
 }
 
-// renderEncodingPicker 绘制无内边距的编码选择器。
 func (app *App) renderEncodingPicker(anchor ui.Element) {
 	currentLabel := text.EncodingLabel(app.session.activeDoc())
 	encodings := text.Encodings()
@@ -205,7 +203,7 @@ func pickerRow(name, description string, isActive bool, isSelected func() bool, 
 	return ui.Row().OnClick(onClick).Style(attrs...).Children(func() {
 		ui.Text(name).Style(style.SingleLine(true), style.Grow(1), style.FontSize(12))
 		if description != "" {
-			ui.Text(description).Style(style.SingleLine(true), style.FontSize(11), style.TextColor(metaColor), style.Opacity(metaOpacity))
+			ui.Text(description).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(metaColor), style.Opacity(metaOpacity))
 		}
 	})
 }
