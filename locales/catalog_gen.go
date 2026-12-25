@@ -1088,6 +1088,18 @@ func (msgs Messages) ExtensionsInstalled() string {
 	return Catalog.Format(msgs.locale, "extensionsInstalled", nil)
 }
 
+// ExtensionsInstalling says "Installing…"
+// in the language the app shows.
+func ExtensionsInstalling() string {
+	return Catalog.Say("extensionsInstalling", nil)
+}
+
+// ExtensionsInstalling says "Installing…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsInstalling() string {
+	return Catalog.Format(msgs.locale, "extensionsInstalling", nil)
+}
+
 // ExtensionsLoadDevelopment says "Load Development Extension…"
 // in the language the app shows.
 func ExtensionsLoadDevelopment() string {
@@ -1364,6 +1376,18 @@ func (msgs Messages) ExtensionsUnlink() string {
 	return Catalog.Format(msgs.locale, "extensionsUnlink", nil)
 }
 
+// ExtensionsUpdate says "Update"
+// in the language the app shows.
+func ExtensionsUpdate() string {
+	return Catalog.Say("extensionsUpdate", nil)
+}
+
+// ExtensionsUpdate says "Update"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUpdate() string {
+	return Catalog.Format(msgs.locale, "extensionsUpdate", nil)
+}
+
 // ExtensionsUpdateTo says "Update to {version}"
 // in the language the app shows.
 func ExtensionsUpdateTo(version string) string {
@@ -1386,6 +1410,18 @@ func ExtensionsUpdated(relative string) string {
 // in the language of msgs.
 func (msgs Messages) ExtensionsUpdated(relative string) string {
 	return Catalog.Format(msgs.locale, "extensionsUpdated", map[string]any{"relative": relative})
+}
+
+// ExtensionsUpdating says "Updating…"
+// in the language the app shows.
+func ExtensionsUpdating() string {
+	return Catalog.Say("extensionsUpdating", nil)
+}
+
+// ExtensionsUpdating says "Updating…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUpdating() string {
+	return Catalog.Format(msgs.locale, "extensionsUpdating", nil)
 }
 
 // MenuCheckUpdates says "Check for Updates…"

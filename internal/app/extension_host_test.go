@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
@@ -295,16 +294,4 @@ func TestExtensionQuit(t *testing.T) {
 	<-started
 	app.extensions.stop()
 	(<-callbacks)()
-}
-
-// receiveExtension 指定何时由主线程接收结果，便于观察安装与卸载中的列表状态。
-func receiveExtension(t *testing.T, callbacks <-chan func()) {
-	t.Helper()
-
-	select {
-	case apply := <-callbacks:
-		apply()
-	case <-time.After(4 * time.Second):
-		t.Fatal("missing extension callback")
-	}
 }

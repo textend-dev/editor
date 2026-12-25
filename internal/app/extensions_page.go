@@ -32,6 +32,8 @@ type extensionsPage struct {
 	install  func(extension.Source)
 	actions  func(*ui.Menu, extension.Status)
 	visit    func(string)
+	remove   func(extension.Status, bool)
+	report   func(error)
 }
 
 // openExtensions 复用已打开的页面及其分屏，保留空白文档和未保存的内容。
@@ -46,6 +48,7 @@ func (app *App) newExtensionsPage() *extensionsPage {
 		host: app.extensions, isMarket: ui.NewSignal(false), market: newMarketView(),
 		query: ui.NewSignal(""), scroll: ui.NewScrollState(), order: ui.NewSignal(sortByName),
 		install: app.installExtension, actions: app.extensionMenu, visit: app.visitRepository,
+		remove: app.removeExtension, report: app.showExtensionError,
 	}
 }
 

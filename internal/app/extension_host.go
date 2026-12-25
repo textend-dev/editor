@@ -3,7 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log"
+	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -108,6 +111,8 @@ const (
 	reloadExtension
 	switchToDevelopment
 	switchToRelease
+	installRelease
+	updateRelease
 	uninstallExtension
 	unlinkInactive
 )
@@ -134,7 +139,7 @@ type extensionJob struct {
 // canInterrupt 启动和重载期间保留状态菜单，解除未选中的开发目录也不阻止用户中断正式版。
 func (job *extensionJob) canInterrupt() bool {
 	return job.operation == manageExtension || job.operation == reloadExtension || job.operation.switchTarget() != "" ||
-		job.operation == unlinkInactive
+		job.operation == unlinkInactive || job.operation == updateRelease && job.cancel == nil
 }
 
 // track 按包名共享操作状态，两个页面不会同时发起同一包的操作。
@@ -159,7 +164,7 @@ func (host *extensionHost) forget(job *extensionJob) {
 	}
 }
 
-// enqueue 本地管理操作按提交顺序执行。
+// enqueue 本地操作直接入队，在线操作在归档完整下载并通过校验后入队。
 func (host *extensionHost) enqueue(job *extensionJob) {
 	host.queue = append(host.queue, job)
 
@@ -179,7 +184,7 @@ func (host *extensionHost) dequeue(job *extensionJob) bool {
 	return true
 }
 
-// advance 串行交给加载器。
+// advance 串行交给加载器。开始写入后不再接受该包的取消操作。
 func (host *extensionHost) advance() {
 	host.isBusy.Set(len(host.queue) != 0)
 
@@ -189,6 +194,10 @@ func (host *extensionHost) advance() {
 	job := host.queue[0]
 	host.queue = slices.Delete(host.queue, 0, 1)
 
+	if job.cancel != nil && job.operation != enableExtension {
+		job.cancel = nil
+		host.progress.Notify()
+	}
 	job.turn <- host.statuses.Peek()
 }
 
@@ -240,30 +249,78 @@ func (host *extensionHost) enable(packageName string, done func(error)) {
 	})
 }
 
-// cancelJob 排队时可直接移除任务。入口已开始执行时等加载器交回状态再放行下一项。
+// cancelJob 下载和排队时可直接移除任务。入口已开始执行时等加载器交回状态再放行下一项。
 func (host *extensionHost) cancelJob(job *extensionJob) {
 	if job.cancel == nil || host.progress.Peek()[job.packageName] != job {
 		return
 	}
 	job.cancel()
 
-	if !host.dequeue(job) {
+	if !host.dequeue(job) && job.operation == enableExtension {
 		return
 	}
 	close(job.turn)
 
-	// 后台仍在读取原快照，取消重试只更新主线程的副本。
-	statuses := host.statuses.Peek()
+	if job.operation == enableExtension {
+		// 后台仍在读取原快照，取消重试只更新主线程的副本。
+		statuses := host.statuses.Peek()
 
-	for i := range statuses {
-		if statuses[i].HasLoadError && statuses[i].Selected().PackageName == job.packageName {
-			statuses = slices.Clone(statuses)
-			statuses[i].HasLoadError = false
-			host.statuses.Set(statuses)
-			break
+		for i := range statuses {
+			if statuses[i].HasLoadError && statuses[i].Selected().PackageName == job.packageName {
+				statuses = slices.Clone(statuses)
+				statuses[i].HasLoadError = false
+				host.statuses.Set(statuses)
+				break
+			}
 		}
 	}
 	host.forget(job)
+}
+
+// download 每个下载独立写临时文件。切换搜索条件、列表或关闭管理页都不影响下载。
+func (host *extensionHost) download(client *http.Client, listing marketplace.Listing, operation extensionOperation, done func(error)) {
+	ctx, cancel := context.WithCancel(host.ctx)
+	job := host.track(listing.PackageName, operation, cancel)
+
+	if job == nil {
+		cancel()
+		return
+	}
+	host.pending.Go(func() {
+		archive, err := os.CreateTemp("", "textend-*.tgz")
+
+		if err == nil {
+			defer os.Remove(archive.Name())
+			defer archive.Close()
+			err = listing.Download(ctx, client, archive)
+
+			if err == nil {
+				_, err = archive.Seek(0, io.SeekStart)
+			}
+		}
+		host.dispatch(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				cancel()
+				host.forget(job)
+				done(err)
+				return
+			}
+			host.enqueue(job)
+		})
+
+		if err == nil {
+			defer cancel()
+			host.execute(ctx, job, func(ctx context.Context, loader *extension.Loader) (string, error) {
+				if operation == updateRelease {
+					return loader.Update(ctx, archive, listing.Manifest)
+				}
+				return loader.Install(ctx, archive, &listing.Manifest)
+			}, done)
+		}
+	})
 }
 
 // execute 只有获准的后台任务访问加载器，主线程接收结果后再放行下一项。
@@ -328,6 +385,10 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 		host.forget(job)
 
 		if isNew {
+			// 本地首次安装成功后，先取消同包尚未写盘的市场安装，再自动启用。
+			if pending := host.progress.Peek()[packageName]; pending != nil && pending.operation == installRelease {
+				host.cancelJob(pending)
+			}
 			host.enable(packageName, func(loadErr error) { done(errors.Join(err, loadErr)) })
 		}
 		host.advance()

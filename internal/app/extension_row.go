@@ -87,9 +87,11 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 					case !isMarket:
 						statusButton(status, menu, isBusy)
 					case status.Release.Directory != "":
-						ui.Text(locales.DialogUninstall).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+						ui.Text(locales.DialogUninstall).Disabled(job != nil || page.host == nil).OnClick(func() {
+							page.remove(status, false)
+						}).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
 					default:
-						ui.Text(locales.ExtensionsInstallRelease).Style(style.NoShrink(true), style.TextColor(style.Palette.Accent))
+						page.downloadButton(listing, installRelease, job, width)
 					}
 				})
 			})
@@ -116,22 +118,64 @@ func (page *extensionsPage) rowAction(packageName string, align style.Alignment,
 		measure := func(text string) float32 { return ui.ShapeText(text, font, 0).Width }
 		cancel := measure(locales.DialogCancel()) + 8
 
-		return cancel + measure(locales.ExtensionsEnabling())
+		if align == style.Start {
+			return cancel + measure(locales.ExtensionsUpdating())
+		}
+		return cancel + max(measure(locales.ExtensionsInstalling()), measure(locales.ExtensionsEnabling()))
 	}
 	ui.Row().Style(style.MinWidth(width), style.NoShrink(true), style.Justify(align), style.Align(style.Center)).Children(func() {
 		ui.DynamicOn(current, render)
 	})
 }
 
-// operationProgress 启用期间可随时取消。
+// operationProgress 启用期间可随时取消。安装和更新开始写盘后隐藏取消入口，保留原位。
 func (page *extensionsPage) operationProgress(job *extensionJob, label func() string) {
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(8)).Children(func() {
-		ui.Text(locales.DialogCancel).OnClick(func() {
+		isLocked := func() bool {
+			page.host.progress.Get()
+			return job.cancel == nil
+		}
+		ui.Text(locales.DialogCancel).Disabled(isLocked).AccessHidden(isLocked).OnClick(func() {
 			page.host.cancelJob(job)
 		}).Style(style.NoShrink(true), style.NoWrap(true), style.TextColor(style.Palette.Accent),
-			style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
+			style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)), style.Opacity(func() float32 {
+				if isLocked() {
+					return 0
+				}
+				return 1
+			}))
 		ui.Text(label).Style(style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
 	})
+}
+
+// downloadButton 两个列表按同一包名显示下载和写盘进度。
+func (page *extensionsPage) downloadButton(listing marketplace.Listing, operation extensionOperation, job *extensionJob, width extensionWidth) {
+	if job != nil && job.operation == operation {
+		if operation == updateRelease {
+			page.operationProgress(job, locales.ExtensionsUpdating)
+		} else {
+			page.operationProgress(job, locales.ExtensionsInstalling)
+		}
+		return
+	}
+	link := style.Of(style.NoShrink(true), style.NoWrap(true), style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
+	label := locales.ExtensionsInstallRelease
+
+	if operation == updateRelease {
+		label = func() string {
+			if width() < 390 {
+				return locales.ExtensionsUpdate()
+			}
+			return locales.ExtensionsUpdateTo(listing.Version)
+		}
+	}
+	button := ui.Text(label).Disabled(job != nil || page.host == nil).OnClick(func() {
+		page.host.download(page.market.client, listing, operation, page.report)
+	}).Style(link)
+
+	if operation == updateRelease {
+		button.Tooltip(locales.ExtensionsUpdateTo(listing.Version))
+	}
 }
 
 // heading 选中开发版时不提示更新。市场始终显示该包的已发布版本。
@@ -175,7 +219,9 @@ func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Sta
 				})
 			}
 			if hasUpdate {
-				ui.Text(locales.ExtensionsUpdateTo(listing.Version)).Style(style.NoShrink(true), style.TextColor(style.Palette.Accent))
+				page.rowAction(pkg.PackageName, style.Start, func(job *extensionJob) {
+					page.downloadButton(listing, updateRelease, job, width)
+				})
 			}
 		})
 
