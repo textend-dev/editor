@@ -1,0 +1,63 @@
+# @textend/core
+
+TypeScript declarations for Textend extensions. The editor provides the module at runtime, so you can ship your TypeScript source and resources directly.
+
+Version 0.1.0 targets the [develop branch of Textend](https://github.com/textend-dev/editor/tree/develop). Textend v0.2.1 and earlier lack these APIs.
+
+## Install
+
+Add the SDK as a development dependency. It declares TypeScript `^7.0.2` as a peer dependency. These examples use Bun, but you can use your preferred package manager. To try an unpublished version, [install a local archive](#build-the-sdk-locally).
+
+```sh
+bun add --dev @textend/core
+```
+
+Include the SDK in your extension’s `tsconfig.json` so TypeScript recognizes `import.meta.resolve()` even in files that don’t import the SDK.
+
+```json
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext"],
+    "types": ["@textend/core"],
+    "strict": true,
+    "noEmit": true
+  }
+}
+```
+
+## Define extension features
+
+Call the functions you need at the top level of your extension’s `.ts` entry or a module it imports. Resource paths resolve relative to the module that calls `import.meta.resolve()`.
+
+```ts
+import { defineLocale } from '@textend/core';
+
+defineLocale({ id: 'zh', src: import.meta.resolve('./locales/zh.json') });
+```
+
+See the [Chinese language pack](https://github.com/textend-dev/editor/tree/develop/extensions/locale-zh) for a complete example with a manifest, entry file and translations.
+
+Use `defineTheme()` for each theme variant and `defineLanguage()` for each document language. A single `defineLanguageServer()` call can associate a server with several languages. Pass their IDs in `languages` and the key for the server’s settings in `section`.
+
+All four functions return `void`. Textend applies the definitions together once the entry finishes successfully and removes them when the extension stops.
+
+## Build the SDK locally
+
+Run these commands from the editor repository root. The script matches the package name and version in `packages/core/package.json`, generates `index.d.ts`, and checks the public API before packing the SDK. You don’t need to create a Git tag for a local build.
+
+```sh
+bun ci
+bun scripts/pack.ts @textend/core@0.1.0
+```
+
+In your extension directory, install the archive from the editor’s `build/` directory.
+
+```sh
+bun add --dev /path/to/editor/build/textend-core-0.1.0.tgz
+```
+
+## License
+
+[MIT](https://github.com/textend-dev/editor/blob/develop/LICENSE)

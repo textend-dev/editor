@@ -1,6 +1,24 @@
 {
   "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "extensions/*"],
+  "scripts": {
+    "typecheck": "tsc -p . && bun run --workspaces typecheck"
+  },
   "devDependencies": {
-    "@types/bun": "1.4.5"
+    "@types/bun": "^1.4.5"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "bun",
+      "onFail": "warn"
+    },
+    "packageManager": {
+      "name": "bun",
+      "onFail": "warn"
+    }
   }
 }

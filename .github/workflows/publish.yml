@@ -1,0 +1,22 @@
+name: Publish Package
+
+on:
+  push:
+    tags: ['@textend/*@*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun ci
+      - run: |
+          archive=$(bun scripts/pack.ts "$GITHUB_REF_NAME")
+          npm publish "$archive" --access public

@@ -1,0 +1,25 @@
+{
+  "name": "@textend/core",
+  "version": "0.1.0",
+  "description": "TypeScript declarations for the Textend extension API",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    }
+  },
+  "files": ["index.d.ts"],
+  "scripts": {
+    "typecheck": "tsc -p . && tsc --ignoreConfig --noEmit --lib ESNext test.ts"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

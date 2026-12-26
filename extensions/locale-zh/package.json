@@ -10,12 +10,18 @@
     "directory": "extensions/locale-zh"
   },
   "exports": "./main.ts",
-  "files": [
-    "main.ts",
-    "locales"
-  ],
+  "files": ["main.ts", "locales"],
   "textend": {
     "id": "locale-zh",
     "name": "中文"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@textend/core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
   }
 }
