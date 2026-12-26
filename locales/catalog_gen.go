@@ -128,6 +128,18 @@ func (msgs Messages) CommandFind(shortcut string) string {
 	return Catalog.Format(msgs.locale, "commandFind", map[string]any{"shortcut": shortcut})
 }
 
+// CommandLanguage says "Change the language mode of the active document (current: {language})."
+// in the language the app shows.
+func CommandLanguage(language string) string {
+	return Catalog.Say("commandLanguage", map[string]any{"language": language})
+}
+
+// CommandLanguage says "Change the language mode of the active document (current: {language})."
+// in the language of msgs.
+func (msgs Messages) CommandLanguage(language string) string {
+	return Catalog.Format(msgs.locale, "commandLanguage", map[string]any{"language": language})
+}
+
 // CommandLineEnding says "Convert line endings of the active buffer (current: {lineEnding})."
 // in the language the app shows.
 func CommandLineEnding(lineEnding string) string {
@@ -1638,6 +1650,18 @@ func PaletteTitle() string {
 // in the language of msgs.
 func (msgs Messages) PaletteTitle() string {
 	return Catalog.Format(msgs.locale, "paletteTitle", nil)
+}
+
+// PickerLanguage says "Language mode"
+// in the language the app shows.
+func PickerLanguage() string {
+	return Catalog.Say("pickerLanguage", nil)
+}
+
+// PickerLanguage says "Language mode"
+// in the language of msgs.
+func (msgs Messages) PickerLanguage() string {
+	return Catalog.Format(msgs.locale, "pickerLanguage", nil)
 }
 
 // PickerLineEndings says "Line endings"

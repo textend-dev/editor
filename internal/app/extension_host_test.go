@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/extension"
 )
 
@@ -196,6 +197,53 @@ func TestUninstallBeforeStartup(t *testing.T) {
 	if len(statuses) != 2 || statuses[0].Selected().ID != "a" || statuses[1].Selected().ID != "c" ||
 		!statuses[0].IsActive || !statuses[1].IsActive || statuses[1].Development.Directory != "" || len(dialogs.errors) != 0 {
 		t.Fatalf("启动与卸载结果错误：%+v，%v", statuses, dialogs.errors)
+	}
+}
+
+// TestExtensionLanguageMode 自动启用后主线程才收到模式，子模块能按自己的相对路径加载规则并分词。
+func TestExtensionLanguageMode(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	callbacks := extensionCallbacks(app.extensions)
+	source := t.TempDir()
+
+	if err := os.Mkdir(filepath.Join(source, "languages"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeExtensionFile(t, source, "package.json", `{"name":"@textend/extension-language-lua","textend":{"id":"language-lua","name":"Lua"}}`)
+	writeExtensionFile(t, source, "index.ts", `import "./languages/register.ts"`)
+	writeExtensionFile(t, source, "languages/register.ts", `
+		import { defineLanguage } from "@textend/core"
+		const src = import.meta.resolve("./lua.json")
+		const result = defineLanguage({ id: "lua", name: "Lua", src })
+
+		if (result !== undefined) throw new Error("defineLanguage must return undefined")
+	`)
+	writeExtensionFile(t, source, "languages/lua.json", `{"words":{"local":"keyword"}}`)
+	dialogs.openPath = source
+	app.installExtension(extension.Development)
+	receiveExtension(t, callbacks)
+	installed := app.extensions.statuses.Peek()
+
+	if len(installed) != 1 || len(installed[0].Languages()) != 0 {
+		t.Fatalf("安装后提前发布了语言模式：%+v", installed)
+	}
+	receiveExtension(t, callbacks)
+	active := app.extensions.statuses.Peek()
+
+	if len(active) != 1 || len(active[0].Languages()) != 1 || len(dialogs.errors) != 0 {
+		t.Fatalf("启用后未收到语言模式：%+v，%v", active, dialogs.errors)
+	}
+	mode := active[0].Languages()[0]
+
+	if active[0].Selected().ID != "language-lua" || mode.ID != "lua" || mode.Language.Name != "Lua" || len(mode.Files) != 0 {
+		t.Fatalf("手动模式的标识或匹配列表有误：%+v", mode)
+	}
+	tokens, _ := mode.Language.Tokenizer.Tokenize("local", 0, nil)
+
+	if len(tokens) != 1 || tokens[0].Kind != editor.TokenKeyword {
+		t.Fatalf("未按扩展规则识别关键字：%+v", tokens)
 	}
 }
 

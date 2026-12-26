@@ -18,10 +18,11 @@ import (
 // loadDocument 打开文件和恢复草稿共用同一份编辑器设置，复用空白页时保留已挂载的状态。
 func (app *App) loadDocument(doc *text.Document, content text.Content) {
 	if doc.Editor == nil {
-		doc.Editor = &editor.State{ScrollMargin: -1, TabSize: defaultTabSize, NoFolding: true, NoIndentGuides: true}
+		doc.Editor = &editor.State{ScrollMargin: -1, TabSize: defaultTabSize}
 		app.configureEditor(doc.Editor, app.settings.Current().Editor)
 	}
-	doc.Load(content)
+	mode := app.fileLanguage(content.Path)
+	doc.Load(content, mode)
 }
 
 // applyLineEnding 在行尾转换后刷新状态栏和标签。

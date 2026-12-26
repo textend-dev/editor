@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing/fstest"
 
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/theme"
 )
 
@@ -16,9 +17,10 @@ type resources struct {
 	definitions []theme.Definition
 	files       fstest.MapFS
 	themes      []theme.Variant
+	languages   []language.Mode
 }
 
-// sameIndex 只比较首屏恢复所需的记录。
+// sameIndex 只比较首屏恢复所需的记录。仅注册文件语言模式与没有注册项的索引相同。
 func (snapshot *resources) sameIndex(next *resources) bool {
 	if snapshot == nil {
 		snapshot = &resources{}
@@ -38,7 +40,30 @@ func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 		theme: func(definition theme.Definition) error {
 			return loader.registerTheme(root, pending, definition)
 		},
+		language: func(id, name, source string, files []string) error {
+			for _, mode := range pending.languages {
+				if mode.ID == id {
+					return fmt.Errorf("language %q is already registered", id)
+				}
+			}
+			grammar, err := language.Load(root.FS(), source)
+
+			if err != nil {
+				return fmt.Errorf("language %q: %w", id, err)
+			}
+			grammar.Name = name
+			pending.languages = append(pending.languages, language.Mode{ID: id, Files: files, Language: grammar})
+			return nil
+		},
 	}
+}
+
+// Languages 按入口注册顺序返回本次成功加载的语言模式，所属扩展由 Selected().ID 确定。
+func (status Status) Languages() []language.Mode {
+	if status.resources == nil {
+		return nil
+	}
+	return status.resources.languages
 }
 
 // findTheme 注册时检查占用，启动时按用户选择查找配色文件。

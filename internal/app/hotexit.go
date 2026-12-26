@@ -176,6 +176,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 
 	app.session.watcher.close()
 	app.session.layout = restored.layout
+	app.refreshModes()
 	app.session.notify()
 
 	for _, doc := range app.session.documents() {

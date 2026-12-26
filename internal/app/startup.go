@@ -26,6 +26,7 @@ const (
 	overlayPalette
 	overlayEOL
 	overlayEncoding
+	overlayLanguage
 )
 
 // App 组装进程服务，窗口关闭后会话和扩展仍可继续运行。

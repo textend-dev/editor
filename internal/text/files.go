@@ -68,7 +68,7 @@ func (doc *Document) DisplayName() string {
 }
 
 // Load 将已解码的文件或草稿交给当前编辑器，保留已挂载的 State。
-func (doc *Document) Load(content Content) {
+func (doc *Document) Load(content Content, mode *editor.Language) {
 	doc.ReloadVersion++
 	doc.Path = content.Path
 	doc.Editor.Buffer = editor.NewBuffer(content.Text)
@@ -78,7 +78,7 @@ func (doc *Document) Load(content Content) {
 	doc.DiskChangePending = content.DiskChangePending
 	doc.Editor.ReadOnly = content.AccessLocked
 	doc.HasPendingAccessWarning = content.AccessLocked
-	doc.Editor.Refresh()
+	doc.SetLanguage(mode)
 }
 
 // ResetEncoding 按选定编码重开当前文件并清空撤销记录。

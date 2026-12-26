@@ -25,6 +25,7 @@ type extensionHost struct {
 	isBusy        *ui.Signal[bool]
 	locales       localePacks
 	refreshThemes func([]extension.Status)
+	refreshModes  func()
 	settingsDir   string
 	settings      map[string]*extensionSettings
 	listings      map[string]marketplace.Listing
@@ -57,6 +58,7 @@ func (app *App) initExtensions(dataDir string) {
 		progress:      ui.NewSignalFunc(make(map[string]*extensionJob), nil),
 		loader:        loader,
 		refreshThemes: app.refreshThemes,
+		refreshModes:  app.refreshModes,
 		settingsDir:   filepath.Join(dataDir, "config", "extensions"),
 		settings:      make(map[string]*extensionSettings),
 		statuses:      ui.NewSignalFunc(statuses, nil),
@@ -389,8 +391,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 				}
 				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
 			}
-			host.refreshThemes(statuses)
-			host.statuses.Set(statuses)
+			host.publish(packageName, before, statuses)
 		}
 		if isInterrupted {
 			host.advance()
@@ -412,4 +413,17 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 			done(err)
 		}
 	})
+}
+
+// publish 启动时同步全部扩展。单包操作只在该包提供或撤销语言时重新匹配文档。
+func (host *extensionHost) publish(packageName string, before, statuses []extension.Status) {
+	host.refreshThemes(statuses)
+	host.statuses.Set(statuses)
+	providesModes := func(status extension.Status) bool {
+		return len(status.Languages()) > 0 && (packageName == "" || status.Selected().PackageName == packageName)
+	}
+
+	if slices.ContainsFunc(before, providesModes) || slices.ContainsFunc(statuses, providesModes) {
+		host.refreshModes()
+	}
 }

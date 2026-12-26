@@ -87,6 +87,20 @@ type Document struct {
 	HasPendingAccessWarning bool
 }
 
+// SetLanguage 只更新当前缓冲区的语言和编辑选项。关闭折叠标记之前先展开正文。
+func (doc *Document) SetLanguage(mode *editor.Language) {
+	state := doc.Editor
+
+	if mode == nil && state.Buffer.Language() != nil {
+		state.Run(editor.UnfoldAll)
+	}
+	state.Buffer.SetLanguage(mode)
+	state.NoFolding = mode == nil
+	state.NoIndentGuides = mode == nil
+	state.KeepFoldMarkers = mode != nil
+	state.Refresh()
+}
+
 // SetEncodingPreset 设置选择器选中的编码及其 BOM 预设，不读取或写入文件。
 func (doc *Document) SetEncodingPreset(info EncodingInfo) {
 	doc.Encoding, doc.BOM = info.preset()

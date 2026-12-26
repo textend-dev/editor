@@ -56,9 +56,15 @@ func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 	})
 }
 
-// attachPicker 紧贴状态项上方打开选择器。
+// attachPicker 紧贴状态项上方打开选择器，最右侧的语言菜单向左展开。
 func (app *App) attachPicker(anchor ui.Element, label func() string, width int, build func(ui.Element)) {
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: -1}, func(panel ui.Element) {
+	kind := app.window.overlay.Peek()
+	align := style.Start
+
+	if kind == overlayLanguage {
+		align = style.End
+	}
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: align, EdgeMargin: -1}, func(panel ui.Element) {
 		panel.KeepFocus().Role(ui.RoleDialog).Label(label).
 			OnFocusLeave(app.closeOverlay).
 			OnPressOutside(app.closeOverlay).
@@ -68,7 +74,7 @@ func (app *App) attachPicker(anchor ui.Element, label func() string, width int, 
 	})
 }
 
-// renderChoicePicker 行尾菜单直接使用对应命令的参数，光标移动时不执行命令。
+// renderChoicePicker 行尾和语言菜单直接使用对应命令的参数，光标移动时不执行命令。
 func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items []paletteItem) {
 	initial := 0
 	width := 144

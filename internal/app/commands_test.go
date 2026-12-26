@@ -372,7 +372,7 @@ func TestStatusPickerTab(t *testing.T) {
 	state := app.session.activeDoc().Editor
 	selection := state.Selection()
 
-	for _, label := range []string{"UTF-8", "LF"} {
+	for _, label := range []string{"UTF-8", "LF", "Plain Text"} {
 		for _, mods := range []ui.Modifiers{0, ui.Shift} {
 			if err := tester.Click(label); err != nil {
 				t.Fatal(err)

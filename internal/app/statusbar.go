@@ -89,12 +89,41 @@ func (app *App) statusItems() {
 	ui.Show(func() bool { return app.window.overlay.Get() == overlayEncoding }, func() { app.renderEncodingPicker(encodingAnchor) })
 
 	statusStaticItem(fmt.Sprintf("Spaces: %d", defaultTabSize))
-	statusStaticItem("Plain Text")
+	label := func() string {
+		app.window.revision.Get()
+
+		if doc := app.session.activeDoc(); doc != nil {
+			return languageName(doc.Editor.Buffer.Language())
+		}
+		return ""
+	}
+	languageAnchor := statusActionItem(label, func() bool { return false },
+		func() bool { return app.window.overlay.Get() == overlayLanguage },
+		func() { app.toggleStatusPicker(overlayLanguage) }).
+		Style(style.MinWidth(app.languageWidth), style.Justify(style.End))
+	ui.Show(func() bool { return app.window.overlay.Get() == overlayLanguage }, func() {
+		page := app.session.layout.current().content.(*textPage)
+		ui.DynamicOnFunc(func() []paletteItem {
+			return app.languageArgs(page.doc.Editor.Buffer.Language())
+		}, func(items []paletteItem) {
+			app.renderChoicePicker(languageAnchor, locales.PickerLanguage, items)
+		}, sameLanguageChoices)
+	})
 }
 
 // pickerLabelWidth 按实际字体测量，宽度向上取整到偶数像素。
 func pickerLabelWidth(label string) int {
 	return 2 * int(math.Ceil(float64(ui.ShapeText(label, style.FontSize(12), 0).Width)/2))
+}
+
+// languageWidth 按最长语言名预留空间，切换时保持左侧状态项和右侧箭头的位置。
+func (app *App) languageWidth() float32 {
+	width := 88
+
+	for _, mode := range app.modes {
+		width = max(width, pickerLabelWidth(mode.Language.Name)+2*tabLabelPadding+4+12)
+	}
+	return float32(width)
 }
 
 func statusStaticItem[V ui.StringValue](label V) {

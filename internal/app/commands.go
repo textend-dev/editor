@@ -70,6 +70,7 @@ type paletteContext struct {
 	isSaveAsAvailable   bool
 	encoding            string
 	lineEnding          string
+	language            *editor.Language
 	theme               theme.Variant
 }
 
@@ -89,6 +90,7 @@ func (app *App) paletteContext() paletteContext {
 		state.hasEditableDocument = !doc.Editor.ReadOnly
 		state.isSaveAsAvailable = doc.CanSaveAs()
 		state.lineEnding = text.LineEndingLabel(doc.Editor.Buffer)
+		state.language = doc.Editor.Buffer.Language()
 	}
 	return state
 }
@@ -228,6 +230,12 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Doc:       locales.CommandFind(ui.ShortcutText(ui.Cmd, ui.KeyF)),
 			IsEnabled: state.hasDocument,
 			Run:       app.runEditorCommand(editor.Find),
+		},
+		{
+			Name:      "language",
+			Doc:       locales.CommandLanguage(languageName(state.language)),
+			IsEnabled: state.hasDocument,
+			Args:      func() []paletteItem { return app.languageArgs(state.language) },
 		},
 		{
 			Name:      "line-ending",

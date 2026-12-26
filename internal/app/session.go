@@ -29,7 +29,8 @@ type tabContent interface {
 
 type textPage struct {
 	doc           *text.Document
-	pendingSaveAs int // 未命名文档从开始选址到保存结束的另存请求数。
+	manualMode    *modeKey // nil 表示按文件名自动匹配。
+	pendingSaveAs int      // 未命名文档从开始选址到保存结束的另存请求数。
 }
 
 func (page *textPage) title() string { return page.doc.DisplayName() }
@@ -153,6 +154,8 @@ func (session *session) attach(content text.Content, blank *text.Document) *text
 	if doc != blank || !doc.IsBlankUntitled() || item.content.(*textPage).pendingSaveAs != 0 {
 		doc = &text.Document{}
 		session.layout.add(&tab{id: rand.Text(), content: &textPage{doc: doc}})
+	} else {
+		item.content.(*textPage).manualMode = nil
 	}
 	session.loadDocument(doc, content)
 	session.notify()

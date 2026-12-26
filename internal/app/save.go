@@ -286,9 +286,12 @@ func (app *App) writeSnapshot(request saveRequest) error {
 			if target == nil {
 				return nil
 			}
+			page := target.content.(*textPage)
 			doc.Commit(request.path, request.snapshot, stamp)
 
 			if request.isSaveAs {
+				page.manualMode = nil
+				app.bindLanguage(page)
 				app.recordRecent(doc)
 			}
 			app.session.watcher.add(doc)

@@ -18,8 +18,9 @@ import (
 
 // registrations 只在后台入口执行期间接收本次启用的资源。
 type registrations struct {
-	locale func(string, string) error
-	theme  func(theme.Definition) error
+	locale   func(string, string) error
+	theme    func(theme.Definition) error
+	language func(id, name, source string, files []string) error
 }
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
@@ -182,11 +183,41 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 			Path:       source,
 		})
 	})
+	registerLanguage := runtime.Function("registerLanguage", 3, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		if hooks.language == nil {
+			return moejs.Undefined(), errors.New("defineLanguage must run during activation")
+		}
+		if len(args) < 3 || !args[0].IsString() || !args[1].IsString() || !args[2].IsString() {
+			return moejs.Undefined(), errors.New("defineLanguage requires id, name and src to be strings")
+		}
+		id, name := args[0].String(), args[1].String()
+
+		if strings.TrimSpace(id) == "" || strings.TrimSpace(name) == "" {
+			return moejs.Undefined(), errors.New("defineLanguage requires a non-empty id and name")
+		}
+		source := resourcePath(args[2].String())
+
+		if source == "" {
+			return moejs.Undefined(), errors.New("defineLanguage requires src to be a URL inside this extension")
+		}
+		var files []string
+
+		for _, pattern := range args[3:] {
+			if !pattern.IsString() || strings.TrimSpace(pattern.String()) == "" {
+				return moejs.Undefined(), errors.New("defineLanguage requires files to contain non-empty strings")
+			}
+			files = append(files, pattern.String())
+		}
+		return moejs.Undefined(), hooks.language(id, name, source, files)
+	})
 
 	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale); err != nil {
 		return err
 	}
-	return meta.SetProp(realm, realm.KeyFromGoString("registerTheme"), registerTheme)
+	if err := meta.SetProp(realm, realm.KeyFromGoString("registerTheme"), registerTheme); err != nil {
+		return err
+	}
+	return meta.SetProp(realm, realm.KeyFromGoString("registerLanguage"), registerLanguage)
 }
 
 // Close 从循环外中断正在执行的脚本，等待回调结束后再关闭目录。

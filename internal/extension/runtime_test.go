@@ -95,11 +95,11 @@ func TestBackgroundCore(t *testing.T) {
 
 		const names = Object.getOwnPropertyNames(core).sort().join(",")
 
-		if (names !== "defineLocale,defineTheme") {
+		if (names !== "defineLanguage,defineLocale,defineTheme") {
 			throw new Error("unexpected SDK exports: " + names)
 		}
 
-		for (const key of ["registerLocale", "registerTheme"]) {
+		for (const key of ["registerLocale", "registerTheme", "registerLanguage"]) {
 			if (key in import.meta || key in globalThis) throw new Error("exposed host binding: " + key)
 		}
 	`)
@@ -131,23 +131,51 @@ func TestBackgroundThemeArguments(t *testing.T) {
 	}
 }
 
+// TestBackgroundLanguageArguments 验证必填字段、包内 URL 和文件匹配列表。
+func TestBackgroundLanguageArguments(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	directory := extensionDir(t, "typescript", "")
+	writeModes(t, directory, "")
+	name, err := loader.Add(t.Context(), directory, Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, override := range []string{
+		"id: undefined", "id: 1", `id: " "`, "name: undefined", "name: false", `name: ""`, "src: undefined",
+		`src: "./languages/javascript.json"`, `src: "textend://other/languages/javascript.json"`,
+		`src: "textend://typescript/%2e%2e/javascript.json"`,
+		`files: "*.js"`, "files: null", `files: ["*.js", 1]`, "files: [null]", `files: [" "]`,
+	} {
+		writeFile(t, directory, "main.ts", languageImport+`
+			const mode = { id: "javascript", name: "JavaScript", src: import.meta.resolve("./languages/javascript.json") }
+			defineLanguage({ ...mode, `+override+` })
+		`)
+
+		if err := loader.Enable(t.Context(), name); err == nil || !strings.Contains(err.Error(), "defineLanguage requires") {
+			t.Fatalf("%s: %v", override, err)
+		}
+	}
+}
+
 // TestBackgroundLateRegistration 入口执行结束后，后台回调不能再修改资源注册记录。
 func TestBackgroundLateRegistration(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	directory := extensionDir(t, "late", "")
 	writeFile(t, directory, "main.ts", `
-		import { defineLocale, defineTheme } from "@textend/core"
+		import { defineLocale, defineTheme, defineLanguage } from "@textend/core"
 		export function run(kind: string) {
 			const src = import.meta.resolve("./resource.json")
 
 			if (kind === "defineLocale") defineLocale({ id: "zh", src })
+			else if (kind === "defineLanguage") defineLanguage({ id: "lua", name: "Lua", src })
 			else defineTheme({ id: "night", name: "Night", appearance: "dark", src })
 		}
 	`)
 	name := addSource(t, loader, directory, Development)
 	state := loader.entries[name].state.(*background)
 	runOnBackground(t, state, func(runtime *moejs.Runtime, hook moejs.Hook) error {
-		for _, kind := range []string{"defineLocale", "defineTheme"} {
+		for _, kind := range []string{"defineLocale", "defineTheme", "defineLanguage"} {
 			_, err := runtime.Call(hook, moejs.String(kind))
 
 			if err == nil || !strings.Contains(err.Error(), kind+" must run during activation") {
@@ -163,7 +191,7 @@ func TestBackgroundEntryInterrupt(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	directory := extensionDir(t, "busy", "")
 	const name = "textend-extension-busy"
-	writeFile(t, directory, "main.ts", localeImport+`
+	writeModes(t, directory, localeImport+registerJavaScript+`
 		for (let first = true; ; first = false) {
 			if (first) defineLocale({ id: "zh", src: import.meta.resolve("./locales/zh.json") })
 		}
@@ -208,7 +236,9 @@ func TestBackgroundEntryInterrupt(t *testing.T) {
 	if _, err := entryRoot.Stat("main.ts"); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("entry kept its root open: %v", err)
 	}
-	checkStatus(t, loader, name, Development, false, false)
+	if canceled := checkStatus(t, loader, name, Development, false, false); len(canceled.Languages()) != 0 {
+		t.Fatal("取消启用后仍有语言模式")
+	}
 	loader.run = runBackground
 	addSource(t, loader, extensionDir(t, "other", ""), Development)
 }
