@@ -73,7 +73,7 @@ func (app *App) onWindowClosed() {
 		return
 	}
 	hasSavedSession := app.window.hasSavedSession
-	app.window = newWindow(theme.ByID(app.committedThemeID()))
+	app.window = newWindow(app.themes.ByID(app.committedThemeID()))
 	app.isSessionHandled = false
 
 	if hasSavedSession && app.session.tabCount() > 0 {

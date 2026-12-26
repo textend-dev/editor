@@ -64,10 +64,10 @@ type paletteContext struct {
 	isSaveAsAvailable   bool
 	encoding            string
 	lineEnding          string
-	themeID             string
+	theme               theme.Variant
 }
 
-// paletteContext 读取焦点标签和已提交的主题。
+// paletteContext 读取当前分屏、焦点文档和已提交的主题。
 func (app *App) paletteContext() paletteContext {
 	item := app.session.layout.current()
 	doc := item.document()
@@ -77,7 +77,7 @@ func (app *App) paletteContext() paletteContext {
 		hasDocument: doc != nil,
 		hasDiskPath: doc != nil && doc.Path != "",
 		encoding:    text.EncodingLabel(doc),
-		themeID:     app.committedThemeID(),
+		theme:       app.themes.ByID(app.committedThemeID()),
 	}
 	if doc != nil {
 		state.hasEditableDocument = !doc.Editor.ReadOnly
@@ -89,13 +89,14 @@ func (app *App) paletteContext() paletteContext {
 
 // themeArgs 构造主题参数候选，并为其绑定预览和提交。
 func (app *App) themeArgs(current string) []paletteItem {
-	variants := theme.Variants()
+	variants := app.themes
 	items := make([]paletteItem, 0, len(variants))
 
 	for _, variant := range variants {
 		items = append(items, paletteItem{
-			Label:    variant.ID,
+			Label:    variant.Name,
 			IsActive: current == variant.ID,
+			Matches:  func(filter string) bool { return strings.Contains(strings.ToLower(variant.ID), filter) },
 			Preview:  func() { app.applyThemeVariant(variant.ID) },
 			Run: func(window *mygo.Window) error {
 				return app.setTheme(window, variant.ID)
@@ -253,9 +254,9 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 		},
 		{
 			Name:      "theme",
-			Doc:       fmt.Sprintf("Change the editor color theme (current: %s).", state.themeID),
+			Doc:       fmt.Sprintf("Change the editor color theme (current: %s).", state.theme.Name),
 			IsEnabled: true,
-			Args:      func() []paletteItem { return app.themeArgs(state.themeID) },
+			Args:      func() []paletteItem { return app.themeArgs(state.theme.ID) },
 		},
 		{
 			Name:      "unsplit",

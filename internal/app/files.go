@@ -168,7 +168,7 @@ func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error
 
 // recordRecent 只记录用户主动打开或另存的文件。历史写入失败不影响文件操作。
 func (app *App) recordRecent(doc *text.Document) {
-	if app.isSettingsFile(doc) {
+	if _, isSettings := app.documentTarget(doc); isSettings {
 		return
 	}
 	if err := app.addRecentDocument(doc.Path); err != nil {

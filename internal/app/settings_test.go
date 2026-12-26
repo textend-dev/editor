@@ -17,6 +17,86 @@ import (
 	"github.com/textend-dev/editor/internal/text"
 )
 
+// openSettingsFile 让测试直接编辑配置文件，按用户通过 Open File 打开的流程操作。
+func (app *App) openSettingsFile() error {
+	path := app.settings.Path
+
+	if app.session.byPath(path) == nil {
+		if err := app.settings.EnsureFile(); err != nil {
+			return app.showError(nil, "Could not Open Settings", err)
+		}
+	}
+	return app.openDocument(nil, path, "Could not Open Settings")
+}
+
+// TestEditorFontFamily 保存字体时更新已有和新建的编辑器，清空后恢复默认字体。
+func TestEditorFontFamily(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.Type("draft")
+	draft := app.session.activeDoc()
+	selection := draft.Editor.Selection()
+	draft.Editor.Font.Size = 16
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	config := app.session.activeDoc()
+	initial := config.Editor.Buffer.String()
+	modified := strings.Replace(initial, `"fontFamily": ""`, `"fontFamily": "Menlo"`, 1)
+	config.Editor.Buffer.Set(modified)
+
+	if err := app.saveActive(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.newFile(nil); err != nil {
+		t.Fatal(err)
+	}
+	fresh := app.session.activeDoc()
+	tester.Frame()
+
+	if draft.Editor.Font.Family != "Menlo" || config.Editor.Font.Family != "Menlo" || fresh.Editor.Font.Family != "Menlo" {
+		t.Fatal("保存字体后，已有文档和新建文档应使用相同的字体")
+	}
+	config.Editor.Buffer.Set(initial)
+
+	if err := app.saveDocument(nil, config, ""); err != nil {
+		t.Fatal(err)
+	}
+	if draft.Editor.Font.Family != "" || fresh.Editor.Font.Family != "" || draft.Editor.Font.Size != 16 {
+		t.Fatal("清空字体名应恢复默认字体并保留字号")
+	}
+	if draft.Editor.Selection() != selection || !draft.IsDirty() || !draft.Editor.Buffer.Undo() || draft.Editor.Buffer.Len() != 0 {
+		t.Fatal("字体切换改变了选区、草稿或撤销历史")
+	}
+}
+
+// TestUserDataLayout 验证首次写入时创建配置目录，根目录的同名文件不参与设置加载。
+func TestUserDataLayout(t *testing.T) {
+	dir := t.TempDir()
+
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := New()
+	app.setDataDir(dir)
+
+	if err := app.settings.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.settings.EnsureFile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "config", "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if app.sessionStore.Dir != filepath.Join(dir, "session") {
+		t.Fatalf("unexpected session directory: %s", app.sessionStore.Dir)
+	}
+}
+
+// TestRestoreStartupSettings 验证启动设置出错时由用户决定是否恢复默认值。
 func TestRestoreStartupSettings(t *testing.T) {
 	for _, testCase := range []struct {
 		name              string
@@ -29,9 +109,10 @@ func TestRestoreStartupSettings(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			path := app.settings.FilePath()
+			path := app.settings.Path
 			defaults := app.settings.Current()
-			const invalid = `{"theme":"ayu-dark",`
+			const invalid = `{"theme":"dark",`
+
 			if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -39,15 +120,18 @@ func TestRestoreStartupSettings(t *testing.T) {
 				removeWritePermission(t, path)
 			}
 			loadErr := app.settings.Load()
+
 			if loadErr == nil {
 				t.Fatal("invalid settings should fail to load")
 			}
 			dialogs.isSettingsRestoreSelected = testCase.isRestoreSelected
 			wantContinue := testCase.isRestoreSelected && !testCase.isReadOnly
+
 			if isContinuing := app.restoreStartupSettings(loadErr); isContinuing != wantContinue {
 				t.Fatalf("continue startup = %t, want %t", isContinuing, wantContinue)
 			}
 			wantPrompts := []bool{true}
+
 			if testCase.isReadOnly {
 				wantPrompts = append(wantPrompts, false)
 			}
@@ -55,11 +139,13 @@ func TestRestoreStartupSettings(t *testing.T) {
 				t.Fatalf("restore options = %v, want %v", dialogs.settingsRestorePrompts, wantPrompts)
 			}
 			data, err := os.ReadFile(path)
+
 			if err != nil {
 				t.Fatal(err)
 			}
 			if wantContinue {
 				var saved settings.Config
+
 				if err := json.Unmarshal(data, &saved); err != nil || saved != defaults {
 					t.Fatalf("restored file = %+v, err = %v, want defaults %+v", saved, err, defaults)
 				}
@@ -72,17 +158,20 @@ func TestRestoreStartupSettings(t *testing.T) {
 
 func TestThemeCommandRespectsUnopenedFileWritePermission(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	path := app.settings.FilePath()
-	const source = `{"theme":"ayu-light"}`
+	path := app.settings.Path
+	const source = `{"theme":"light"}`
+
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	removeWritePermission(t, path)
-	if err := app.setTheme(nil, "ayu-dark"); !errors.Is(err, os.ErrPermission) || len(dialogs.errors) != 1 {
+
+	if err := app.setTheme(nil, "dark"); !errors.Is(err, os.ErrPermission) || len(dialogs.errors) != 1 {
 		t.Fatalf("expected one permission error, got %v and %v", err, dialogs.errors)
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || string(data) != source || app.committedThemeID() != "ayu-light" {
+
+	if err != nil || string(data) != source || app.committedThemeID() != "light" {
 		t.Fatalf("failed write changed the file or theme, file = (%q, %v), theme = %q", data, err, app.committedThemeID())
 	}
 }
@@ -90,25 +179,28 @@ func TestThemeCommandRespectsUnopenedFileWritePermission(t *testing.T) {
 func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 	for _, shouldSave := range []bool{false, true} {
 		name := "cancel Save As"
+
 		if shouldSave {
 			name = "save at the original path"
 		}
 		t.Run(name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			app.window.hasFocus = func() bool { return true }
-			path := app.settings.FilePath()
-			const source = `{"tabs":{"width":220},"customKey":42,"theme":"ayu-light"}`
-			want := strings.Replace(source, "ayu-light", "ayu-dark", 1)
+			path := app.settings.Path
+			const source = `{"tabs":{"width":220},"customKey":42,"theme":"light"}`
+			want := strings.Replace(source, "light", "dark", 1)
+
 			if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := app.settings.Load(); err != nil {
 				t.Fatal(err)
 			}
-			if err := app.openSettings(nil); err != nil {
+			if err := app.openSettingsFile(); err != nil {
 				t.Fatal(err)
 			}
 			doc := app.session.activeDoc()
+
 			if err := app.newFile(nil); err != nil {
 				t.Fatal(err)
 			}
@@ -123,18 +215,19 @@ func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 					t.Fatal("Save As should see the edited settings tab with its other settings intact")
 				}
 			}
-			if err := app.setTheme(nil, "ayu-dark"); err != nil {
+			if err := app.setTheme(nil, "dark"); err != nil {
 				t.Fatal(err)
 			}
 			if dialogs.saveDefaultPath != doc.Path || doc.Editor.Buffer.String() != want || doc.IsDirty() == shouldSave {
 				t.Fatalf("settings tab = %q, dirty = %v, Save As starts at %q", doc.Editor.Buffer.String(), doc.IsDirty(), dialogs.saveDefaultPath)
 			}
 			data, err := os.ReadFile(path)
+
 			if shouldSave {
-				if err != nil || string(data) != want || app.committedThemeID() != "ayu-dark" {
+				if err != nil || string(data) != want || app.committedThemeID() != "dark" {
 					t.Fatalf("saved settings = (%q, %v), theme = %q", data, err, app.committedThemeID())
 				}
-			} else if !errors.Is(err, os.ErrNotExist) || app.committedThemeID() != "ayu-light" {
+			} else if !errors.Is(err, os.ErrNotExist) || app.committedThemeID() != "light" {
 				t.Fatalf("cancel should preserve the edited tab and original theme, disk = (%q, %v)", data, err)
 			}
 			if app.settings.Current().Tabs.Width != 220 || !doc.Editor.Buffer.Undo() || doc.Editor.Buffer.String() != source {
@@ -146,18 +239,20 @@ func TestThemeCommandEditsMissingSettingsTabBeforeSaving(t *testing.T) {
 
 func TestOpenSettingsReusesMissingOpenTab(t *testing.T) {
 	app, _ := newTestApp(t)
-	if err := app.openSettings(nil); err != nil {
+
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	settingsDoc := app.session.activeDoc()
 	source := settingsDoc.Editor.Buffer.String()
+
 	if err := os.Remove(settingsDoc.Path); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.newFile(nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	if app.session.activeDoc() != settingsDoc || settingsDoc.Editor.Buffer.String() != source {
@@ -171,24 +266,28 @@ func TestOpenSettingsReusesMissingOpenTab(t *testing.T) {
 func TestThemeCommandUsesOrdinarySaveConflict(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	app.window.hasFocus = func() bool { return true }
-	path := app.settings.FilePath()
-	const source = `{"tabs":{"width":220},"theme":"ayu-light"}`
+	path := app.settings.Path
+	const source = `{"tabs":{"width":220},"theme":"light"}`
+
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
 	external := strings.Replace(source, "220", "260", 1)
+
 	if err := os.WriteFile(path, []byte(external), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
-	if err := app.setTheme(nil, "ayu-dark"); err != nil {
+
+	if err := app.setTheme(nil, "dark"); err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Replace(source, "ayu-light", "ayu-dark", 1)
+	want := strings.Replace(source, "light", "dark", 1)
+
 	if dialogs.diskChangePrompts != 1 || doc.Editor.Buffer.String() != want || !doc.IsDirty() {
 		t.Fatalf("Keep Changes should retain the edited settings tab, got %q, prompts = %d", doc.Editor.Buffer.String(), dialogs.diskChangePrompts)
 	}
@@ -199,13 +298,15 @@ func TestThemeCommandUsesOrdinarySaveConflict(t *testing.T) {
 
 func TestSettingsSymlinkSurvivesEditingAndThemeCommand(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	link := app.settings.FilePath()
+	link := app.settings.Path
 	relativeTarget := filepath.Join("shared", "preferences.json")
 	target := filepath.Join(filepath.Dir(link), relativeTarget)
+
 	if err := os.Mkdir(filepath.Dir(target), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	const source = "{\n  \"customKey\": 12,\n  \"theme\": \"ayu-light\",\n  \"editor\": {\"lineNumbers\": \"on\"}\n}\n"
+	const source = "{\n  \"customKey\": 12,\n  \"theme\": \"light\",\n  \"editor\": {\"lineNumbers\": \"on\"}\n}\n"
+
 	if err := os.WriteFile(target, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +318,7 @@ func TestSettingsSymlinkSurvivesEditingAndThemeCommand(t *testing.T) {
 	}
 	assertSaved := func(expected string) {
 		t.Helper()
+
 		if actual, err := os.Readlink(link); err != nil || actual != relativeTarget {
 			t.Errorf("settings symlink = (%q, %v), want (%q, nil)", actual, err, relativeTarget)
 		}
@@ -228,37 +330,47 @@ func TestSettingsSymlinkSurvivesEditingAndThemeCommand(t *testing.T) {
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Frame()
-	tester.Key(ui.Cmd, ui.KeyComma)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	doc := app.session.activeDoc()
+
 	if doc == nil || doc != app.session.byPath(target) || doc.Editor.Buffer.String() != source {
-		t.Fatal("Cmd+, did not open the linked settings file")
+		t.Fatal("Open File did not open the linked settings file")
 	}
 	edited := strings.Replace(source, `"on"`, `"off"`, 1)
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type(edited)
 	tester.Key(ui.Cmd, ui.KeyS)
 	assertSaved(edited)
+
 	if app.settings.Current().Editor.LineNumbers != "off" || doc.Editor.LineNumbers != editor.LineNumbersOff || doc.IsDirty() {
 		t.Fatal("Cmd+S did not apply the saved setting")
 	}
 
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
-	tester.Type("theme ayu-dark")
+	tester.Type("theme dark")
 	tester.Key(0, ui.KeyEnter)
-	expected := strings.Replace(edited, "ayu-light", "ayu-dark", 1)
+	expected := strings.Replace(edited, "light", "dark", 1)
 	assertSaved(expected)
-	if app.committedThemeID() != "ayu-dark" || app.window.theme.ID != "ayu-dark" || doc.Editor.Buffer.String() != expected || doc.IsDirty() || len(dialogs.errors) != 0 {
+
+	if app.committedThemeID() != "dark" || app.window.theme.ID != "dark" || doc.Editor.Buffer.String() != expected || doc.IsDirty() || len(dialogs.errors) != 0 {
 		t.Fatalf("theme command did not update the active theme and saved tab, dialogs = %v", dialogs.errors)
 	}
 }
 
+// TestSaveSettingsResolvesLinkAfterOpening 验证打开设置后软链接变化时重新确认配置目标。
 func TestSaveSettingsResolvesLinkAfterOpening(t *testing.T) {
 	app, _ := newTestApp(t)
-	if err := app.openSettings(nil); err != nil {
+
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
-	link := app.settings.FilePath()
+	link := app.settings.Path
 	target := filepath.Join(filepath.Dir(link), "preferences.json")
+
 	if err := os.Rename(link, target); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +382,7 @@ func TestSaveSettingsResolvesLinkAfterOpening(t *testing.T) {
 	}
 	const edited = `{"tabs":{"width":240}}`
 	app.session.activeDoc().Editor.Buffer.Set(edited)
+
 	if err := app.saveActive(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -281,27 +394,35 @@ func TestSaveSettingsResolvesLinkAfterOpening(t *testing.T) {
 	}
 }
 
+// TestExternalSettingsMatchingDraftTakesEffect 验证磁盘内容与设置草稿一致时立即应用。
 func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	app.window.hasFocus = func() bool { return true }
 	watcher := newFakeWatcherHub()
 	app.session.watcher.watchFile = watcher.watch
-	path := app.settings.FilePath()
+	path := app.settings.Path
 	const original = `{"editor":{"lineNumbers":"on"}}`
 	const draft = `{"editor":{"lineNumbers":"off"}}`
+
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
-	tester.Key(ui.Cmd, ui.KeyComma)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	doc := app.session.byPath(path)
+
 	if doc == nil || app.session.activeDoc() != doc {
-		t.Fatal("Cmd+, did not open settings.json")
+		t.Fatal("Open File did not open settings.json")
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type(draft)
 	buffer := doc.Editor.Buffer
+
 	if !doc.IsDirty() || buffer.String() != draft || doc.Editor.LineNumbers != editor.LineNumbersOn {
 		t.Fatal("editing settings without saving should leave line numbers enabled")
 	}
@@ -311,6 +432,7 @@ func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	}
 	watcher.notify(t, doc.Path)
 	tester.Frame()
+
 	if doc.IsDirty() || doc.Editor.Buffer != buffer || buffer.String() != draft || !buffer.CanUndo() {
 		t.Error("an external save matching the draft should make the tab clean and preserve its undo history")
 	}
@@ -324,7 +446,8 @@ func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 
 func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 	app, dialogs := newTestApp(t)
-	if err := app.openSettings(nil); err != nil {
+
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
@@ -335,8 +458,9 @@ func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 	t.Cleanup(tester.Close)
 	app.openPalette()
 	tester.Frame()
-	tester.Type("theme ayu-dark")
+	tester.Type("theme dark")
 	tester.Key(0, ui.KeyEnter)
+
 	if len(dialogs.errors) != 1 || app.window.overlay.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 		t.Fatalf("failed theme command changed the palette, theme, or draft, dialogs=%v", dialogs.errors)
 	}
@@ -344,27 +468,35 @@ func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
 
 func TestThemeCommandPreservesSavedSettingsUndoHistory(t *testing.T) {
 	app, _ := newTestApp(t)
-	path := app.settings.FilePath()
-	const original = "{\r\n  \"clés\": 12,\r  \"theme\": \"ayu-light\"\n}\r\n"
+	path := app.settings.Path
+	const original = "{\r\n  \"clés\": 12,\r  \"theme\": \"light\"\n}\r\n"
+
 	if err := os.WriteFile(path, []byte("\ufeff"+original), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
-	tester.Key(ui.Cmd, ui.KeyComma)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	doc := app.session.byPath(path)
+
 	if doc == nil || app.session.activeDoc() != doc {
-		t.Fatal("Cmd+, did not open settings.json")
+		t.Fatal("Open File did not open settings.json")
 	}
 	assertBuffer := func(want string, wantDirty bool) {
 		t.Helper()
+
 		if actual := text.WithLineEndings(doc.Editor.Buffer); actual != want || doc.IsDirty() != wantDirty {
 			t.Fatalf("settings buffer = %q, dirty = %v, want %q, dirty = %v", actual, doc.IsDirty(), want, wantDirty)
 		}
 	}
 	assertDisk := func(want string) {
 		t.Helper()
+
 		if data, err := os.ReadFile(path); err != nil || string(data) != "\ufeff"+want {
 			t.Fatalf("settings file = (%q, %v), want %q", data, err, want)
 		}
@@ -377,12 +509,13 @@ func TestThemeCommandPreservesSavedSettingsUndoHistory(t *testing.T) {
 	assertDisk(edited)
 
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
-	tester.Type("theme ayu-dark")
+	tester.Type("theme dark")
 	tester.Key(0, ui.KeyEnter)
-	updated := strings.Replace(edited, "ayu-light", "ayu-dark", 1)
+	updated := strings.Replace(edited, "light", "dark", 1)
 	assertBuffer(updated, false)
 	assertDisk(updated)
-	if app.committedThemeID() != "ayu-dark" {
+
+	if app.committedThemeID() != "dark" {
 		t.Fatal("the saved settings with a UTF-8 BOM should take effect")
 	}
 
@@ -401,11 +534,12 @@ func TestThemeCommandPreservesSavedSettingsUndoHistory(t *testing.T) {
 
 func TestSetThemePreservesDirtySettingsSelectionAndLineEndings(t *testing.T) {
 	app, _ := newTestApp(t)
-	source := "{\r\n  \"clés\": 12,\r  \"theme\": \"ayu-light\"\n}\r\n"
-	if err := os.WriteFile(app.settings.FilePath(), []byte(source), 0o644); err != nil {
+	source := "{\r\n  \"clés\": 12,\r  \"theme\": \"light\"\n}\r\n"
+
+	if err := os.WriteFile(app.settings.Path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
@@ -419,24 +553,27 @@ func TestSetThemePreservesDirtySettingsSelectionAndLineEndings(t *testing.T) {
 	doc.Editor.SetSelections(selection)
 	tester.Frame()
 
-	if err := app.setTheme(nil, "ayu-mirage"); err != nil {
+	if err := app.setTheme(nil, "dark"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
+
 	if actual := doc.Editor.Selection(); actual != selection {
 		t.Errorf("selection after theme patch = %+v, want %+v", actual, selection)
 	}
 	readText := func() string {
 		t.Helper()
 		var actual bytes.Buffer
+
 		if _, err := buffer.WriteTo(&actual); err != nil {
 			t.Fatal(err)
 		}
 		return actual.String()
 	}
-	expected := strings.Replace(precedingEdit, "ayu-light", "ayu-mirage", 1)
-	if actual := readText(); actual != expected {
-		t.Errorf("patched buffer = %q, want %q", actual, expected)
+	expected := strings.Replace(precedingEdit, "light", "dark", 1)
+
+	if actual := readText(); actual != expected || doc.IsDirty() || app.committedThemeID() != "dark" {
+		t.Errorf("patched buffer = %q, dirty = %v, want %q saved", actual, doc.IsDirty(), expected)
 	}
 	if !buffer.Undo() || readText() != precedingEdit {
 		t.Fatalf("undo of theme patch should preserve previous edit and its line endings")
@@ -444,8 +581,126 @@ func TestSetThemePreservesDirtySettingsSelectionAndLineEndings(t *testing.T) {
 	if !buffer.Undo() || readText() != source {
 		t.Fatalf("second undo should restore original buffer exactly")
 	}
-	disk, err := os.ReadFile(app.settings.FilePath())
-	if err != nil || string(disk) != source {
-		t.Errorf("disk = (%q, %v), want unchanged bytes %q", disk, err, source)
+	disk, err := os.ReadFile(app.settings.Path)
+
+	if err != nil || string(disk) != expected {
+		t.Errorf("disk = (%q, %v), want the whole edited buffer %q", disk, err, expected)
+	}
+}
+
+// TestSameThemeIDReplacesColors 验证主题 ID 不变时，窗口和已有编辑器仍接收新配色。
+func TestSameThemeIDReplacesColors(t *testing.T) {
+	app, _ := newTestApp(t)
+	doc := app.session.activeDoc()
+	doc.Editor.Buffer.Set("unsaved draft")
+	original := app.window.theme
+	reloaded := original
+	reloaded.UI = ui.LightTheme()
+	reloaded.UI.Accent = reloaded.UI.Danger
+	reloaded.Editor = editor.DefaultTheme(reloaded.UI)
+	app.applyEditorSettings(app.settings.Current().Editor, reloaded)
+
+	if app.window.theme != reloaded || doc.Editor.Theme != reloaded.Editor || doc.Editor.Buffer.String() != "unsaved draft" || !doc.Editor.Buffer.CanUndo() {
+		t.Fatal("same-ID reload should update both palettes without replacing the document")
+	}
+	app.applyThemeVariant(original.ID)
+
+	if app.window.theme != original || doc.Editor.Theme != original.Editor {
+		t.Fatal("restoring a theme with the same ID did not refresh colors")
+	}
+}
+
+// TestThemeCommandInsertsMissingKey 验证缺少主题键时使用原缩进和插入处行尾，保存后可单步撤销。
+func TestThemeCommandInsertsMissingKey(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	const draft = "{\r\n\t\"custom\": {\"theme\": \"local\"},\r\n\t\"tabs\": {\"width\": 242}\n}\r\n"
+	const expected = "{\r\n\t\"custom\": {\"theme\": \"local\"},\r\n\t\"tabs\": {\"width\": 242},\n\t\"theme\": \"dark\"\n}\r\n"
+	doc := app.session.activeDoc()
+	buffer := doc.Editor.Buffer
+	buffer.EditWithLineEndings(editor.Edit{End: buffer.Len(), Text: draft})
+
+	if err := app.setTheme(nil, "dark"); err != nil {
+		t.Fatal(err)
+	}
+	if actual, err := os.ReadFile(doc.Path); err != nil || string(actual) != expected || doc.IsDirty() {
+		t.Fatalf("saved settings = %q, err = %v, want %q", actual, err, expected)
+	}
+	if !buffer.Undo() || text.WithLineEndings(buffer) != draft || !doc.IsDirty() {
+		t.Fatal("undo must remove only the inserted top-level theme key")
+	}
+}
+
+// TestThemeCommandQueuedSave 验证手改与主题修改共用一次完整保存，写盘期间撤销也不丢历史。
+func TestThemeCommandQueuedSave(t *testing.T) {
+	for _, timing := range []string{"undo after save", "undo while saving"} {
+		t.Run(timing, func(t *testing.T) {
+			app, dialogs := newTestApp(t)
+			path := app.settings.Path
+			const original = "{\r\n\t\"theme\"  :  \"light\",\r\n\t\"custom\": {\"theme\":\"light\"}\n}\r\n"
+			const manual = "{\r\n\t\"theme\"  :  \"light\",\r\n\t\"custom\": {\"theme\":\"light\"},\n\t\"tabs\": {\"width\": 248}\n}\r\n"
+			saved := strings.Replace(manual, `"light"`, `"dark"`, 1)
+
+			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.openSettingsFile(); err != nil {
+				t.Fatal(err)
+			}
+			doc := app.session.activeDoc()
+			buffer := doc.Editor.Buffer
+			buffer.EditWithLineEndings(editor.Edit{End: buffer.Len(), Text: manual})
+			queue := &app.session.files
+			callbacks := make(chan func(), 1)
+			queue.dispatch = func(complete func()) { callbacks <- complete }
+			tester := ui.NewTester(app.View, 900, 600)
+			t.Cleanup(tester.Close)
+			tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+			tester.Type("theme dark")
+			tester.Key(0, ui.KeyEnter)
+
+			if queue.result == nil || text.WithLineEndings(buffer) != saved || !doc.IsDirty() {
+				t.Fatal("the command must edit just the top-level value before submitting the full draft")
+			}
+			if timing == "undo while saving" {
+				tester.Key(ui.Cmd, ui.KeyZ)
+			}
+
+			// 按事件循环的交付顺序处理读盘核对及随后的写入结果。
+			for queue.result != nil {
+				complete := <-callbacks
+				complete()
+			}
+			if disk, err := os.ReadFile(path); err != nil || string(disk) != saved || len(dialogs.errors) != 0 {
+				t.Fatalf("saved settings = %q, err = %v, dialogs = %v", disk, err, dialogs.errors)
+			}
+			if app.committedThemeID() != "dark" || app.window.theme.ID != "dark" || app.settings.Current().Tabs.Width != 248 {
+				t.Fatal("both the selected theme and the manual changes must take effect")
+			}
+			if timing == "undo after save" {
+				if doc.IsDirty() {
+					t.Fatal("the saved document should be clean before undo")
+				}
+				tester.Key(ui.Cmd, ui.KeyZ)
+			}
+
+			if text.WithLineEndings(buffer) != manual || !doc.IsDirty() {
+				t.Fatalf("undo lost manual edits: %q", text.WithLineEndings(buffer))
+			}
+			tester.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+
+			if text.WithLineEndings(buffer) != saved || doc.IsDirty() {
+				t.Fatalf("redo failed to restore the saved theme and hand edits: %q", text.WithLineEndings(buffer))
+			}
+			tester.Key(ui.Cmd, ui.KeyZ)
+			tester.Key(ui.Cmd, ui.KeyZ)
+
+			if text.WithLineEndings(buffer) != original {
+				t.Fatal("the earlier manual edit must remain a separate undo step")
+			}
+		})
 	}
 }

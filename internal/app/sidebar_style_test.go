@@ -32,7 +32,7 @@ func TestSplitSidebarAppearance(t *testing.T) {
 		left, edge := 0, sidebarWidth-1
 
 		if isRight {
-			if err := os.WriteFile(app.settings.FilePath(), []byte(`{"tabs":{"position":"right"},"theme":"dark"}`), 0o600); err != nil {
+			if err := os.WriteFile(app.settings.Path, []byte(`{"tabs":{"position":"right"},"theme":"dark"}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := app.settings.Load(); err != nil {

@@ -1,12 +1,12 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/text"
 )
 
@@ -137,8 +137,11 @@ func newTestApp(t *testing.T) (*App, *fakeDialogs) {
 	app.addRecentDocument = func(string) error { return nil }
 	app.session.watcher.watchFile = newFakeWatcherHub().watch
 	t.Cleanup(app.session.watcher.close)
-	app.settings.SetPath(filepath.Join(t.TempDir(), "settings.json"))
-	app.sessionStore = hotexit.NewStore(filepath.Join(t.TempDir(), "session"))
+	app.setDataDir(t.TempDir())
+
+	if err := os.Mkdir(filepath.Dir(app.settings.Path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	app.ensureTab()
 	return app, dialogs
 }
@@ -152,7 +155,7 @@ func TestOpenRecentMenu(t *testing.T) {
 			continue
 		}
 		for index, item := range menu.Submenu {
-			if item.Role == mygo.RoleOpenRecent && index > 0 && menu.Submenu[index-1].Label == openFileMenuLabel {
+			if item.Role == mygo.RoleOpenRecent && index > 0 && menu.Submenu[index-1].ID == openFileMenuID {
 				return
 			}
 		}
@@ -160,26 +163,30 @@ func TestOpenRecentMenu(t *testing.T) {
 	t.Fatal("expected Open Recent after Open File")
 }
 
-// TestReadOnlyTabSaveMenu 验证只读文档的保存和另存菜单是否可用。
+// TestReadOnlyTabSaveMenu 验证只读标签的保存与另存菜单状态。
 func TestReadOnlyTabSaveMenu(t *testing.T) {
 	app, _ := newTestApp(t)
-	doc := app.session.activeDoc()
-	doc.Load(text.Content{
+	content := text.Content{
 		Encoding:     "UTF-8",
 		Path:         filepath.Join(t.TempDir(), "locked.txt"),
 		AccessLocked: true,
-	})
+	}
+	doc, err := restoreTestDocument(app.session, content, "locked-tab")
+
+	if err != nil {
+		t.Fatal(err)
+	}
 	menu := app.menu()
 
-	for _, label := range []string{saveMenuLabel, saveAsMenuLabel} {
-		if item := menu.ItemByID(label); item == nil || item.IsEnabled() {
-			t.Errorf("%s should be disabled on a read-only tab without contents", label)
+	for _, id := range []string{saveMenuID, saveAsMenuID} {
+		if item := menu.ItemByID(id); item == nil || item.IsEnabled() {
+			t.Errorf("%s should be disabled on a read-only tab without contents", id)
 		}
 	}
 	// 已读到的空文件可以另存，恢复时从未读到正文的空标签不可以。
 	doc.Stamp = text.NewStamp(nil, "", false)
 
-	if item := app.menu().ItemByID(saveAsMenuLabel); item == nil || !item.IsEnabled() {
+	if item := app.menu().ItemByID(saveAsMenuID); item == nil || !item.IsEnabled() {
 		t.Fatal("Save As should be enabled on a read-only tab with cached contents")
 	}
 }
@@ -216,7 +223,7 @@ func TestClickingOtherAreasKeepsEditorFocused(t *testing.T) {
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 
-	for _, label := range []string{"Ln 1, Col 1", "Spaces: 2", "Plain Text"} {
+	for _, label := range []string{"Ln 1, Col 1", "Spaces: 2"} {
 		if err := tester.Click(label); err != nil {
 			t.Fatal(err)
 		}

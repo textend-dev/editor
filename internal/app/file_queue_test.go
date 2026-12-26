@@ -206,7 +206,7 @@ func TestWindowCloseAfterSettingsSave(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			config := func(policy string) string { return `{"files":{"hotExit":"` + policy + `"}}` }
 
-			if err := os.WriteFile(app.settings.FilePath(), []byte(config(change.before)), 0o600); err != nil {
+			if err := os.WriteFile(app.settings.Path, []byte(config(change.before)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := app.settings.Load(); err != nil {
@@ -214,7 +214,7 @@ func TestWindowCloseAfterSettingsSave(t *testing.T) {
 			}
 			app.session.activeDoc().Editor.Buffer.Set("unsaved draft")
 
-			if err := app.openSettings(nil); err != nil {
+			if err := app.openSettingsFile(); err != nil {
 				t.Fatal(err)
 			}
 			app.session.activeDoc().Editor.Buffer.Set(config(change.after))

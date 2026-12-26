@@ -8,65 +8,74 @@ import (
 )
 
 const (
-	openFileMenuLabel = "Open File..."
-	saveMenuLabel     = "Save"
-	saveAsMenuLabel   = "Save As..."
+	openFileMenuID = "open-file"
+	saveMenuID     = "save"
+	saveAsMenuID   = "save-as"
 )
 
-// fileMenuItem 定义 File 菜单项及对应的窗口快捷键。空项表示分隔线。
-type fileMenuItem struct {
+// menuShortcut 定义带窗口快捷键的菜单项。空项是 File 菜单的分隔线。
+type menuShortcut struct {
+	id        string
 	label     string
 	modifiers ui.Modifiers
 	key       ui.Key
 	run       func(*mygo.Window) error
 }
 
-// fileMenuItems 为菜单和窗口快捷键提供同一份命令定义。
-func (app *App) fileMenuItems() []fileMenuItem {
-	return []fileMenuItem{
-		{"New File", ui.Cmd, ui.KeyN, app.newFile},
-		{"New Tab", ui.Cmd, ui.KeyT, app.newFile},
-		{openFileMenuLabel, ui.Cmd, ui.KeyO, app.openFile},
+// menuShortcuts 为菜单和窗口快捷键提供同一份命令定义。
+func (app *App) menuShortcuts() []menuShortcut {
+	return []menuShortcut{
+		{"new-file", "New File", ui.Cmd, ui.KeyN, app.newFile},
+		{"new-tab", "New Tab", ui.Cmd, ui.KeyT, app.newFile},
+		{openFileMenuID, "Open File...", ui.Cmd, ui.KeyO, app.openFile},
 		{},
-		{saveMenuLabel, ui.Cmd, ui.KeyS, app.saveActive},
-		{saveAsMenuLabel, ui.Cmd | ui.Shift, ui.KeyS, app.saveActiveAs},
+		{saveMenuID, "Save", ui.Cmd, ui.KeyS, app.saveActive},
+		{saveAsMenuID, "Save As...", ui.Cmd | ui.Shift, ui.KeyS, app.saveActiveAs},
 		{},
-		{"Settings...", ui.Cmd, ui.KeyComma, app.openSettings},
-		{},
-		{"Close Tab", ui.Cmd, ui.KeyW, app.closeActiveTab},
+		{"close-tab", "Close Tab", ui.Cmd, ui.KeyW, app.closeActiveTab},
+		{"open-settings", "Settings…", ui.Cmd, ui.KeyComma, app.openSettings},
 	}
 }
 
 // menu 通过 Badge 显示快捷键，由 handleKeys 统一处理按键。
 // 这样原生菜单不会抢先把 Cmd+W 解释为关闭整个窗口。
 func (app *App) menu() *mygo.Menu {
-	fileMenuItems := app.fileMenuItems()
-	fileMenu := make([]*mygo.MenuItem, 0, len(fileMenuItems))
+	return app.platformMenu(runtime.GOOS == "darwin")
+}
 
-	for _, item := range fileMenuItems {
+// platformMenu 在 macOS 的应用菜单或其他平台的 Preferences 菜单中放置同一组偏好设置。
+func (app *App) platformMenu(isMac bool) *mygo.Menu {
+	var settings *mygo.MenuItem
+	var fileMenu []*mygo.MenuItem
+
+	for _, item := range app.menuShortcuts() {
 		if item.run == nil {
 			fileMenu = append(fileMenu, mygo.Separator())
 			continue
 		}
 		menuItem := &mygo.MenuItem{
+			ID:    item.id,
 			Label: item.label,
 			Badge: ui.ShortcutText(item.modifiers, item.key),
 			Click: func(_ *mygo.MenuItem, window *mygo.Window) {
+				app.closeOverlay()
 				_ = item.run(window)
 			},
 		}
-		if item.label == saveMenuLabel || item.label == saveAsMenuLabel {
-			menuItem.ID = item.label
-			menuItem.Disabled = !app.isSaveEnabled(item.label)
+		if item.id == "open-settings" {
+			settings = menuItem
+			continue
 		}
 		fileMenu = append(fileMenu, menuItem)
 
-		if item.label == openFileMenuLabel {
+		switch item.id {
+		case saveMenuID, saveAsMenuID:
+			menuItem.Disabled = !app.isSaveEnabled(item.id)
+		case openFileMenuID:
 			fileMenu = append(fileMenu, &mygo.MenuItem{Role: mygo.RoleOpenRecent})
 		}
 	}
 	items := []*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
 		{Label: "File", Submenu: fileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleWindowMenu},
@@ -75,24 +84,64 @@ func (app *App) menu() *mygo.Menu {
 		ID: "check-updates", Label: "Check for Updates…",
 		Click: func(_ *mygo.MenuItem, window *mygo.Window) { _ = app.checkForUpdates(window) },
 	}
-	if runtime.GOOS == "darwin" {
-		items[0].Submenu = []*mygo.MenuItem{
+	colors := app.themeMenu()
+
+	if isMac {
+		application := &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleAbout}, update, mygo.Separator(),
+			settings, colors, mygo.Separator(),
 			{Role: mygo.RoleServices}, mygo.Separator(),
 			{Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide},
 			mygo.Separator(), {Role: mygo.RoleQuit},
-		}
+		}}
+		items = append([]*mygo.MenuItem{application}, items...)
 	} else {
-		items = append(items, &mygo.MenuItem{Label: "Help", Submenu: []*mygo.MenuItem{update}})
+		items = append(items,
+			&mygo.MenuItem{Label: "Preferences", Submenu: []*mygo.MenuItem{settings, colors}},
+			&mygo.MenuItem{Label: "Help", Submenu: []*mygo.MenuItem{update}},
+		)
 	}
 	return mygo.NewMenu(items)
 }
 
+// themeMenu 使用与命令面板相同的本地变体，临时预览不改变勾选项。
+func (app *App) themeMenu() *mygo.MenuItem {
+	menu := &mygo.MenuItem{ID: "theme", Label: "Theme"}
+	current := app.themes.ByID(app.committedThemeID())
+
+	for _, variant := range app.themes {
+		menu.Submenu = append(menu.Submenu, &mygo.MenuItem{
+			ID:      "theme-" + variant.ID,
+			Label:   variant.Name,
+			Type:    mygo.MenuItemRadio,
+			Checked: variant.ID == current.ID,
+			Click: func(_ *mygo.MenuItem, window *mygo.Window) {
+				app.closeOverlay()
+				_ = app.setTheme(window, variant.ID)
+				// MyGo 在 Click 前已改变单选项，保存取消或仍在进行时继续勾选原主题。
+				app.updateThemeMenu()
+			},
+		})
+	}
+	return menu
+}
+
+// updateThemeMenu 仅在提交设置后显示新选择，不用重建原生菜单。
+func (app *App) updateThemeMenu() {
+	if menu := mygo.App.Menu(); menu != nil {
+		id := app.themes.ByID(app.committedThemeID()).ID
+
+		if item := menu.ItemByID("theme-" + id); item != nil && !item.IsChecked() {
+			item.SetChecked(true)
+		}
+	}
+}
+
 // isSaveEnabled 根据活动文档的权限和可用正文判断能否保存或另存。
-func (app *App) isSaveEnabled(label string) bool {
+func (app *App) isSaveEnabled(id string) bool {
 	doc := app.session.activeDoc()
 
-	if label == saveAsMenuLabel {
+	if id == saveAsMenuID {
 		return doc != nil && doc.CanSaveAs()
 	}
 	return doc != nil && !doc.Editor.ReadOnly
@@ -105,10 +154,10 @@ func (app *App) updateSaveMenu() {
 	if menu == nil {
 		return
 	}
-	for _, label := range [...]string{saveMenuLabel, saveAsMenuLabel} {
-		isEnabled := app.isSaveEnabled(label)
+	for _, id := range [...]string{saveMenuID, saveAsMenuID} {
+		isEnabled := app.isSaveEnabled(id)
 
-		if item := menu.ItemByID(label); item != nil && item.IsEnabled() != isEnabled {
+		if item := menu.ItemByID(id); item != nil && item.IsEnabled() != isEnabled {
 			item.SetEnabled(isEnabled)
 		}
 	}

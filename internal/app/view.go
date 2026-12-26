@@ -127,7 +127,7 @@ func (app *App) handleKeys() {
 			app.openPalette()
 		}
 	})
-	for _, item := range app.fileMenuItems() {
+	for _, item := range app.menuShortcuts() {
 		if item.run == nil {
 			continue
 		}

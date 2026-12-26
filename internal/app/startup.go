@@ -32,6 +32,7 @@ type App struct {
 	session           *session
 	window            *window
 	settings          *settings.Service
+	themes            theme.List
 	dialogs           dialogs
 	sessionStore      *hotexit.Store
 	isSessionHandled  bool
@@ -44,11 +45,13 @@ type App struct {
 
 // New 创建进程服务，窗口控件在 Run 中挂载。
 func New() *App {
+	themes := theme.Builtins()
 	app := &App{
 		dialogs:           nativeDialogs{},
 		addRecentDocument: mygo.App.AddRecentDocument,
-		settings:          settings.New(theme.DefaultID, theme.IDs()),
-		window:            newWindow(theme.ByID(theme.DefaultID)),
+		settings:          settings.New(theme.DefaultID),
+		themes:            themes,
+		window:            newWindow(themes.ByID(theme.DefaultID)),
 	}
 	app.session = &session{loadDocument: app.loadDocument, watcher: newFileWatcher(app.handleDiskChange)}
 	app.session.changed = func() {
@@ -57,7 +60,7 @@ func New() *App {
 		app.updateSaveMenu()
 		app.checkActiveFile()
 	}
-	app.settings.OnChange(app.onSettingChanged)
+	app.settings.OnChange = app.onSettingChanged
 	return app
 }
 
@@ -87,7 +90,7 @@ func (app *App) Run() error {
 
 // setDataDir 在同一用户数据目录下分别定位配置和会话。
 func (app *App) setDataDir(dir string) {
-	app.settings.SetPath(filepath.Join(dir, "settings.json"))
+	app.settings.Path = filepath.Join(dir, "config", "settings.json")
 	app.sessionStore = hotexit.NewStore(filepath.Join(dir, "session"))
 }
 

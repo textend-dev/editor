@@ -10,16 +10,16 @@ import (
 	"github.com/textend-dev/editor/internal/text"
 )
 
-// TestPaletteThemeSwitchAndDirtySettingsSync 检查主题预览、确认和取消时的配置同步。
+// TestPaletteThemeSwitchAndDirtySettingsSync 验证命令面板预览与提交对已修改设置的影响。
 func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	app, _ := newTestApp(t)
 
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatalf("openSettings: %v", err)
 	}
 	settingsDoc := app.session.activeDoc()
-	// 模拟用户编辑后尚未保存的有效配置。
-	settingsDoc.Editor.Buffer.Set("{\n  \"customKey\": 123,\n  \"theme\": \"ayu-light\"\n}\n")
+	const manual = "{\n  \"customKey\": 123,\n  \"theme\": \"light\",\n  \"tabs\": {\"width\": 236}\n}\n"
+	settingsDoc.Editor.Buffer.Set(manual)
 
 	if !settingsDoc.IsDirty() {
 		t.Fatal("settings.json should be dirty")
@@ -54,18 +54,24 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	if commandText() != "theme " {
 		t.Fatalf("after Enter on theme, paletteQuery = %q, want %q", commandText(), "theme ")
 	}
-	tester.Click("ayu-mirage")
-
-	if app.window.theme.ID != "ayu-mirage" {
-		t.Errorf("theme = %q, want ayu-mirage", app.window.theme.ID)
+	if err := tester.Click("Dark"); err != nil {
+		t.Fatal(err)
 	}
-	if !settingsDoc.IsDirty() {
-		t.Errorf("dirty settings.json should stay dirty after programmatic patch")
-	}
-	bufferText := settingsDoc.Editor.Buffer.String()
 
-	if !strings.Contains(bufferText, `"customKey": 123`) || !strings.Contains(bufferText, `"theme": "ayu-mirage"`) {
-		t.Errorf("settings buffer text = %s", bufferText)
+	if app.window.theme.ID != "dark" {
+		t.Errorf("theme = %q, want dark", app.window.theme.ID)
+	}
+	expected := strings.Replace(manual, "light", "dark", 1)
+	disk, err := os.ReadFile(settingsDoc.Path)
+
+	if err != nil || string(disk) != expected || settingsDoc.Editor.Buffer.String() != expected || settingsDoc.IsDirty() {
+		t.Fatalf("theme selection must save the whole settings draft: disk=%q, error=%v", disk, err)
+	}
+	restarted := New()
+	restarted.settings.Path = settingsDoc.Path
+
+	if err := restarted.settings.Load(); err != nil || restarted.window.theme.ID != "dark" || restarted.settings.Current().Tabs.Width != 236 {
+		t.Fatalf("saved settings did not survive restart: %+v, err=%v", restarted.settings.Current(), err)
 	}
 
 	// 用补全键来回预览，确认筛选词不变。输入空格后才进入参数列表。
@@ -89,42 +95,47 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	}
 	tester.Type(" ")
 
-	if got := commandText(); got != "theme " || !tester.HasExactText("ayu-light") {
+	if got := commandText(); got != "theme " || !tester.HasExactText("Light") {
 		t.Fatalf("after typing space: input = %q, candidates = %v", got, tester.Texts())
 	}
 	tester.Key(0, ui.KeyTab)
 
-	if app.window.theme.ID != "ayu-light" || app.committedThemeID() != "ayu-mirage" {
-		t.Fatalf("1st Tab preview: theme=%q committed=%q, want ayu-light and ayu-mirage", app.window.theme.ID, app.committedThemeID())
+	if app.window.theme.ID != "light" || app.committedThemeID() != "dark" {
+		t.Fatalf("1st Tab preview: theme=%q committed=%q, want light and dark", app.window.theme.ID, app.committedThemeID())
 	}
 	tester.Key(0, ui.KeyTab)
 
-	if app.window.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-mirage" {
-		t.Fatalf("2nd Tab preview: theme=%q committed=%q, want ayu-dark and ayu-mirage", app.window.theme.ID, app.committedThemeID())
+	if app.window.theme.ID != "dark" || app.committedThemeID() != "dark" {
+		t.Fatalf("2nd Tab preview: theme=%q committed=%q, want dark and dark", app.window.theme.ID, app.committedThemeID())
 	}
-	// 按 Esc 取消预览，恢复已提交的 ayu-mirage。
+	tester.Key(0, ui.KeyTab)
+
+	if disk, err := os.ReadFile(settingsDoc.Path); err != nil || string(disk) != expected || settingsDoc.IsDirty() || settingsDoc.Editor.Buffer.String() != expected {
+		t.Fatalf("preview altered settings or disk: %q, err=%v", disk, err)
+	}
 	tester.Key(0, ui.KeyEscape)
 
-	if app.window.theme.ID != "ayu-mirage" || app.window.overlay.Peek() != overlayNone {
-		t.Fatalf("after Escape cancel: theme=%q overlay=%v, want ayu-mirage and overlayNone", app.window.theme.ID, app.window.overlay.Peek())
+	if app.window.theme.ID != "dark" || app.window.overlay.Peek() != overlayNone {
+		t.Fatalf("after Escape cancel: theme=%q overlay=%v, want dark and overlayNone", app.window.theme.ID, app.window.overlay.Peek())
 	}
 
-	// 再次打开，Tab 预览到 ayu-dark，按 Enter 正式提交应用。
 	app.openPalette()
 	tester.Frame()
 	tester.Type("theme ")
 	tester.Key(0, ui.KeyTab)
 	tester.Key(0, ui.KeyTab)
-	tester.Key(0, ui.KeyTab)
 	tester.Key(ui.Shift, ui.KeyTab)
 
-	if commandText() != "theme ayu-dark" || app.window.theme.ID != "ayu-dark" {
+	if commandText() != "theme Light" || app.window.theme.ID != "light" {
 		t.Fatalf("after Tab/Shift+Tab in theme args: query=%q theme=%q", commandText(), app.window.theme.ID)
 	}
 	tester.Key(0, ui.KeyEnter)
 
-	if app.window.theme.ID != "ayu-dark" || app.committedThemeID() != "ayu-dark" || app.window.overlay.Peek() != overlayNone {
-		t.Errorf("after Enter on 'theme ayu-dark': theme=%q committed=%q overlay=%v", app.window.theme.ID, app.committedThemeID(), app.window.overlay.Peek())
+	if app.window.theme.ID != "light" || app.committedThemeID() != "light" || app.window.overlay.Peek() != overlayNone {
+		t.Errorf("after Enter on 'theme Light': theme=%q committed=%q overlay=%v", app.window.theme.ID, app.committedThemeID(), app.window.overlay.Peek())
+	}
+	if disk, err := os.ReadFile(settingsDoc.Path); err != nil || string(disk) != manual || settingsDoc.IsDirty() {
+		t.Fatalf("palette confirmation did not restore the selected theme on disk: %q, err=%v", disk, err)
 	}
 
 	// 窗口宽度变化时，补全栏和输入行的总高度始终为 60 像素。
@@ -164,9 +175,9 @@ func TestPaletteClickKeepsTypingInQuery(t *testing.T) {
 	if err := tester.Click("theme"); err != nil {
 		t.Fatal(err)
 	}
-	tester.Type("ayu-d")
+	tester.Type("da")
 
-	if !tester.HasExactText("ayu-dark") || tester.HasExactText("ayu-light") || app.session.activeDoc().Editor.Buffer.Len() != 0 {
+	if !tester.HasExactText("Dark") || tester.HasExactText("Light") || app.session.activeDoc().Editor.Buffer.Len() != 0 {
 		t.Fatal("typing after a click should filter theme candidates without editing the document")
 	}
 }
@@ -192,7 +203,6 @@ func TestPaletteReplacesEncodingPicker(t *testing.T) {
 	}
 }
 
-// TestPaletteLineEndingRefreshesTab 检查命令面板转换行尾后标签和状态栏的更新。
 func TestPaletteLineEndingRefreshesTab(t *testing.T) {
 	app, _ := newTestApp(t)
 	file := filepath.Join(t.TempDir(), "line-endings.txt")
@@ -266,7 +276,7 @@ func TestEncodingPalettePrefersDisplayNameMatches(t *testing.T) {
 	}
 }
 
-// TestEOLAndEncodingPickers 检查行尾与编码选择器的切换、定位和行尾转换的撤销。
+// TestEOLAndEncodingPickers 验证行尾和编码选择器的键盘与鼠标操作。
 func TestEOLAndEncodingPickers(t *testing.T) {
 	app, _ := newTestApp(t)
 	file := filepath.Join(t.TempDir(), "sample.txt")
@@ -420,7 +430,7 @@ func TestPaletteTargetsFocusedTab(t *testing.T) {
 	}
 	for _, spec := range app.commandSpecs(state) {
 		switch spec.Name {
-		case "save", "save-as", "find", "replace", "line-ending", "reopen-encoding", "save-encoding":
+		case "save", "save-as", "find", "replace", "language", "line-ending", "reopen-encoding", "save-encoding":
 			if spec.IsEnabled {
 				t.Errorf("unexpected document command %q for a page", spec.Name)
 			}

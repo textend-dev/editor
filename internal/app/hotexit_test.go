@@ -514,7 +514,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			restarted.sessionStore = store
 			settings := []byte(`{"files":{"hotExit":"` + testCase.hotExit + `"}}`)
 
-			if err := os.WriteFile(restarted.settings.FilePath(), settings, 0o600); err != nil {
+			if err := os.WriteFile(restarted.settings.Path, settings, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := restarted.settings.Load(); err != nil {
@@ -812,9 +812,9 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 	for _, hotExit := range []string{"onExit", "onExitAndWindowClose"} {
 		t.Run(hotExit, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
-			config := []byte(`{"theme":"ayu-mirage","files":{"hotExit":"` + hotExit + `"}}`)
+			config := []byte(`{"theme":"light","files":{"hotExit":"` + hotExit + `"}}`)
 
-			if err := os.WriteFile(app.settings.FilePath(), config, 0o600); err != nil {
+			if err := os.WriteFile(app.settings.Path, config, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := app.settings.Load(); err != nil {
@@ -822,14 +822,14 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 			}
 			app.session.activeDoc().Editor.Buffer.Set("draft")
 			app.openPalette()
-			app.applyThemeVariant("ayu-dark")
+			app.applyThemeVariant("dark")
 
 			if hotExit == "onExit" {
 				dialogs.closeChoices = []closeChoice{closeCancel}
 				event := &mygo.CloseEvent{}
 				app.onWindowClose(event, false)
 
-				if !event.DefaultPrevented() || app.window.theme.ID != "ayu-dark" || app.window.overlay.Peek() != overlayPalette {
+				if !event.DefaultPrevented() || app.window.theme.ID != "dark" || app.window.overlay.Peek() != overlayPalette {
 					t.Fatal("canceling window close should keep the theme preview and palette")
 				}
 				dialogs.closeChoices = []closeChoice{closeDontSave}
@@ -843,8 +843,8 @@ func TestWindowCloseCancelsThemePreview(t *testing.T) {
 			}
 			app.onWindowClosed()
 
-			if theme, overlay := app.window.theme.ID, app.window.overlay.Peek(); theme != "ayu-mirage" || overlay != overlayNone {
-				t.Errorf("after window close: theme = %q, overlay = %v, want ayu-mirage and no overlay", theme, overlay)
+			if theme, overlay := app.window.theme.ID, app.window.overlay.Peek(); theme != "light" || overlay != overlayNone {
+				t.Errorf("after window close: theme = %q, overlay = %v, want light and no overlay", theme, overlay)
 			}
 		})
 	}
@@ -868,7 +868,7 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			config := []byte(`{"files":{"hotExit":"` + testCase.hotExit + `"}}`)
 
-			if err := os.WriteFile(app.settings.FilePath(), config, 0o600); err != nil {
+			if err := os.WriteFile(app.settings.Path, config, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := app.settings.Load(); err != nil {
@@ -962,7 +962,7 @@ func TestWindowCloseSavesSettingsAfterDiscard(t *testing.T) {
 	draft := app.session.activeDoc()
 	draft.Editor.Buffer.Set("discard this draft")
 
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	app.session.activeDoc().Editor.Buffer.Set(`{"files":{"hotExit":"onExitAndWindowClose"}}`)
@@ -984,7 +984,7 @@ func TestSessionEndingRespectsHotExitOff(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	settings := []byte(`{"files":{"hotExit":"off"}}`)
 
-	if err := os.WriteFile(app.settings.FilePath(), settings, 0o600); err != nil {
+	if err := os.WriteFile(app.settings.Path, settings, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.settings.Load(); err != nil {
@@ -1051,7 +1051,7 @@ func TestSessionCloseStopsWhenClearingFails(t *testing.T) {
 			} else {
 				settings := []byte(`{"files":{"hotExit":"off"}}`)
 
-				if err := os.WriteFile(app.settings.FilePath(), settings, 0o600); err != nil {
+				if err := os.WriteFile(app.settings.Path, settings, 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if err := app.settings.Load(); err != nil {
