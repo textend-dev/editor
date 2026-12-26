@@ -106,7 +106,7 @@ func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
 					return
 				}
 				changes := []settings.Change{{Path: []string{"tabs", "width"}, Value: value}}
-				app.writeSettings(nil, changes, locales.ErrorSaveSettings())
+				app.writeSettings(nil, nil, changes, locales.ErrorSaveSettings())
 
 				// 设置文件已在编辑器打开时，等本次保存完成再交回配置驱动布局。
 				app.session.files.submit(func() error {

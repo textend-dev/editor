@@ -103,6 +103,11 @@ func (app *App) extensionMenu(menu *ui.Menu, status extension.Status) {
 	}
 	menu.Separator()
 
+	if app.extensions.settings[packageName] != nil {
+		menu.Item(locales.MenuSettings()).OnClick(func() {
+			openPage(app, app.newSettingsPage).showExtension(status.Selected().ID)
+		})
+	}
 	if status.Development.Directory == "" {
 		menu.Item(locales.ExtensionsUninstall()).OnClick(func() { app.removeExtension(status, false) })
 		return

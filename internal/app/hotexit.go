@@ -14,7 +14,10 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-const extensionsPageID = "extensions"
+const (
+	extensionsPageID = "extensions"
+	settingsPageID   = "settings"
+)
 
 func (app *App) hotExit() string {
 	return app.settings.Current().Files.HotExit
@@ -38,6 +41,8 @@ func (app *App) saveSession() error {
 		switch page := item.content.(type) {
 		case *textPage:
 			state.Tabs = append(state.Tabs, saveTextTab(item.id, page.doc))
+		case *settingsPage:
+			state.Tabs = append(state.Tabs, hotexit.Tab{TabID: item.id, Page: settingsPageID})
 		case *extensionsPage:
 			state.Tabs = append(state.Tabs, hotexit.Tab{TabID: item.id, Page: extensionsPageID})
 		default:
@@ -112,7 +117,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		tabs[saved.TabID] = nil
 
 		if saved.Page != "" {
-			if saved.Page != extensionsPageID || saved.Text != nil || saved.DraftID != "" || pages[saved.Page] != "" {
+			if (saved.Page != extensionsPageID && saved.Page != settingsPageID) || saved.Text != nil || saved.DraftID != "" || pages[saved.Page] != "" {
 				return false, fmt.Errorf("session: invalid page %q for tab %q", saved.Page, saved.TabID)
 			}
 			pages[saved.Page] = saved.TabID
@@ -164,6 +169,9 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 	}
 	if id := pages[extensionsPageID]; id != "" {
 		tabs[id].content = app.newExtensionsPage()
+	}
+	if id := pages[settingsPageID]; id != "" {
+		tabs[id].content = app.newSettingsPage()
 	}
 
 	app.session.watcher.close()

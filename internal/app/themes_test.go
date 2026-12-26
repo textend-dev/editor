@@ -47,9 +47,10 @@ func TestExtensionTheme(t *testing.T) {
 	folder := installTestTheme(t, app, dialogs, callbacks)
 	tester.Frame()
 	item := app.menu().ItemByID("theme-ayu-mirage")
+	choices := app.applicationSettings()[0].fields[1].Choices
 
-	if item == nil || item.Label != "Ayu Mirage" || !tester.HasExactText(item.Label) {
-		t.Fatalf("主题列表不同步：%+v, %v", item, tester.Texts())
+	if item == nil || item.Label != "Ayu Mirage" || len(choices) != 3 || choices[2].Title != item.Label || !tester.HasExactText(item.Label) {
+		t.Fatalf("三处主题列表不同步：%+v, %v", choices, tester.Texts())
 	}
 	tester.Key(ui.Shift, ui.KeyTab)
 

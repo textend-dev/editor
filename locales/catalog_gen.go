@@ -1676,6 +1676,258 @@ func (msgs Messages) PickerSearchEncodings() string {
 	return Catalog.Format(msgs.locale, "pickerSearchEncodings", nil)
 }
 
+// SettingsApplication says "Application"
+// in the language the app shows.
+func SettingsApplication() string {
+	return Catalog.Say("settingsApplication", nil)
+}
+
+// SettingsApplication says "Application"
+// in the language of msgs.
+func (msgs Messages) SettingsApplication() string {
+	return Catalog.Format(msgs.locale, "settingsApplication", nil)
+}
+
+// SettingsConfirmRestore says "Restore all settings in “{name}” to their default values?"
+// in the language the app shows.
+func SettingsConfirmRestore(name string) string {
+	return Catalog.Say("settingsConfirmRestore", map[string]any{"name": name})
+}
+
+// SettingsConfirmRestore says "Restore all settings in “{name}” to their default values?"
+// in the language of msgs.
+func (msgs Messages) SettingsConfirmRestore(name string) string {
+	return Catalog.Format(msgs.locale, "settingsConfirmRestore", map[string]any{"name": name})
+}
+
+// SettingsEditor says "Editor"
+// in the language the app shows.
+func SettingsEditor() string {
+	return Catalog.Say("settingsEditor", nil)
+}
+
+// SettingsEditor says "Editor"
+// in the language of msgs.
+func (msgs Messages) SettingsEditor() string {
+	return Catalog.Format(msgs.locale, "settingsEditor", nil)
+}
+
+// SettingsFiles says "Files"
+// in the language the app shows.
+func SettingsFiles() string {
+	return Catalog.Say("settingsFiles", nil)
+}
+
+// SettingsFiles says "Files"
+// in the language of msgs.
+func (msgs Messages) SettingsFiles() string {
+	return Catalog.Format(msgs.locale, "settingsFiles", nil)
+}
+
+// SettingsFontFamily says "Font Family"
+// in the language the app shows.
+func SettingsFontFamily() string {
+	return Catalog.Say("settingsFontFamily", nil)
+}
+
+// SettingsFontFamily says "Font Family"
+// in the language of msgs.
+func (msgs Messages) SettingsFontFamily() string {
+	return Catalog.Format(msgs.locale, "settingsFontFamily", nil)
+}
+
+// SettingsGeneral says "General"
+// in the language the app shows.
+func SettingsGeneral() string {
+	return Catalog.Say("settingsGeneral", nil)
+}
+
+// SettingsGeneral says "General"
+// in the language of msgs.
+func (msgs Messages) SettingsGeneral() string {
+	return Catalog.Format(msgs.locale, "settingsGeneral", nil)
+}
+
+// SettingsHotExit says "Hot Exit"
+// in the language the app shows.
+func SettingsHotExit() string {
+	return Catalog.Say("settingsHotExit", nil)
+}
+
+// SettingsHotExit says "Hot Exit"
+// in the language of msgs.
+func (msgs Messages) SettingsHotExit() string {
+	return Catalog.Format(msgs.locale, "settingsHotExit", nil)
+}
+
+// SettingsHotExitDescription says "Choose when to keep open tabs and unsaved changes for the next session."
+// in the language the app shows.
+func SettingsHotExitDescription() string {
+	return Catalog.Say("settingsHotExitDescription", nil)
+}
+
+// SettingsHotExitDescription says "Choose when to keep open tabs and unsaved changes for the next session."
+// in the language of msgs.
+func (msgs Messages) SettingsHotExitDescription() string {
+	return Catalog.Format(msgs.locale, "settingsHotExitDescription", nil)
+}
+
+// SettingsLineNumbers says "Line Numbers"
+// in the language the app shows.
+func SettingsLineNumbers() string {
+	return Catalog.Say("settingsLineNumbers", nil)
+}
+
+// SettingsLineNumbers says "Line Numbers"
+// in the language of msgs.
+func (msgs Messages) SettingsLineNumbers() string {
+	return Catalog.Format(msgs.locale, "settingsLineNumbers", nil)
+}
+
+// SettingsNoExtensions says "No extensions with settings"
+// in the language the app shows.
+func SettingsNoExtensions() string {
+	return Catalog.Say("settingsNoExtensions", nil)
+}
+
+// SettingsNoExtensions says "No extensions with settings"
+// in the language of msgs.
+func (msgs Messages) SettingsNoExtensions() string {
+	return Catalog.Format(msgs.locale, "settingsNoExtensions", nil)
+}
+
+// SettingsNoMatches says "No matching settings"
+// in the language the app shows.
+func SettingsNoMatches() string {
+	return Catalog.Say("settingsNoMatches", nil)
+}
+
+// SettingsNoMatches says "No matching settings"
+// in the language of msgs.
+func (msgs Messages) SettingsNoMatches() string {
+	return Catalog.Format(msgs.locale, "settingsNoMatches", nil)
+}
+
+// SettingsNoScrollPastEnd says "Stop Scrolling at File End"
+// in the language the app shows.
+func SettingsNoScrollPastEnd() string {
+	return Catalog.Say("settingsNoScrollPastEnd", nil)
+}
+
+// SettingsNoScrollPastEnd says "Stop Scrolling at File End"
+// in the language of msgs.
+func (msgs Messages) SettingsNoScrollPastEnd() string {
+	return Catalog.Format(msgs.locale, "settingsNoScrollPastEnd", nil)
+}
+
+// SettingsNoScrollPastEndDescription says "Keep the last line at the bottom of the editor when scrolling down."
+// in the language the app shows.
+func SettingsNoScrollPastEndDescription() string {
+	return Catalog.Say("settingsNoScrollPastEndDescription", nil)
+}
+
+// SettingsNoScrollPastEndDescription says "Keep the last line at the bottom of the editor when scrolling down."
+// in the language of msgs.
+func (msgs Messages) SettingsNoScrollPastEndDescription() string {
+	return Catalog.Format(msgs.locale, "settingsNoScrollPastEndDescription", nil)
+}
+
+// SettingsNone says "None"
+// in the language the app shows.
+func SettingsNone() string {
+	return Catalog.Say("settingsNone", nil)
+}
+
+// SettingsNone says "None"
+// in the language of msgs.
+func (msgs Messages) SettingsNone() string {
+	return Catalog.Format(msgs.locale, "settingsNone", nil)
+}
+
+// SettingsPosition says "Position"
+// in the language the app shows.
+func SettingsPosition() string {
+	return Catalog.Say("settingsPosition", nil)
+}
+
+// SettingsPosition says "Position"
+// in the language of msgs.
+func (msgs Messages) SettingsPosition() string {
+	return Catalog.Format(msgs.locale, "settingsPosition", nil)
+}
+
+// SettingsRestore says "Restore {name} to {value}"
+// in the language the app shows.
+func SettingsRestore(name string, value string) string {
+	return Catalog.Say("settingsRestore", map[string]any{"name": name, "value": value})
+}
+
+// SettingsRestore says "Restore {name} to {value}"
+// in the language of msgs.
+func (msgs Messages) SettingsRestore(name string, value string) string {
+	return Catalog.Format(msgs.locale, "settingsRestore", map[string]any{"name": name, "value": value})
+}
+
+// SettingsSearch says "Search settings"
+// in the language the app shows.
+func SettingsSearch() string {
+	return Catalog.Say("settingsSearch", nil)
+}
+
+// SettingsSearch says "Search settings"
+// in the language of msgs.
+func (msgs Messages) SettingsSearch() string {
+	return Catalog.Format(msgs.locale, "settingsSearch", nil)
+}
+
+// SettingsTabs says "Tabs"
+// in the language the app shows.
+func SettingsTabs() string {
+	return Catalog.Say("settingsTabs", nil)
+}
+
+// SettingsTabs says "Tabs"
+// in the language of msgs.
+func (msgs Messages) SettingsTabs() string {
+	return Catalog.Format(msgs.locale, "settingsTabs", nil)
+}
+
+// SettingsTitle says "Settings"
+// in the language the app shows.
+func SettingsTitle() string {
+	return Catalog.Say("settingsTitle", nil)
+}
+
+// SettingsTitle says "Settings"
+// in the language of msgs.
+func (msgs Messages) SettingsTitle() string {
+	return Catalog.Format(msgs.locale, "settingsTitle", nil)
+}
+
+// SettingsWidth says "Width"
+// in the language the app shows.
+func SettingsWidth() string {
+	return Catalog.Say("settingsWidth", nil)
+}
+
+// SettingsWidth says "Width"
+// in the language of msgs.
+func (msgs Messages) SettingsWidth() string {
+	return Catalog.Format(msgs.locale, "settingsWidth", nil)
+}
+
+// SettingsWidthDescription says "Width of the tab bar in pixels."
+// in the language the app shows.
+func SettingsWidthDescription() string {
+	return Catalog.Say("settingsWidthDescription", nil)
+}
+
+// SettingsWidthDescription says "Width of the tab bar in pixels."
+// in the language of msgs.
+func (msgs Messages) SettingsWidthDescription() string {
+	return Catalog.Format(msgs.locale, "settingsWidthDescription", nil)
+}
+
 // TabClose says "Close"
 // in the language the app shows.
 func TabClose() string {

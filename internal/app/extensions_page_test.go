@@ -431,8 +431,20 @@ func TestInstalledRetry(t *testing.T) {
 	}
 	click("Load Failed")
 	checkOrder("Reload", "Disable")
+
+	// 入口连续失败时，状态不变，但设置声明和私有译文可能都已修改。
+	writeExtensionFile(t, folder, "schema.json", `{"type":"object","properties":{"active":{"type":"boolean","title":"Show preview","description":"t:hint","default":true}}}`)
+	writeExtensionFile(t, folder, "i18n/en.json", `{"hint":"Preview while typing"}`)
 	click("Reload")
 	finish()
+	click("Load Failed")
+	click("Settings…")
+
+	if len(dialogs.errors) != 3 || !tester.HasExactText("Show preview") || !tester.HasExactText("Preview while typing") {
+		t.Fatal(tester.Texts(), dialogs.errors)
+	}
+	app.openExtensions(nil)
+	tester.Frame()
 	click("Load Failed")
 	writeExtensionFile(t, folder, "index.ts", validScript)
 	click("Reload")

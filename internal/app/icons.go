@@ -20,6 +20,10 @@ var (
 	sortDescSVG []byte
 	//go:embed icons/download-line.svg
 	downloadSVG []byte
+	//go:embed icons/check-line.svg
+	checkSVG []byte
+	//go:embed icons/reset-left-line.svg
+	restoreSVG []byte
 )
 
 var (
@@ -29,4 +33,6 @@ var (
 	iconSearch            = ui.MustParseSVG(searchSVG)
 	iconExtensionSort     = ui.MustParseSVG(sortDescSVG)
 	iconExtensionDownload = ui.MustParseSVG(downloadSVG)
+	iconCheck             = ui.MustParseSVG(checkSVG)
+	iconRestore           = ui.MustParseSVG(restoreSVG)
 )

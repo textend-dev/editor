@@ -84,18 +84,36 @@ func (app *App) onSettingChanged(previous, current settings.Config) {
 	}
 }
 
-// setTheme 菜单和命令面板使用相同的配置编辑和保存流程。
+// setTheme 菜单和命令面板与可视化设置使用相同的配置编辑和保存流程。
 func (app *App) setTheme(window *mygo.Window, id string) error {
-	_, err := app.writeSettings(window, []settings.Change{{Path: []string{"theme"}, Value: id}}, locales.ErrorChangeTheme())
+	_, err := app.writeSettings(window, nil, []settings.Change{{Path: []string{"theme"}, Value: id}}, locales.ErrorChangeTheme())
 	return err
 }
 
 // writeSettings 未打开的文件直接写盘。已打开时一次操作只记一条撤销记录，连同手动修改一起保存。
-func (app *App) writeSettings(window *mygo.Window, changes []settings.Change, title string) (*text.Document, error) {
-	doc := app.session.byPath(app.settings.Path)
+func (app *App) writeSettings(window *mygo.Window, config *extensionSettings, changes []settings.Change, title string) (*text.Document, error) {
+	path := app.settings.Path
+	edit := app.settings.Edit
+
+	if config != nil {
+		path = config.path
+		edit = settings.Edit
+	}
+	doc := app.session.byPath(path)
 
 	if doc == nil {
-		if err := app.settings.Set(changes); err != nil {
+		var err error
+
+		if config == nil {
+			err = app.settings.Set(changes)
+		} else {
+			err = settings.Write(path, changes)
+
+			if err == nil {
+				config.reload("")
+			}
+		}
+		if err != nil {
 			return nil, app.showError(window, title, err)
 		}
 		return nil, nil
@@ -105,7 +123,7 @@ func (app *App) writeSettings(window *mygo.Window, changes []settings.Change, ti
 	}
 	buffer := doc.Editor.Buffer
 	source := text.WithLineEndings(buffer)
-	replacement, err := app.settings.Edit(source, changes)
+	replacement, err := edit(source, changes)
 
 	if err != nil {
 		return nil, app.showError(window, title, err)
@@ -160,14 +178,4 @@ func lineNumbers(value string) editor.LineNumbers {
 	default:
 		return editor.LineNumbersOn
 	}
-}
-
-// openSettings 作为普通标签页打开或聚焦 settings.json。
-func (app *App) openSettings(window *mygo.Window) error {
-	if app.session.byPath(app.settings.Path) == nil {
-		if err := app.settings.EnsureFile(); err != nil {
-			return app.showError(window, locales.ErrorOpenSettings(), err)
-		}
-	}
-	return app.openDocument(window, app.settings.Path, locales.ErrorOpenSettings())
 }

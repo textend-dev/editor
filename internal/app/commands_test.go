@@ -389,6 +389,39 @@ func TestStatusPickerTab(t *testing.T) {
 	}
 }
 
+// TestStatusPickerLeavesDocument 进入相邻的设置页后，已卸载的选择器不能拦截窗口快捷键。
+func TestStatusPickerLeavesDocument(t *testing.T) {
+	app, _ := newTestApp(t)
+	layout := &app.session.layout
+	document := layout.current()
+
+	if err := app.openSettings(nil); err != nil {
+		t.Fatal(err)
+	}
+	settings := layout.current()
+
+	if !layout.split(settings, document, splitRight) {
+		t.Fatal("设置与文档分屏失败")
+	}
+	app.session.focus(document)
+	tester := ui.NewTester(app.View, 1280, 720)
+	defer tester.Close()
+
+	if err := tester.Click("Plain Text"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(ui.Shift, ui.KeyTab)
+
+	if layout.current() != settings || app.window.overlay.Peek() != overlayNone {
+		t.Fatalf("切换到设置页后焦点在 %q，浮层=%v", layout.current().content.title(), app.window.overlay.Peek())
+	}
+	tester.Key(ui.Cmd, ui.KeyW)
+
+	if app.session.tabCount() != 1 || layout.current() != document {
+		t.Fatal("关闭设置页后应只保留原文档")
+	}
+}
+
 // TestEOLAndEncodingPickers 验证行尾和编码选择器的键盘与鼠标操作。
 func TestEOLAndEncodingPickers(t *testing.T) {
 	app, _ := newTestApp(t)
