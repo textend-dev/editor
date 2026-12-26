@@ -137,7 +137,12 @@ func (app *App) documentTarget(doc *text.Document) (target string, isSettings bo
 
 // onDocumentSynced 在文档内容和磁盘确认同步后刷新应用使用的配置。
 func (app *App) onDocumentSynced(doc *text.Document) {
-	if _, isSettings := app.documentTarget(doc); !isSettings {
+	target, isSettings := app.documentTarget(doc)
+
+	if !isSettings {
+		if target != "" && app.extensions != nil && len(app.extensions.settings) > 0 {
+			app.extensions.reloadSettings(target)
+		}
 		return
 	}
 	if err := app.settings.Load(); err != nil {

@@ -26,6 +26,7 @@ type extensionHost struct {
 	locales       localePacks
 	refreshThemes func([]extension.Status)
 	settingsDir   string
+	settings      map[string]*extensionSettings
 	listings      map[string]marketplace.Listing
 	progress      *ui.Signal[map[string]*extensionJob]
 	queue         []*extensionJob
@@ -57,11 +58,18 @@ func (app *App) initExtensions(dataDir string) {
 		loader:        loader,
 		refreshThemes: app.refreshThemes,
 		settingsDir:   filepath.Join(dataDir, "config", "extensions"),
+		settings:      make(map[string]*extensionSettings),
 		statuses:      ui.NewSignalFunc(statuses, nil),
 		isBusy:        ui.NewSignal(false),
 		listings:      make(map[string]marketplace.Listing),
 		// WhenReady 异步投递结果，退出时主线程可以等待后台任务结束。
 		dispatch: mygo.App.WhenReady,
+	}
+
+	for _, status := range statuses {
+		if err := app.extensions.refreshSettings(status.Selected(), false); err != nil {
+			log.Printf("textend: %v", err)
+		}
 	}
 
 	// ChosenLocale 在 MyGo 就绪前会阻塞。
@@ -339,6 +347,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 	packageName, err := action(ctx, host.loader)
 	statuses := host.loader.Statuses()
 	isNew := len(statuses) > len(before)
+	// 连续重载失败时，扩展状态相同，磁盘上的设置声明和译文仍可能变化。
 	isReload := job.operation == reloadExtension
 	isRefreshNeeded := packageName != "" && (isReload || err == nil || !slices.Equal(before, statuses))
 	var current extension.Status
@@ -368,11 +377,16 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 		if hasCanceledRetry {
 			statuses = host.loader.Statuses()
 		}
-		// 中断只停止入口。已写盘的来源或版本必须在放行下一个任务前同步到界面。
+		// 中断只停止入口。已写盘的来源或版本必须在放行下一个任务前同步到界面和设置。
 		isInterrupted := job.packageName != "" && host.progress.Peek()[job.packageName] != job
 
 		if !isInterrupted || hasPackageChange {
 			if isRefreshNeeded {
+				if current.Source == "" {
+					delete(host.settings, packageName)
+				} else if hasPackageChange || isReload {
+					err = errors.Join(err, host.refreshSettings(current.Selected(), isNew || job.operation == updateRelease))
+				}
 				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
 			}
 			host.refreshThemes(statuses)
@@ -384,6 +398,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 		}
 		host.forget(job)
 
+		// 设置声明的错误独立于安装结果，不能阻止已安装的扩展启用。
 		if isNew {
 			// 本地首次安装成功后，先取消同包尚未写盘的市场安装，再自动启用。
 			if pending := host.progress.Peek()[packageName]; pending != nil && pending.operation == installRelease {
@@ -397,9 +412,4 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 			done(err)
 		}
 	})
-}
-
-// settingsPath 正式版、开发版及卸载操作共用扩展 ID 对应的配置文件。
-func (host *extensionHost) settingsPath(id string) string {
-	return filepath.Join(host.settingsDir, id+".json")
 }

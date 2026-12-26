@@ -26,6 +26,7 @@ func TestExtensionLifecycle(t *testing.T) {
 	for file, contents := range map[string]string{
 		"package.json": `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`,
 		"main.ts":      `const loaded: boolean = true`,
+		"schema.json":  `{"type":"object","properties":{"blame":{"type":"boolean","title":"Blame","default":true}}}`,
 	} {
 		if err := os.WriteFile(filepath.Join(development, file), []byte(contents), 0600); err != nil {
 			t.Fatal(err)
@@ -59,7 +60,38 @@ func TestExtensionLifecycle(t *testing.T) {
 	if app.extensions.isBusy.Peek() || len(statuses) != 1 || statuses[0].Selected().PackageName != name || !statuses[0].IsEnabled || !statuses[0].IsActive || statuses[0].HasLoadError {
 		t.Fatalf("after closing the window: %+v", statuses)
 	}
+	// 保留包根目录的旧声明，重载后只读取新入口旁的声明和译文。
+	dir := filepath.Join(development, "lib", "background")
+
+	if err := os.MkdirAll(filepath.Join(dir, "i18n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeExtensionFile(t, development, "package.json", `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":{".":"./lib/background/start.ts"}}`)
+	writeExtensionFile(t, dir, "start.ts", "export {}")
+	writeExtensionFile(t, dir, "schema.json", `{"type":"object","properties":{"blame":{"type":"boolean","title":"t:blame","default":true}}}`)
+	writeExtensionFile(t, dir, "i18n/en.json", `{"blame":"Show blame"}`)
+	app.extensions.run(name, reloadExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
+		return name, loader.Reload(ctx, name)
+	}, func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	receiveExtension(t, callbacks)
+	statuses = app.extensions.statuses.Peek()
+
+	if config := app.extensions.settings[name]; config == nil || config.text(config.fields[0].Title) != "Show blame" {
+		t.Fatal("重载后未使用新入口所在目录的设置和私有翻译")
+	}
 	app.extensions.stop()
+	path := filepath.Join(dataDir, "config", "extensions", "git.json")
+
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"blame":false}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := app.extensions.loader.Status(name); ok {
 		t.Fatal("quit retained the extension")
 	}
@@ -69,12 +101,23 @@ func TestExtensionLifecycle(t *testing.T) {
 	if err := restarted.sessionStore.Clear(); err != nil {
 		t.Fatal(err)
 	}
+	// 入口暂时缺失时仍能按清单定位用户配置、设置声明和译文。
+	if err := os.Remove(filepath.Join(dir, "start.ts")); err != nil {
+		t.Fatal(err)
+	}
 	restarted.initExtensions(dataDir)
 	defer restarted.extensions.stop()
 	restored := restarted.extensions.statuses.Peek()
+	config := restarted.extensions.settings[name]
+
+	if config == nil || config.path != path || config.value([]string{"blame"}) != false || config.text(config.fields[0].Title) != "Show blame" {
+		t.Fatal("未恢复扩展配置")
+	}
+
 	if len(restored) != 1 || restored[0].Installation != statuses[0].Installation || restored[0].IsActive || restarted.extensions.isBusy.Peek() {
 		t.Fatalf("after restart: %+v", restored)
 	}
+	writeExtensionFile(t, dir, "start.ts", "export {}")
 	callbacks = extensionCallbacks(restarted.extensions)
 	restarted.extensions.start()
 	receiveExtension(t, callbacks)
@@ -277,6 +320,35 @@ func TestCancelQueuedRetry(t *testing.T) {
 
 	if !ok || status.IsEnabled || status.HasLoadError || !tester.HasExactText("Disabled") || !tester.HasExactText("Enabled") || len(dialogs.errors) != 1 {
 		t.Fatalf("另一扩展安装后状态错误：%+v，%v，%v", status, tester.Texts(), dialogs.errors)
+	}
+}
+
+// TestActivationWithInvalidSchema 安装成功后照常启用，设置声明有误只报告一次。
+func TestActivationWithInvalidSchema(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	callbacks := extensionCallbacks(app.extensions)
+	folder := t.TempDir()
+	dialogs.openPath = folder
+	writeExtensionFile(t, folder, "package.json", `{"name":"textend-extension-demo","textend":{"id":"demo","name":"Demo"}}`)
+	writeExtensionFile(t, folder, "index.ts", "export {}")
+	writeExtensionFile(t, folder, "schema.json", "{")
+	app.installExtension(extension.Development)
+	receiveExtension(t, callbacks)
+	receiveExtension(t, callbacks)
+
+	if !app.extensions.statuses.Peek()[0].IsActive || len(dialogs.errors) != 1 {
+		t.Fatalf("启用结果错误：%v，%v", app.extensions.statuses.Peek(), dialogs.errors)
+	}
+	const name = "textend-extension-demo"
+	app.extensions.run(name, manageExtension, func(_ context.Context, loader *extension.Loader) (string, error) {
+		return name, loader.Disable(name)
+	}, app.showExtensionError)
+	receiveExtension(t, callbacks)
+
+	if app.extensions.statuses.Peek()[0].IsEnabled || len(dialogs.errors) != 1 {
+		t.Fatalf("禁用时重复报告了设置声明错误：%v", dialogs.errors)
 	}
 }
 

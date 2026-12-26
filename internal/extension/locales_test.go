@@ -8,7 +8,59 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/i18n"
 )
+
+// TestPrivateCatalogs 私有译文与同包的界面语言和其他扩展隔离，禁用后仍可读取。
+func TestPrivateCatalogs(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	before := i18n.Languages()
+	read := func(id, translation string) *i18n.Catalog {
+		t.Helper()
+		directory := extensionDir(t, id, "")
+		writeLanguagePack(t, directory, registerChinese)
+
+		if catalog, err := ReadPrivateCatalog(os.DirFS(directory)); catalog != nil || err != nil {
+			t.Fatalf("没有 i18n 目录时应跳过，得到 %v, %v", catalog, err)
+		}
+		if err := os.Mkdir(filepath.Join(directory, "i18n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, directory, "i18n/en.json", `{"title":"Title","width":"Width"}`)
+		writeFile(t, directory, "i18n/zh.json", translation)
+		name := addSource(t, loader, directory, Development)
+		active := checkStatus(t, loader, name, Development, true, false)
+
+		if data, err := fs.ReadFile(active.DisplayLanguages(), "zh.json"); err != nil || string(data) != `{"title":"中文"}` {
+			t.Fatalf("界面译文被私有译文覆盖 %s, %v", data, err)
+		}
+		if err := loader.Disable(name); err != nil {
+			t.Fatal(err)
+		}
+		disabled := checkStatus(t, loader, name, Development, false, false)
+		catalog, err := ReadPrivateCatalog(os.DirFS(disabled.Selected().Directory))
+
+		if err != nil || catalog == nil {
+			t.Fatalf("读取 %s 私有译文失败 %v", id, err)
+		}
+		// MyGo 首次使用时才读取译文，已取得的快照不能随源文件变化。
+		writeFile(t, directory, "i18n/zh.json", "{}")
+		return catalog
+	}
+	git := read("git", `{"title":"提交记录"}`)
+	minimap := read("minimap", `{"title":"缩略图"}`)
+
+	if git.Format("zh", "title", nil) != "提交记录" || minimap.Format("zh", "title", nil) != "缩略图" {
+		t.Fatal("同名私有译文未按扩展隔离或未保留原快照")
+	}
+	if git.Format("zh", "width", nil) != "Width" || git.Format("zh", "unknown", nil) != "unknown" {
+		t.Fatal("缺少译文时应依次回退到英文和键名")
+	}
+	if !slices.Equal(before, i18n.Languages()) {
+		t.Fatal("私有译文改变了应用的语言列表")
+	}
+}
 
 const (
 	localeImport    = `import { defineLocale } from "@textend/core";`

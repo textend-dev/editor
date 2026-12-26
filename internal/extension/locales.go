@@ -2,9 +2,11 @@ package extension
 
 import (
 	"encoding/json/jsontext"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"testing/fstest"
 
 	"github.com/egoist/mygo/i18n"
@@ -86,4 +88,34 @@ func (loader *Loader) registerLocale(root *os.Root, pending *resources, tag, nam
 	pending.localePaths[tag] = name
 	pending.files[tag+".json"] = file
 	return nil
+}
+
+// ReadPrivateCatalog 在入口目录关闭前保存私有译文快照，供 MyGo 按需读取。
+func ReadPrivateCatalog(dir fs.FS) (*i18n.Catalog, error) {
+	files, err := fs.ReadDir(dir, "i18n")
+
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read i18n directory: %w", err)
+	}
+	languages := fstest.MapFS{}
+
+	for _, file := range files {
+		if !file.Type().IsRegular() || !strings.HasSuffix(file.Name(), ".json") {
+			continue
+		}
+		name := "i18n/" + file.Name()
+		data, err := fs.ReadFile(dir, name)
+
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", name, err)
+		}
+		languages[file.Name()] = &fstest.MapFile{Data: data}
+	}
+	if len(languages) == 0 {
+		return nil, nil
+	}
+	return i18n.NewCatalog(languages, "en")
 }

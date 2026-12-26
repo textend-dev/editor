@@ -418,6 +418,11 @@ func TestInstalledRetry(t *testing.T) {
 	checkOrder("Disable", "Reload")
 	writeExtensionFile(t, folder, "index.ts", `throw new Error("reload failure")`)
 
+	if err := os.Mkdir(filepath.Join(folder, "i18n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeExtensionFile(t, folder, "schema.json", `{"type":"object","properties":{"active":{"type":"boolean","title":"Active","description":"t:hint","default":true}}}`)
+	writeExtensionFile(t, folder, "i18n/en.json", `{"hint":"Previous hint"}`)
 	click("Reload")
 	finish()
 
