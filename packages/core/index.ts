@@ -34,11 +34,37 @@ export interface LanguageOptions {
   files?: string[];
 }
 
+export type LanguageFeature =
+  | 'diagnostics'
+  | 'completion'
+  | 'hover'
+  | 'definition'
+  | 'formatting'
+  | 'semanticTokens'
+  | 'foldingRange';
+
+export interface LanguageServerOptions {
+  /** One or more language IDs declared by this extension with `defineLanguage()`. */
+  languages: string[];
+  /** Key of the server configuration object in this extension's settings. */
+  section: string;
+  /**
+   * File or directory names that identify the project root, in priority order.
+   * Group names in an array to give them equal priority. The nearest ancestor
+   * matching the first applicable group wins. Without a match, Textend uses
+   * single-file mode.
+   */
+  rootMarkers?: (string | string[])[];
+  /** Features to ignore from this server, even if it supports them. */
+  excludeFeatures?: LanguageFeature[];
+}
+
 // 宿主只在 SDK 模块的 import.meta 上注入这些绑定。
 interface HostBindings {
   registerLocale(id: string, src: string): void;
   registerTheme(id: string, name: string, appearance: ThemeOptions['appearance'], src: string): void;
   registerLanguage(id: string, name: string, src: string, ...files: string[]): void;
+  registerLanguageServer(options: LanguageServerOptions & { rootMarkers: string[][] }): void;
 }
 
 const host = import.meta as ImportMeta & HostBindings;
@@ -57,4 +83,22 @@ export function defineTheme({ id, name, appearance, src }: ThemeOptions): void {
 export function defineLanguage({ id, name, src, files = [] }: LanguageOptions): void {
   if (!Array.isArray(files)) throw new TypeError('defineLanguage requires files to be an array');
   host.registerLanguage(id, name, src, ...files);
+}
+
+/** Associates a language server with this extension's languages during activation. */
+export function defineLanguageServer({
+  languages,
+  section,
+  rootMarkers = [],
+  excludeFeatures = [],
+}: LanguageServerOptions): void {
+  if (!Array.isArray(languages) || !Array.isArray(rootMarkers) || !Array.isArray(excludeFeatures)) {
+    throw new TypeError('defineLanguageServer requires languages, rootMarkers and excludeFeatures to be arrays');
+  }
+  host.registerLanguageServer({
+    languages,
+    section,
+    rootMarkers: rootMarkers.map(marker => typeof marker === 'string' ? [marker] : marker),
+    excludeFeatures,
+  });
 }

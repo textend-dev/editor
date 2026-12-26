@@ -339,6 +339,12 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 
 	var pending resources
 	state, err := loader.run(activationCtx, root, target.Manifest, loader.hooks(root, &pending))
+
+	if err == nil {
+		if err = pending.validateServers(); err != nil {
+			state.Close()
+		}
+	}
 	current.hasLoadError = err != nil && !errors.Is(err, context.Canceled)
 
 	if err != nil {

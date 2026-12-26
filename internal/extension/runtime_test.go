@@ -95,11 +95,11 @@ func TestBackgroundCore(t *testing.T) {
 
 		const names = Object.getOwnPropertyNames(core).sort().join(",")
 
-		if (names !== "defineLanguage,defineLocale,defineTheme") {
+		if (names !== "defineLanguage,defineLanguageServer,defineLocale,defineTheme") {
 			throw new Error("unexpected SDK exports: " + names)
 		}
 
-		for (const key of ["registerLocale", "registerTheme", "registerLanguage"]) {
+		for (const key of ["registerLocale", "registerTheme", "registerLanguage", "registerLanguageServer"]) {
 			if (key in import.meta || key in globalThis) throw new Error("exposed host binding: " + key)
 		}
 	`)
@@ -163,19 +163,20 @@ func TestBackgroundLateRegistration(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	directory := extensionDir(t, "late", "")
 	writeFile(t, directory, "main.ts", `
-		import { defineLocale, defineTheme, defineLanguage } from "@textend/core"
+		import { defineLocale, defineTheme, defineLanguage, defineLanguageServer } from "@textend/core"
 		export function run(kind: string) {
 			const src = import.meta.resolve("./resource.json")
 
 			if (kind === "defineLocale") defineLocale({ id: "zh", src })
 			else if (kind === "defineLanguage") defineLanguage({ id: "lua", name: "Lua", src })
+			else if (kind === "defineLanguageServer") defineLanguageServer({ languages: ["lua"], section: "server" })
 			else defineTheme({ id: "night", name: "Night", appearance: "dark", src })
 		}
 	`)
 	name := addSource(t, loader, directory, Development)
 	state := loader.entries[name].state.(*background)
 	runOnBackground(t, state, func(runtime *moejs.Runtime, hook moejs.Hook) error {
-		for _, kind := range []string{"defineLocale", "defineTheme", "defineLanguage"} {
+		for _, kind := range []string{"defineLocale", "defineTheme", "defineLanguage", "defineLanguageServer"} {
 			_, err := runtime.Call(hook, moejs.String(kind))
 
 			if err == nil || !strings.Contains(err.Error(), kind+" must run during activation") {
@@ -191,7 +192,7 @@ func TestBackgroundEntryInterrupt(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	directory := extensionDir(t, "busy", "")
 	const name = "textend-extension-busy"
-	writeModes(t, directory, localeImport+registerJavaScript+`
+	writeModes(t, directory, localeImport+serverImport+registerJavaScript+registerLinter+`
 		for (let first = true; ; first = false) {
 			if (first) defineLocale({ id: "zh", src: import.meta.resolve("./locales/zh.json") })
 		}
@@ -236,8 +237,8 @@ func TestBackgroundEntryInterrupt(t *testing.T) {
 	if _, err := entryRoot.Stat("main.ts"); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("entry kept its root open: %v", err)
 	}
-	if canceled := checkStatus(t, loader, name, Development, false, false); len(canceled.Languages()) != 0 {
-		t.Fatal("取消启用后仍有语言模式")
+	if canceled := checkStatus(t, loader, name, Development, false, false); len(canceled.Languages()) != 0 || len(canceled.Servers()) != 0 {
+		t.Fatal("取消启用后仍有语言模式或服务器")
 	}
 	loader.run = runBackground
 	addSource(t, loader, extensionDir(t, "other", ""), Development)

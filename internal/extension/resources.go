@@ -1,10 +1,13 @@
 package extension
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing/fstest"
 
 	"github.com/textend-dev/editor/internal/language"
@@ -18,9 +21,10 @@ type resources struct {
 	files       fstest.MapFS
 	themes      []theme.Variant
 	languages   []language.Mode
+	servers     []*language.Server
 }
 
-// sameIndex 只比较首屏恢复所需的记录。仅注册文件语言模式与没有注册项的索引相同。
+// sameIndex 只比较首屏所需的界面语言和主题，文档语言和服务器不写入索引。
 func (snapshot *resources) sameIndex(next *resources) bool {
 	if snapshot == nil {
 		snapshot = &resources{}
@@ -55,7 +59,44 @@ func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 			pending.languages = append(pending.languages, language.Mode{ID: id, Files: files, Language: grammar})
 			return nil
 		},
+		server: func(server *language.Server) {
+			pending.servers = append(pending.servers, server)
+		},
 	}
+}
+
+// validateServers 入口执行完再核对本扩展注册的模式，允许先声明服务器再声明模式。
+func (snapshot *resources) validateServers() error {
+	for _, server := range snapshot.servers {
+		if strings.TrimSpace(server.Section) == "" || len(server.Languages) == 0 {
+			return errors.New("defineLanguageServer requires a non-empty section and languages list")
+		}
+
+		for _, id := range server.Languages {
+			if !slices.ContainsFunc(snapshot.languages, func(mode language.Mode) bool { return mode.ID == id }) {
+				return fmt.Errorf("defineLanguageServer: language %q is not registered by this extension", id)
+			}
+		}
+		for _, group := range server.RootMarkers {
+			if len(group) == 0 {
+				return errors.New("defineLanguageServer: rootMarkers groups must not be empty")
+			}
+
+			for _, marker := range group {
+				if strings.TrimSpace(marker) == "" || marker == "." || !filepath.IsLocal(marker) || strings.ContainsAny(marker, "/\\\x00") {
+					return fmt.Errorf("defineLanguageServer: expected a file or directory name in rootMarkers, got %q", marker)
+				}
+			}
+		}
+		for _, feature := range server.ExcludeFeatures {
+			switch feature {
+			case "diagnostics", "completion", "hover", "definition", "formatting", "semanticTokens", "foldingRange":
+			default:
+				return fmt.Errorf("defineLanguageServer: unknown feature %q in excludeFeatures", feature)
+			}
+		}
+	}
+	return nil
 }
 
 // Languages 按入口注册顺序返回本次成功加载的语言模式，所属扩展由 Selected().ID 确定。
@@ -64,6 +105,14 @@ func (status Status) Languages() []language.Mode {
 		return nil
 	}
 	return status.resources.languages
+}
+
+// Servers 按注册顺序返回当前实例的语言服务器，引用在实例存续期间保持不变。
+func (status Status) Servers() []*language.Server {
+	if status.resources == nil {
+		return nil
+	}
+	return status.resources.servers
 }
 
 // findTheme 注册时检查占用，启动时按用户选择查找配色文件。

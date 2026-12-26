@@ -10,8 +10,10 @@ import (
 
 const (
 	languageImport     = `import { defineLanguage } from "@textend/core";`
+	serverImport       = `import { defineLanguageServer } from "@textend/core";`
 	registerJavaScript = `defineLanguage({ id: "javascript", name: "JavaScript", src: import.meta.resolve("./languages/javascript.json"), files: ["*.js", "Jakefile"] });`
 	registerJSX        = `defineLanguage({ id: "javascriptreact", name: "JSX", src: import.meta.resolve("./languages/javascript.json"), files: ["*.jsx"] });`
+	registerLinter     = `defineLanguageServer({ languages: ["javascript"], section: "linter" });`
 )
 
 // writeModes 写入扩展入口和多个模式可共用的语法规则。
@@ -93,12 +95,12 @@ func TestLanguageReload(t *testing.T) {
 	}
 }
 
-// TestLanguageStartup 启动后以新入口为准，语言模式变化不应改写启动索引。
+// TestLanguageStartup 启动后以新入口为准，语言模式与服务器变化不应改写启动索引。
 func TestLanguageStartup(t *testing.T) {
 	directory := t.TempDir()
 	loader := openPackages(t, directory)
 	source := extensionDir(t, "typescript", "")
-	writeModes(t, source, registerJavaScript)
+	writeModes(t, source, serverImport+registerJavaScript+registerLinter)
 	name := addSource(t, loader, source, Development)
 	loader.Close()
 	path := filepath.Join(directory, indexFile)
@@ -107,18 +109,18 @@ func TestLanguageStartup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, source, "main.ts", languageImport+registerJavaScript+registerJSX)
+	writeFile(t, source, "main.ts", languageImport+serverImport+registerJavaScript+registerJSX+registerLinter)
 	loader = openPackages(t, directory)
 	restored, ok := loader.Status(name)
 
-	if !ok || !restored.IsEnabled || restored.IsActive || len(restored.Languages()) != 0 {
-		t.Fatal("启动时只应恢复启用选择，模式须等入口执行")
+	if !ok || !restored.IsEnabled || restored.IsActive || len(restored.Languages()) != 0 || len(restored.Servers()) != 0 {
+		t.Fatal("启动时只应恢复启用选择，模式和服务器须等入口执行")
 	}
 	if err := loader.LoadEnabled(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if active := checkStatus(t, loader, name, Development, true, false); len(active.Languages()) != 2 {
-		t.Fatal("启动后未重新注册语言模式")
+	if active := checkStatus(t, loader, name, Development, true, false); len(active.Languages()) != 2 || len(active.Servers()) != 1 {
+		t.Fatal("启动后未重新注册语言模式和服务器")
 	}
 	if after, err := os.Stat(path); err != nil || !os.SameFile(before, after) {
 		t.Fatal("重新注册语言模式时改写了启动索引")
@@ -126,8 +128,94 @@ func TestLanguageStartup(t *testing.T) {
 	if err := loader.Disable(name); err != nil {
 		t.Fatal(err)
 	}
-	if disabled := checkStatus(t, loader, name, Development, false, false); len(disabled.Languages()) != 0 {
-		t.Fatal("禁用后仍有语言模式")
+	if disabled := checkStatus(t, loader, name, Development, false, false); len(disabled.Languages()) != 0 || len(disabled.Servers()) != 0 {
+		t.Fatal("禁用后仍有语言模式或服务器")
+	}
+}
+
+// TestLanguageServerRegistration 多个服务器可以服务同一模式，同一注册也能关联多个模式。
+func TestLanguageServerRegistration(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	source := extensionDir(t, "typescript", "")
+	const registerServer = `defineLanguageServer({
+		languages: ["javascript", "javascriptreact"],
+		section: "languageServer",
+		rootMarkers: [["pnpm-lock.yaml", "bun.lock"], "package.json", ".git"],
+		excludeFeatures: ["hover", "foldingRange"],
+	});`
+	writeModes(t, source, serverImport+registerServer+registerJavaScript+registerJSX+registerLinter)
+	name := addSource(t, loader, source, Development)
+	servers := checkStatus(t, loader, name, Development, true, false).Servers()
+
+	if len(servers) != 2 || servers[0].Section != "languageServer" || servers[1].Section != "linter" {
+		t.Fatalf("服务器注册顺序错误：%v", servers)
+	}
+	if !slices.Equal(servers[0].Languages, []string{"javascript", "javascriptreact"}) ||
+		!slices.EqualFunc(servers[0].RootMarkers, [][]string{{"pnpm-lock.yaml", "bun.lock"}, {"package.json"}, {".git"}}, slices.Equal[[]string]) {
+		t.Fatalf("模式或根目录优先级错误：%+v", servers[0])
+	}
+	if servers[0].Supports("hover") || servers[0].Supports("foldingRange") || !servers[0].Supports("diagnostics") ||
+		!servers[1].Supports("hover") || len(servers[1].RootMarkers) != 0 {
+		t.Fatalf("注册之间的功能排除或项目标记相互影响：%+v、%+v", servers[0], servers[1])
+	}
+	if !slices.Equal(checkStatus(t, loader, name, Development, true, false).Servers(), servers) {
+		t.Fatal("同一实例的服务器引用发生变化")
+	}
+	if err := loader.Reload(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	current := checkStatus(t, loader, name, Development, true, false).Servers()
+
+	if len(current) != 2 || servers[0] == current[0] || servers[1] == current[1] {
+		t.Fatal("重载应创建新的服务器注册")
+	}
+	writeFile(t, source, "main.ts", languageImport+serverImport+registerJavaScript+registerLinter+registerServer)
+
+	if err := loader.Reload(t.Context(), name); err == nil || !strings.Contains(err.Error(), "javascriptreact") {
+		t.Fatalf("未报告本次入口缺失的模式：%v", err)
+	}
+	if failed := checkStatus(t, loader, name, Development, true, true); len(failed.Servers()) != 0 || len(failed.Languages()) != 0 {
+		t.Fatal("重载失败后仍有语言模式或服务器")
+	}
+}
+
+// TestInvalidLanguageServer 注册参数有误时不能发布同一入口中已注册的资源。
+func TestInvalidLanguageServer(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	other := extensionDir(t, "javascript", "")
+	writeModes(t, other, registerJSX)
+	addSource(t, loader, other, Development)
+	source := extensionDir(t, "typescript", "")
+	writeModes(t, source, registerJavaScript)
+	name, err := loader.Add(t.Context(), source, Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, properties := range []string{
+		`languages: []`,
+		`languages: "javascript"`,
+		`languages: ["javascriptreact"]`,
+		`section: " "`,
+		`section: 1`,
+		`rootMarkers: ".git"`,
+		`rootMarkers: [[]]`,
+		`rootMarkers: [".git", "../package.json"]`,
+		`rootMarkers: [[".git", 1]]`,
+		`excludeFeatures: "hover"`,
+		`excludeFeatures: ["unknown"]`,
+	} {
+		script := languageImport + serverImport + registerJavaScript + registerLinter +
+			`defineLanguageServer({ languages: ["javascript"], section: "server", ...{ ` + properties + ` } });`
+		writeFile(t, source, "main.ts", script)
+
+		if err := loader.Enable(t.Context(), name); err == nil || !strings.Contains(err.Error(), "defineLanguageServer") {
+			t.Fatalf("未报告无效的服务器参数 %s：%v", properties, err)
+		}
+		if failed := checkStatus(t, loader, name, Development, false, true); len(failed.Languages()) != 0 || len(failed.Servers()) != 0 {
+			t.Fatalf("注册失败后仍有语言资源：%s", properties)
+		}
 	}
 }
 

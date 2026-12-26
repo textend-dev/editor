@@ -12,6 +12,7 @@ import (
 
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/eventloop"
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/theme"
 	"github.com/textend-dev/editor/packages/core"
 )
@@ -21,6 +22,7 @@ type registrations struct {
 	locale   func(string, string) error
 	theme    func(theme.Definition) error
 	language func(id, name, source string, files []string) error
+	server   func(*language.Server)
 }
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
@@ -210,6 +212,18 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 		}
 		return moejs.Undefined(), hooks.language(id, name, source, files)
 	})
+	registerLanguageServer := runtime.Function("registerLanguageServer", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		if hooks.server == nil {
+			return moejs.Undefined(), errors.New("defineLanguageServer must run during activation")
+		}
+		var server language.Server
+
+		if err := runtime.Unmarshal(args[0], &server); err != nil {
+			return moejs.Undefined(), fmt.Errorf("defineLanguageServer: %w", err)
+		}
+		hooks.server(&server)
+		return moejs.Undefined(), nil
+	})
 
 	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale); err != nil {
 		return err
@@ -217,7 +231,10 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 	if err := meta.SetProp(realm, realm.KeyFromGoString("registerTheme"), registerTheme); err != nil {
 		return err
 	}
-	return meta.SetProp(realm, realm.KeyFromGoString("registerLanguage"), registerLanguage)
+	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLanguage"), registerLanguage); err != nil {
+		return err
+	}
+	return meta.SetProp(realm, realm.KeyFromGoString("registerLanguageServer"), registerLanguageServer)
 }
 
 // Close 从循环外中断正在执行的脚本，等待回调结束后再关闭目录。

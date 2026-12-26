@@ -8,12 +8,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
 	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/settings"
 )
 
@@ -24,6 +26,59 @@ type extensionSettings struct {
 	fields  []settings.Field
 	catalog *i18n.Catalog
 	values  *ui.Signal[map[string]any]
+}
+
+// serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
+func (config *extensionSettings) serverConfig(section string) language.Config {
+	if config == nil {
+		return language.Config{}
+	}
+	return config.serverOptions(section, config.values.Peek())
+}
+
+// serverOptions 宿主只使用当前版本声明的选项，settings 整个对象交给服务器解释。
+func (config *extensionSettings) serverOptions(section string, values map[string]any) language.Config {
+	var result language.Config
+	index := slices.IndexFunc(config.fields, func(field settings.Field) bool { return field.Key == section })
+
+	if index < 0 {
+		return result
+	}
+	options, _ := values[section].(map[string]any)
+	result.Settings, _ = options["settings"].(map[string]any)
+
+	for _, field := range config.fields[index].Properties {
+		value := options[field.Key]
+
+		switch field.Key {
+		case "command":
+			result.Command, _ = value.(string)
+		case "arguments":
+			arguments, _ := value.([]any)
+
+			for _, item := range arguments {
+				if argument, ok := item.(string); ok {
+					result.Arguments = append(result.Arguments, argument)
+				}
+			}
+		case "trace":
+			result.Trace, _ = value.(string)
+		case "diagnostics":
+			diagnostics, _ := value.(map[string]any)
+
+			for _, option := range field.Properties {
+				switch option.Key {
+				case "enabled":
+					if isEnabled, ok := diagnostics["enabled"].(bool); ok {
+						result.Diagnostics.Enabled = &isEnabled
+					}
+				case "delay":
+					result.Diagnostics.Delay, _ = diagnostics["delay"].(int)
+				}
+			}
+		}
+	}
+	return result
 }
 
 // text 只解析扩展声明中的文案。没有词典或找不到译文时显示键名。
