@@ -128,6 +128,18 @@ func (msgs Messages) CommandLineEnding(lineEnding string) string {
 	return Catalog.Format(msgs.locale, "commandLineEnding", map[string]any{"lineEnding": lineEnding})
 }
 
+// CommandLocale says "Change the display language."
+// in the language the app shows.
+func CommandLocale() string {
+	return Catalog.Say("commandLocale", nil)
+}
+
+// CommandLocale says "Change the display language."
+// in the language of msgs.
+func (msgs Messages) CommandLocale() string {
+	return Catalog.Format(msgs.locale, "commandLocale", nil)
+}
+
 // CommandNewFile says "Create or activate a blank untitled tab ({shortcut})."
 // in the language the app shows.
 func CommandNewFile(shortcut string) string {
@@ -834,6 +846,18 @@ func MenuHelp() string {
 // in the language of msgs.
 func (msgs Messages) MenuHelp() string {
 	return Catalog.Format(msgs.locale, "menuHelp", nil)
+}
+
+// MenuLanguage says "Display Language"
+// in the language the app shows.
+func MenuLanguage() string {
+	return Catalog.Say("menuLanguage", nil)
+}
+
+// MenuLanguage says "Display Language"
+// in the language of msgs.
+func (msgs Messages) MenuLanguage() string {
+	return Catalog.Format(msgs.locale, "menuLanguage", nil)
 }
 
 // MenuNewFile says "New File"

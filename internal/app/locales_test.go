@@ -1,17 +1,46 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/textend-dev/editor/internal/extension"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/locales"
 )
+
+// TestPaletteLocaleTag 验证命令面板按语言标识搜索时忽略地区代码的大小写。
+func TestPaletteLocaleTag(t *testing.T) {
+	app, _ := newTestApp(t)
+	catalog, err := i18n.NewCatalog(fstest.MapFS{
+		"en.json":    &fstest.MapFile{Data: []byte(`{"menuSave":"Save"}`)},
+		"pt-BR.json": &fstest.MapFile{Data: []byte(`{"menuSave":"Salvar"}`)},
+	}, "en")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := locales.Catalog
+	locales.Catalog = catalog
+	t.Cleanup(func() { locales.Catalog = previous })
+
+	for _, query := range []string{"pt-BR", "pt-br"} {
+		items := app.resolvePalette("locale "+query, app.paletteContext()).Items
+
+		if len(items) != 1 || items[0].Label != i18n.Autonym("pt-BR") {
+			t.Fatalf("搜索 %q 得到 %v", query, items)
+		}
+	}
+}
 
 // TestDisplayLanguage 保持文档、光标和撤销记录，只切换界面文案。
 func TestDisplayLanguage(t *testing.T) {
@@ -51,6 +80,49 @@ func TestDisplayLanguage(t *testing.T) {
 	if doc.Editor.Buffer.Len() != 0 {
 		t.Fatal("switching languages lost the undo history")
 	}
+}
+
+// TestLocalizedMenus 检查语言选项、最近文件位置和只读文件的保存权限。
+func TestLocalizedMenus(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	installChinesePack(t)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+
+	tester.Type("draft")
+	app.session.activeDoc().Editor.ReadOnly = true
+	menu := app.menu()
+	languages := menu.ItemByID("locale")
+
+	if languages == nil || languages.Label != "界面语言" || len(languages.Submenu) != 2 {
+		t.Fatalf("language menu: %+v", languages)
+	}
+	for index, name := range []string{"English", "中文"} {
+		entry := languages.Submenu[index]
+
+		if entry.Label != name || entry.Checked != (name == "中文") {
+			t.Errorf("language item %d: %q, checked=%t", index, entry.Label, entry.Checked)
+		}
+	}
+	if save := menu.ItemByID(saveMenuID); save == nil || save.Label != "保存" || save.IsEnabled() {
+		t.Fatal("Save should be disabled")
+	}
+	if saveAs := menu.ItemByID(saveAsMenuID); saveAs == nil || saveAs.Label != "另存为…" || !saveAs.IsEnabled() {
+		t.Fatal("Save As should be enabled")
+	}
+	for _, item := range menu.Items() {
+		if item.Label != "文件" {
+			continue
+		}
+		for index, action := range item.Submenu {
+			if action.Role == mygo.RoleOpenRecent && index > 0 && item.Submenu[index-1].ID == openFileMenuID {
+				return
+			}
+		}
+	}
+	t.Fatal("Open Recent should follow Open File")
 }
 
 // TestLocalizedFileStatus 验证真实文件名、混合行尾和编码搜索互相独立。
@@ -93,26 +165,27 @@ func TestLocalizedFileStatus(t *testing.T) {
 	}
 }
 
-// installChinesePack 给界面测试加载最小中文词表，结束后恢复 MyGo 全局翻译表。
+// installChinesePack 给当前界面测试加载本地中文包，结束后恢复 MyGo 全局翻译表。
 func installChinesePack(t *testing.T) {
 	t.Helper()
 
-	catalog := fstest.MapFS{"zh.json": &fstest.MapFile{Data: []byte(`{
-		"editorLabel": "Textend 编辑器",
-		"menuNewTab": "新建标签页",
-		"tabCloseOthers": "关闭其他标签页",
-		"tabRemoveFromSplit": "移出分屏",
-		"tabUnsplit": "解除分屏",
-		"updateAvailable": "发现新版本 Textend {version}。",
-		"updateCurrentVersion": "当前版本为 Textend {version}。",
-		"updateViewRelease": "查看发布页",
-		"dialogCancel": "取消",
-		"mygo.find": "查找",
-		"mygo.replace": "替换",
-		"mygo.goToLine": "转到行"
-	}`)}}
+	loader, err := extension.Open(t.TempDir())
 
-	if err := locales.Catalog.Set(catalog); err != nil {
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer loader.Close()
+	name, err := loader.Add(t.Context(), "../../extensions/locale-zh", extension.Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Enable(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	status, _ := loader.Status(name)
+
+	if err := locales.Catalog.Set(status.DisplayLanguages()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -122,7 +195,238 @@ func installChinesePack(t *testing.T) {
 	})
 }
 
-// TestLocalizedFindBar 确认界面语言覆盖 MyGo 内置查找栏，切回英语仍使用同一份正文。
+// newDisplayCatalog 使用与应用相同的内置英语，独立验证每次加载的结果。
+func newDisplayCatalog(t *testing.T) *i18n.Catalog {
+	t.Helper()
+	catalog, err := i18n.NewCatalog(os.DirFS("../../locales"), "en")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalog
+}
+
+// TestLanguagePackRestart 按安装、重启和卸载的顺序读取本地记录，核对启动提示所用的语言。
+func TestLanguagePackRestart(t *testing.T) {
+	directory := t.TempDir()
+
+	open := func() *extension.Loader {
+		t.Helper()
+		loader, err := extension.Open(directory)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(loader.Close)
+		return loader
+	}
+	startup := func(loader *extension.Loader) *i18n.Catalog {
+		t.Helper()
+		catalog := newDisplayCatalog(t)
+		var packs localePacks
+
+		if err := packs.load(catalog, loader.Statuses(), "zh"); err != nil {
+			t.Fatal(err)
+		}
+		return catalog
+	}
+	loader := open()
+	catalog := startup(loader)
+
+	if !slices.Equal(catalog.Languages(), []string{"en"}) || startupLocale(catalog, "") != "en" {
+		t.Fatalf("initial languages: %v", catalog.Languages())
+	}
+	packageName, err := loader.Add(t.Context(), "../../extensions/locale-zh", extension.Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Enable(t.Context(), packageName); err != nil {
+		t.Fatal(err)
+	}
+	loader.Close()
+	loader = open()
+	catalog = startup(loader)
+
+	if status, ok := loader.Status(packageName); !ok || !status.IsEnabled || status.IsActive ||
+		startupLocale(catalog, "zh") != "zh" || catalog.Format("zh", "menuSave", nil) != "保存" {
+		t.Fatalf("执行入口前未恢复中文：%+v, %v", status, catalog.Languages())
+	}
+	if err := loader.LoadEnabled(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Disable(packageName); err != nil {
+		t.Fatal(err)
+	}
+	loader.Close()
+	loader = open()
+	catalog = startup(loader)
+
+	if status, ok := loader.Status(packageName); !ok || status.IsEnabled || status.IsActive || status.Selected().ID != "locale-zh" {
+		t.Fatalf("unexpected language pack: %+v, %v", status, ok)
+	}
+	if !slices.Equal(catalog.Languages(), []string{"en"}) || startupLocale(catalog, "zh") != "en" {
+		t.Fatalf("disabled pack supplied a language: %v", catalog.Languages())
+	}
+	if err := loader.Uninstall(packageName); err != nil {
+		t.Fatal(err)
+	}
+	loader.Close()
+	catalog = startup(open())
+
+	if !slices.Equal(catalog.Languages(), []string{"en"}) || startupLocale(catalog, "zh") != "en" {
+		t.Fatalf("languages after removal: %v", catalog.Languages())
+	}
+}
+
+// TestLanguagePackHandoff 两个开发包在重启时交接中文，首屏译文不能占用本次注册。
+func TestLanguagePackHandoff(t *testing.T) {
+	const entry = `import { defineLocale } from "@textend/core"; defineLocale({id: "zh", src: import.meta.resolve("./zh.json")})`
+
+	for _, order := range []struct{ previous, next string }{{"alpha", "beta"}, {"beta", "alpha"}} {
+		t.Run(order.previous+"-to-"+order.next, func(t *testing.T) {
+			root := t.TempDir()
+			loader, err := extension.Open(filepath.Join(root, "extensions"))
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(loader.Close)
+			install := func(id, script string) string {
+				t.Helper()
+				dir := t.TempDir()
+				writeExtensionFile(t, dir, "package.json", fmt.Sprintf(`{"name":"textend-extension-%s","textend":{"id":%q,"name":%q}}`, id, id, id))
+				writeExtensionFile(t, dir, "zh.json", fmt.Sprintf(`{"menuSave":%q}`, id))
+				writeExtensionFile(t, dir, "index.ts", script)
+				name, err := loader.Add(t.Context(), dir, extension.Development)
+
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := loader.Enable(t.Context(), name); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			}
+			previous := install(order.previous, entry)
+			next := install(order.next, "export {}")
+			loader.Close()
+			writeExtensionFile(t, previous, "index.ts", "export {}")
+			writeExtensionFile(t, next, "index.ts", entry)
+
+			app := New()
+			app.initExtensions(root)
+			host := app.extensions
+			defer host.stop()
+			catalog := newDisplayCatalog(t)
+
+			if err := host.locales.load(catalog, host.statuses.Peek(), "zh"); err != nil {
+				t.Fatal(err)
+			}
+			if got := catalog.Format("zh", "menuSave", nil); got != order.previous {
+				t.Fatalf("首屏译文 = %q，期望 %q", got, order.previous)
+			}
+			callbacks := extensionCallbacks(host)
+			host.start()
+			receiveExtension(t, callbacks)
+
+			if got := catalog.Format("zh", "menuSave", nil); got != order.next ||
+				len(host.locales.tags) != 1 || !slices.Equal(host.locales.tags["textend-extension-"+order.next], []string{"zh"}) {
+				t.Fatalf("交接后译文 = %q，语言包 = %v，期望 %q 提供中文", got, host.locales.tags, order.next)
+			}
+		})
+	}
+}
+
+// TestPartialDisplayLanguages 一份损坏的译文不妨碍其他包，单条缺失时回退到英语。
+func TestPartialDisplayLanguages(t *testing.T) {
+	catalog := newDisplayCatalog(t)
+	loader, err := extension.Open(t.TempDir())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer loader.Close()
+
+	for _, pack := range []struct{ tag, data string }{{"de", "{"}, {"zh", `{"menuSave":"保存"}`}} {
+		dir := t.TempDir()
+
+		if err := os.Mkdir(filepath.Join(dir, "locales"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "locales", pack.tag+".json"), []byte(pack.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		manifest := fmt.Sprintf(`{"name":"textend-extension-locale-%s","textend":{"id":"%s","name":"%s"}}`, pack.tag, pack.tag, pack.tag)
+		entry := fmt.Sprintf(`import { defineLocale } from "@textend/core"; defineLocale({id: %q, src: import.meta.resolve(%q)})`, pack.tag, "./locales/"+pack.tag+".json")
+
+		if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(manifest), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "index.ts"), []byte(entry), 0600); err != nil {
+			t.Fatal(err)
+		}
+		name, err := loader.Add(t.Context(), dir, extension.Development)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = loader.Enable(t.Context(), name)
+
+		if pack.tag == "de" {
+			if err == nil || !strings.Contains(err.Error(), "de.json") {
+				t.Fatalf("malformed language pack: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, _ := loader.Status(name)
+
+		if err := catalog.Set(status.DisplayLanguages()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(catalog.Languages(), []string{"en", "zh"}) ||
+		catalog.Format("zh", "menuSave", nil) != "保存" || catalog.Format("zh", "menuFile", nil) != "File" {
+		t.Fatalf("partial language pack: %v", catalog.Languages())
+	}
+}
+
+// TestLanguagePackSwitch 切换来源时撤销该包不再提供的语言，禁止覆盖内置英语和其他包的译文。
+func TestLanguagePackSwitch(t *testing.T) {
+	catalog := newDisplayCatalog(t)
+	var packs localePacks
+
+	if err := packs.load(catalog, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := packs.refresh("translations", fstest.MapFS{
+		"de.json": {Data: []byte(`{"menuSave":"Speichern"}`)},
+		"fr.json": {Data: []byte(`{"menuSave":"Sauver"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"en", "fr"} {
+		collision := fstest.MapFS{tag + ".json": {Data: []byte(`{"menuSave":"Conflict"}`)}}
+
+		if err := packs.refresh("other", collision); err == nil {
+			t.Fatalf("允许另一个扩展覆盖已有语言 %q", tag)
+		}
+	}
+	if err := packs.refresh("translations", fstest.MapFS{
+		"fr.json": {Data: []byte(`{"menuSave":"Enregistrer"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(catalog.Languages(), []string{"en", "fr"}) ||
+		catalog.Format("en", "menuSave", nil) != "Save" || catalog.Format("fr", "menuSave", nil) != "Enregistrer" {
+		t.Fatalf("切换来源后可用的语言与译文不符 %v", catalog.Languages())
+	}
+}
+
+// TestLocalizedFindBar 确认独立的中文包覆盖 MyGo 内置查找栏，切回英语仍使用同一份正文。
 func TestLocalizedFindBar(t *testing.T) {
 	app, _ := newTestApp(t)
 	installChinesePack(t)
@@ -179,5 +483,68 @@ func TestLocaleKeepsEditorInput(t *testing.T) {
 				t.Fatalf("%s 焦点=%t，输入=%q，正文=%q", field.zh, input.Focused, input.Value, state.Buffer.String())
 			}
 		})
+	}
+}
+
+// TestLanguagePackReload 保持当前语言和文档不变，重载后菜单与 MyGo 查找栏同时使用新译文。
+func TestLanguagePackReload(t *testing.T) {
+	app, _ := newTestApp(t)
+	var packs localePacks
+
+	if err := packs.load(locales.Catalog, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := packs.refresh("chinese", nil); err != nil {
+			t.Error(err)
+		}
+	})
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	defer tester.SetLocale("")
+
+	tester.Type("draft")
+	doc := app.session.activeDoc()
+
+	check := func(save, find string) {
+		t.Helper()
+
+		if got := app.menu().ItemByID(saveMenuID).Label; got != save {
+			t.Fatalf("保存菜单为 %q，预期 %q", got, save)
+		}
+		tester.Key(ui.Cmd, ui.KeyF)
+
+		if !tester.Focused(find) {
+			t.Fatalf("查找栏应显示 %q，实际为 %q", find, tester.Texts())
+		}
+		tester.Key(0, ui.KeyEscape)
+	}
+	if err := packs.refresh("chinese", fstest.MapFS{
+		"zh.json": {Data: []byte(`{"menuSave":"保存","mygo.find":"查找"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tester.SetLocale("zh")
+	check("保存", "查找")
+
+	if err := packs.refresh("chinese", fstest.MapFS{
+		"zh.json": {Data: []byte(`{"menuSave":"保存文件","mygo.find":"查找文本"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("保存文件", "查找文本")
+
+	if err := packs.refresh("chinese", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("Save", "Find")
+
+	if len(localeChoices()) != 1 || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != "draft" {
+		t.Fatal("卸载后应只保留内置英语，当前文档及草稿保持不变")
+	}
+	tester.Key(ui.Cmd, ui.KeyZ)
+
+	if doc.Editor.Buffer.Len() != 0 {
+		t.Fatal("更新译文导致撤销记录丢失")
 	}
 }

@@ -85,12 +85,12 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 		ID: "check-updates", Label: locales.MenuCheckUpdates(),
 		Click: func(_ *mygo.MenuItem, window *mygo.Window) { _ = app.checkForUpdates(window) },
 	}
-	colors := app.themeMenu()
+	locale, theme := app.localeMenu(), app.themeMenu()
 
 	if isMac {
 		application := &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleAbout}, update, mygo.Separator(),
-			settings, colors, mygo.Separator(),
+			settings, locale, theme, mygo.Separator(),
 			{Role: mygo.RoleServices}, mygo.Separator(),
 			{Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide},
 			mygo.Separator(), {Role: mygo.RoleQuit},
@@ -98,7 +98,7 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 		items = append([]*mygo.MenuItem{application}, items...)
 	} else {
 		items = append(items,
-			&mygo.MenuItem{Label: locales.MenuPreferences(), Submenu: []*mygo.MenuItem{settings, colors}},
+			&mygo.MenuItem{Label: locales.MenuPreferences(), Submenu: []*mygo.MenuItem{settings, locale, theme}},
 			&mygo.MenuItem{Label: locales.MenuHelp(), Submenu: []*mygo.MenuItem{update}},
 		)
 	}

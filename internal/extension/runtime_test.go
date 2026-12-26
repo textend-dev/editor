@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,107 @@ func TestBackgroundModules(t *testing.T) {
 			return nil
 		})
 	}
+}
+
+// TestBackgroundCore 私有绑定只属于 SDK 模块，扩展只能访问公开的注册入口。
+func TestBackgroundCore(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	directory := extensionDir(t, "example", "")
+	writeFile(t, directory, "main.ts", `
+		import * as core from "@textend/core"
+
+		const names = Object.getOwnPropertyNames(core).sort().join(",")
+
+		if (names !== "defineLocale") {
+			throw new Error("unexpected SDK exports: " + names)
+		}
+
+		for (const key of ["registerLocale"]) {
+			if (key in import.meta || key in globalThis) throw new Error("exposed host binding: " + key)
+		}
+	`)
+	addSource(t, loader, directory, Development)
+}
+
+// TestBackgroundLateRegistration 入口执行结束后，后台回调不能再修改资源注册记录。
+func TestBackgroundLateRegistration(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	directory := extensionDir(t, "late", "")
+	writeFile(t, directory, "main.ts", `
+		import { defineLocale } from "@textend/core"
+		export function run(kind: string) {
+			const src = import.meta.resolve("./resource.json")
+
+			if (kind === "defineLocale") defineLocale({ id: "zh", src })
+		}
+	`)
+	name := addSource(t, loader, directory, Development)
+	state := loader.entries[name].state.(*background)
+	runOnBackground(t, state, func(runtime *moejs.Runtime, hook moejs.Hook) error {
+		for _, kind := range []string{"defineLocale"} {
+			_, err := runtime.Call(hook, moejs.String(kind))
+
+			if err == nil || !strings.Contains(err.Error(), kind+" must run during activation") {
+				return fmt.Errorf("%s after activation: %v", kind, err)
+			}
+		}
+		return nil
+	})
+}
+
+// TestBackgroundEntryInterrupt 在脚本进入死循环后从队列外中断指定包，后面的扩展仍可正常运行。
+func TestBackgroundEntryInterrupt(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	directory := extensionDir(t, "busy", "")
+	const name = "textend-extension-busy"
+	writeFile(t, directory, "main.ts", localeImport+`
+		for (let first = true; ; first = false) {
+			if (first) defineLocale({ id: "zh", src: import.meta.resolve("./locales/zh.json") })
+		}
+	`)
+	started := make(chan struct{})
+	var entryRoot *os.Root
+	loader.run = func(ctx context.Context, root *os.Root, manifest Manifest, hooks registrations) (instance, error) {
+		entryRoot = root
+		hooks.locale = func(string, string) error {
+			close(started)
+			return nil
+		}
+		return runBackground(ctx, root, manifest, hooks)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+
+	if _, err := loader.Add(ctx, directory, Development); err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- loader.Enable(ctx, name) }()
+
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("entry did not start: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("entry did not reach the loop")
+	}
+
+	if loader.Interrupt("textend-extension-other") || !loader.Interrupt(name) {
+		cancel()
+		<-done
+		t.Fatal("interrupted the wrong package")
+	}
+	err := <-done
+
+	if _, ok := errors.AsType[*moejs.InterruptedError](err); !ok || !errors.Is(err, context.Canceled) || loader.Interrupt(name) {
+		t.Fatalf("interrupted entry: %v", err)
+	}
+	if _, err := entryRoot.Stat("main.ts"); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("entry kept its root open: %v", err)
+	}
+	checkStatus(t, loader, name, Development, false, false)
+	loader.run = runBackground
+	addSource(t, loader, extensionDir(t, "other", ""), Development)
 }
 
 // TestBackgroundTimerInterrupt 每次都等定时回调进入脚本才停用实例，确认旧循环和目录都已释放。

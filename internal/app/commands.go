@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/text"
@@ -85,6 +86,28 @@ func (app *App) paletteContext() paletteContext {
 		state.lineEnding = text.LineEndingLabel(doc.Editor.Buffer)
 	}
 	return state
+}
+
+// localeArgs 按显示名称或语言标识筛选，确认后才切换界面语言。
+func (app *App) localeArgs() []paletteItem {
+	choices := localeChoices()
+	current := i18n.Locale()
+	items := make([]paletteItem, 0, len(choices))
+
+	for _, choice := range choices {
+		items = append(items, paletteItem{
+			Label:    choice.Title,
+			IsActive: choice.Value == current,
+			Matches: func(filter string) bool {
+				return strings.HasPrefix(strings.ToLower(choice.Value), filter)
+			},
+			Run: func(*mygo.Window) error {
+				mygo.App.SetLocale(choice.Value)
+				return nil
+			},
+		})
+	}
+	return items
 }
 
 // themeArgs 构造主题参数候选，并为其绑定预览和提交。
@@ -195,6 +218,12 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Doc:       locales.CommandLineEnding(state.lineEnding),
 			IsEnabled: state.hasEditableDocument,
 			Args:      func() []paletteItem { return app.eolArgs(state.lineEnding) },
+		},
+		{
+			Name:      "locale",
+			Doc:       locales.CommandLocale(),
+			IsEnabled: true,
+			Args:      app.localeArgs,
 		},
 		{
 			Name:      "new-file",

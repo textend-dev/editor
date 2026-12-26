@@ -14,7 +14,7 @@ import (
 // TestPreferencesMenu 验证偏好设置仅在平台指定的菜单中出现，菜单和命令面板的主题选项一致。
 func TestPreferencesMenu(t *testing.T) {
 	app, _ := newTestApp(t)
-	want := []string{"open-settings", "theme"}
+	want := []string{"open-settings", "locale", "theme"}
 
 	for _, isMac := range []bool{false, true} {
 		if isMac && runtime.GOOS != "darwin" {

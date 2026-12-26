@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/locales"
 )
 
 // extensionHost 由进程持有。主线程维护展示状态，后台执行任务期间独占加载器。
@@ -18,6 +19,7 @@ type extensionHost struct {
 	loader   *extension.Loader
 	statuses *ui.Signal[[]extension.Status]
 	isBusy   *ui.Signal[bool]
+	locales  localePacks
 	progress *ui.Signal[map[string]*extensionJob]
 	queue    []*extensionJob
 	dispatch func(func())
@@ -29,7 +31,7 @@ type extensionHost struct {
 // extensionAction 返回受影响的完整包名。
 type extensionAction func(context.Context, *extension.Loader) (string, error)
 
-// initExtensions 在执行入口之前恢复本地扩展记录。
+// initExtensions 在设置和启动提示之前恢复本地扩展记录及界面语言。
 func (app *App) initExtensions(dataDir string) {
 	if dataDir == "" {
 		return
@@ -51,6 +53,20 @@ func (app *App) initExtensions(dataDir string) {
 		// WhenReady 异步投递结果，退出时主线程可以等待后台任务结束。
 		dispatch: mygo.App.WhenReady,
 	}
+
+	// ChosenLocale 在 MyGo 就绪前会阻塞。
+	var saved string
+
+	if mygo.App.IsReady() {
+		saved = mygo.App.ChosenLocale()
+	}
+	if err := app.extensions.locales.load(locales.Catalog, statuses, saved); err != nil {
+		log.Printf("textend: %v", err)
+	}
+
+	if mygo.App.IsReady() {
+		mygo.App.SetLocale(startupLocale(locales.Catalog, saved))
+	}
 }
 
 // start 完成静态恢复后在后台加载入口，后续管理操作沿用同一队列。
@@ -61,6 +77,8 @@ func (host *extensionHost) start() {
 	host.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return "", loader.LoadEnabled(ctx)
 	}, func(err error) {
+		err = errors.Join(err, host.locales.refreshAll(host.statuses.Peek()))
+
 		if err != nil {
 			log.Printf("textend: %v", err)
 		}
@@ -72,6 +90,7 @@ func (host *extensionHost) stop() {
 	host.cancel()
 	host.pending.Wait()
 	host.loader.Close()
+	host.locales.close()
 }
 
 type extensionOperation int
@@ -289,6 +308,9 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 		isInterrupted := job.name != "" && host.progress.Peek()[job.name] != job
 
 		if !isInterrupted || hasPackageChange {
+			if isRefreshNeeded {
+				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
+			}
 			host.statuses.Set(statuses)
 		}
 		if isInterrupted {

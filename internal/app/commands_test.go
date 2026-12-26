@@ -152,6 +152,39 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	}
 }
 
+// TestPaletteLocale 验证命令保持英文，语言候选可按名称或标识查找，切换前不预览。
+func TestPaletteLocale(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	installChinesePack(t)
+	tester.SetLocale("zh")
+	t.Cleanup(func() { tester.SetLocale("") })
+
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tester.Type("locale en")
+
+	if !tester.HasExactText("切换界面语言。") || !tester.HasExactText("English") || tester.HasExactText("中文") {
+		t.Fatalf("locale en: %v", tester.Texts())
+	}
+	tester.Key(0, ui.KeyTab)
+
+	if !tester.Focused("命令面板输入框") || !tester.HasExactText("切换界面语言。") {
+		t.Fatal("Tab should keep the command input focused and the interface in Chinese")
+	}
+	tester.Key(0, ui.KeyEscape)
+
+	state := app.paletteContext()
+
+	for filter, want := range map[string]string{"EN": "English", "zh": "中文", "中文": "中文"} {
+		items := app.resolvePalette("locale "+filter, state).Items
+
+		if len(items) != 1 || items[0].Label != want || items[0].Preview != nil || items[0].Run == nil {
+			t.Errorf("locale %s: got %+v, want %s without preview", filter, items, want)
+		}
+	}
+}
+
 // TestPaletteClickKeepsTypingInQuery 验证点击面板空白处或命令后，键盘输入仍用于筛选。
 func TestPaletteClickKeepsTypingInQuery(t *testing.T) {
 	app, _ := newTestApp(t)

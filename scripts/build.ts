@@ -45,10 +45,11 @@ const env = {
 $.env(env);
 
 // 许可扫描和编译都需要 MyGo 生成的翻译接口。
-await $`mkdir -p ${work}`;
+await $`mkdir -p ${work}/packages/core`;
 
 try {
   await $`cp -R *.go go.mod go.sum mygo.json internal locales resources ${work}/`;
+  await $`cp packages/core/*.go packages/core/index.ts ${work}/packages/core/`;
   $.cwd(work);
   await $`go tool mygo generate`;
 

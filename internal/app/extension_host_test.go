@@ -111,3 +111,12 @@ func receiveExtension(t *testing.T, callbacks <-chan func()) {
 		t.Fatal("missing extension callback")
 	}
 }
+
+// writeExtensionFile 写入测试扩展的清单、脚本或配置。
+func writeExtensionFile(t *testing.T, folder, file, contents string) {
+	t.Helper()
+
+	if err := os.WriteFile(filepath.Join(folder, file), []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+}

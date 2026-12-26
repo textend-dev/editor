@@ -30,12 +30,13 @@ type Status struct {
 	Installation
 	IsActive     bool
 	HasLoadError bool
+	resources    *resources
 }
 
 // Loader 按包名管理两个来源。宿主串行调用，耗时的入口可通过 context 取消。
 type Loader struct {
 	directory string
-	run       func(context.Context, *os.Root, Manifest) (instance, error)
+	run       func(context.Context, *os.Root, Manifest, registrations) (instance, error)
 	entries   map[string]*entry
 
 	// 只有入口的取消操作跨线程。已排队的启动项值为 nil，开始加载时换成取消函数。
@@ -66,6 +67,7 @@ type entry struct {
 	Installation
 	state        instance
 	hasLoadError bool
+	resources    *resources
 }
 
 // Add 首次关联只保存安装记录。为已有扩展添加开发目录时沿用启用状态。
@@ -158,6 +160,7 @@ func (loader *Loader) Status(packageName string) (Status, bool) {
 		Installation: current.Installation,
 		IsActive:     current.state != nil,
 		HasLoadError: current.hasLoadError,
+		resources:    current.resources,
 	}, true
 }
 
@@ -251,6 +254,7 @@ func (loader *Loader) changeSource(ctx context.Context, packageName string, curr
 	if previous == next.Source {
 		return nil
 	}
+	current.resources = nil
 
 	if !current.IsEnabled {
 		current.hasLoadError = false
@@ -302,7 +306,7 @@ func (installation *Installation) origin(source Source) *Package {
 }
 
 // load 在同一把锁内检查启动项并登记取消函数，避免两步之间漏掉中断。
-func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) error {
+func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) (err error) {
 	target := current.origin(current.Source)
 	loader.mu.Lock()
 
@@ -316,7 +320,14 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 	defer loader.Interrupt(target.PackageName)
 
 	if current.IsEnabled {
+		// 首次启用时连同启用选择一起保存，重载时仅在注册信息变化时写索引。
+		previous := current.resources
 		current.stop()
+		defer func() {
+			if ctx.Err() == nil && !previous.sameIndex(current.resources) {
+				err = errors.Join(err, loader.saveIndex(target.PackageName, &current.Installation))
+			}
+		}()
 	}
 	root, manifest, err := loader.openPackage(target.Directory, current.Source, target.PackageName)
 
@@ -326,11 +337,15 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 	}
 	target.Manifest = manifest
 
-	state, err := loader.run(activationCtx, root, target.Manifest)
+	var pending resources
+	state, err := loader.run(activationCtx, root, target.Manifest, loader.hooks(root, &pending))
 	current.hasLoadError = err != nil && !errors.Is(err, context.Canceled)
 
 	if err != nil {
 		return fmt.Errorf("load extension %q: %w", target.Directory, err)
+	}
+	if len(pending.files) != 0 {
+		current.resources = &pending
 	}
 	current.state = state
 	current.IsEnabled = true
@@ -339,6 +354,7 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 
 // stop 释放实例和注册资源，保留所选来源和启用状态。
 func (current *entry) stop() {
+	current.resources = nil
 
 	if current.state != nil {
 		current.state.Close()

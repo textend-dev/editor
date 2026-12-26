@@ -1,0 +1,21 @@
+{
+  "name": "@textend/extension-locale-zh",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["textend-extension"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/locale-zh"
+  },
+  "exports": "./main.ts",
+  "files": [
+    "main.ts",
+    "locales"
+  ],
+  "textend": {
+    "id": "locale-zh",
+    "name": "中文"
+  }
+}

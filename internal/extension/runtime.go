@@ -2,14 +2,23 @@ package extension
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/eventloop"
+	"github.com/textend-dev/editor/packages/core"
 )
+
+// registrations 只在后台入口执行期间接收本次启用的资源。
+type registrations struct {
+	locale func(string, string) error
+}
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
 type background struct {
@@ -19,7 +28,7 @@ type background struct {
 }
 
 // runBackground 只在启动期间接受启用或重载任务的取消信号。
-func runBackground(ctx context.Context, root *os.Root, manifest Manifest) (instance, error) {
+func runBackground(ctx context.Context, root *os.Root, manifest Manifest, hooks registrations) (instance, error) {
 	if err := ctx.Err(); err != nil {
 		root.Close()
 		return nil, err
@@ -27,7 +36,7 @@ func runBackground(ctx context.Context, root *os.Root, manifest Manifest) (insta
 	lifetime, cancel := context.WithCancel(context.Background())
 	state := &background{root: root, cancel: cancel}
 	stop := context.AfterFunc(ctx, cancel)
-	err := state.load(lifetime, manifest)
+	err := state.load(lifetime, manifest, hooks)
 
 	if !stop() && err == nil {
 		err = ctx.Err()
@@ -43,17 +52,23 @@ func runBackground(ctx context.Context, root *os.Root, manifest Manifest) (insta
 }
 
 // load 入口先独占运行时，执行成功后再把定时器和后续任务交给事件循环。
-func (state *background) load(ctx context.Context, manifest Manifest) error {
+func (state *background) load(ctx context.Context, manifest Manifest, hooks registrations) error {
 	modules := make(map[string]*moejs.Module)
 	compile := func(name string) (*moejs.Module, error) {
 		if module := modules[name]; module != nil {
 			return module, nil
 		}
-		data, err := state.root.ReadFile(name)
-		if err != nil {
-			return nil, err
+		source := core.Source
+
+		if name != core.Name {
+			data, err := state.root.ReadFile(name)
+
+			if err != nil {
+				return nil, err
+			}
+			source = string(data)
 		}
-		module, err := moejs.CompileWith(name, string(data), moejs.CompileOptions{TypeScript: true, Context: ctx})
+		module, err := moejs.CompileWith(name, source, moejs.CompileOptions{TypeScript: true, Context: ctx})
 
 		if err != nil {
 			return nil, err
@@ -62,6 +77,9 @@ func (state *background) load(ctx context.Context, manifest Manifest) error {
 		return module, nil
 	}
 	resolve := func(from moejs.Referrer, specifier string) (*moejs.Module, error) {
+		if specifier == core.Name {
+			return compile(core.Name)
+		}
 		if from == nil {
 			return nil, fmt.Errorf("expected a relative import, got %q", specifier)
 		}
@@ -82,7 +100,28 @@ func (state *background) load(ctx context.Context, manifest Manifest) error {
 	if err != nil {
 		return err
 	}
-	runtime := moejs.NewRuntime(moejs.Options{Importer: &moejs.Importer{Resolve: resolve}})
+	// 资源 URL 只标识当前扩展内的文件，解析时不读盘，也不暴露本地目录。
+	prefix := "textend://" + manifest.ID + "/"
+	var runtime *moejs.Runtime
+	importer := &moejs.Importer{Resolve: resolve, Meta: func(realm *moejs.Realm, module *moejs.Module, meta *moejs.Object) error {
+		if module == modules[core.Name] {
+			return hooks.bind(runtime, realm, meta, prefix)
+		}
+		resolvePath := runtime.Function("resolve", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if len(args) == 0 || !args[0].IsString() {
+				return moejs.Undefined(), errors.New("import.meta.resolve requires a string")
+			}
+			name := packagePath(module.Name(), args[0].String())
+
+			if name == "" {
+				return moejs.Undefined(), fmt.Errorf("invalid extension resource path %q", args[0].String())
+			}
+			resource := url.URL{Path: name}
+			return moejs.String(prefix + resource.EscapedPath()), nil
+		})
+		return meta.SetProp(realm, realm.KeyFromGoString("resolve"), resolvePath)
+	}}
+	runtime = moejs.NewRuntime(moejs.Options{Importer: importer})
 	state.loop, err = eventloop.New(runtime, eventloop.Options{
 		OnError: func(err error) { log.Printf("textend: %s: %v", manifest.PackageName, err) },
 	})
@@ -90,9 +129,39 @@ func (state *background) load(ctx context.Context, manifest Manifest) error {
 	if err != nil {
 		return err
 	}
-	return runtime.RunContext(ctx, func(runtime *moejs.Runtime) error {
+	err = runtime.RunContext(ctx, func(runtime *moejs.Runtime) error {
 		return runtime.Load(linked)
 	})
+	// 事件循环只保留空的注册入口，释放对加载器和本次注册结果的引用。
+	hooks = registrations{}
+	return err
+}
+
+// bind 只向 @textend/core 的 import.meta 提供宿主注册函数。
+func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, meta *moejs.Object, prefix string) error {
+	resourcePath := func(src string) string {
+		raw, ok := strings.CutPrefix(src, prefix)
+
+		if !ok {
+			return ""
+		}
+		return packagePath("", raw)
+	}
+	registerLocale := runtime.Function("registerLocale", 2, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		if hooks.locale == nil {
+			return moejs.Undefined(), errors.New("defineLocale must run during activation")
+		}
+		if len(args) < 2 || !args[0].IsString() || !args[1].IsString() {
+			return moejs.Undefined(), errors.New("defineLocale requires id and src to be strings")
+		}
+		name := resourcePath(args[1].String())
+
+		if name == "" {
+			return moejs.Undefined(), errors.New("defineLocale requires src to be a URL inside this extension")
+		}
+		return moejs.Undefined(), hooks.locale(args[0].String(), name)
+	})
+	return meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale)
 }
 
 // Close 从循环外中断正在执行的脚本，等待回调结束后再关闭目录。

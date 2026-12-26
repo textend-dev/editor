@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,8 +33,8 @@ func (app *App) renderPalette() {
 	isReplacingQuery := false
 
 	setFilter := func(text string) {
-		filter.Set(text)
 		selected.Set(-1)
+		filter.Set(text)
 	}
 	replaceQuery := func(text string) {
 		// ReplaceText 同步触发 OnChange。程序化补全保留其撤销记录，
@@ -44,6 +45,30 @@ func (app *App) renderPalette() {
 		// 文本已相同时 ReplaceText 不移动光标。SetTextSelection 会把偏移限制在末尾。
 		input.SetTextSelection(math.MaxInt, math.MaxInt)
 	}
+	// 后台注册可能改变候选顺序。同一层内跟随已补全的候选，候选消失时恢复筛选词。
+	ui.WatchFunc(matches.Get, func(current, previous paletteResolution) {
+		index := selected.Peek()
+
+		if index < 0 || index >= len(previous.Items) {
+			return
+		}
+		// 参数层消失时按完整输入重新匹配，避免把已补全的参数当成无参命令执行。
+		if previous.Command != current.Command {
+			setFilter(query.Peek())
+			return
+		}
+		key := previous.Items[index].Label
+
+		if index < len(current.Items) && current.Items[index].Label == key {
+			return
+		}
+		next := slices.IndexFunc(current.Items, func(item paletteItem) bool { return item.Label == key })
+		selected.Set(next)
+
+		if next < 0 {
+			replaceQuery(filter.Peek())
+		}
+	}, nil)
 	advance := func(delta int) {
 		resolution := matches.Peek()
 

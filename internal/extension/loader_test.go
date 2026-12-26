@@ -22,7 +22,7 @@ func (state *testInstance) Close() {
 }
 
 // startEntry 模拟启动成功，取消时与入口失败一样释放目录。
-func startEntry(ctx context.Context, root *os.Root, _ Manifest) (instance, error) {
+func startEntry(ctx context.Context, root *os.Root, _ Manifest, _ registrations) (instance, error) {
 	if err := ctx.Err(); err != nil {
 		root.Close()
 		return nil, err
@@ -33,7 +33,7 @@ func startEntry(ctx context.Context, root *os.Root, _ Manifest) (instance, error
 var errEntry = errors.New("entry failed")
 
 // failEntry 在清单校验通过后模拟入口执行失败。
-func failEntry(_ context.Context, root *os.Root, _ Manifest) (instance, error) {
+func failEntry(_ context.Context, root *os.Root, _ Manifest, _ registrations) (instance, error) {
 	root.Close()
 	return nil, errEntry
 }
@@ -414,7 +414,7 @@ func TestCancelEnable(t *testing.T) {
 	retry, cancelRetry := context.WithCancel(t.Context())
 	defer cancelRetry()
 	var created *testInstance
-	loader.run = func(_ context.Context, root *os.Root, _ Manifest) (instance, error) {
+	loader.run = func(_ context.Context, root *os.Root, _ Manifest, _ registrations) (instance, error) {
 		created = &testInstance{root: root}
 		cancelRetry()
 		return created, nil

@@ -15,11 +15,12 @@ import (
 
 const indexFile = "index.gob"
 
-// indexEntry 保存用户选择，正式版由安装目录确定。
+// indexEntry 保存用户选择和首屏需要的注册信息，译文始终从所选来源读取。
 type indexEntry struct {
 	Source               Source
 	IsEnabled            bool
 	DevelopmentDirectory string
+	LocalePaths          map[string]string
 }
 
 // Open 按完整 npm 包名恢复安装记录，读取本地清单，不执行入口。
@@ -90,6 +91,9 @@ func (loader *Loader) scanReleases(prefix string) error {
 func (loader *Loader) restore(packageName string, record indexEntry) {
 	current := loader.register(packageName, Installation{Source: record.Source, IsEnabled: record.IsEnabled})
 
+	if record.IsEnabled && len(record.LocalePaths) != 0 {
+		current.resources = &resources{localePaths: record.LocalePaths}
+	}
 	identity := Manifest{PackageName: packageName}
 
 	if record.Source == Release {
@@ -190,11 +194,11 @@ func (loader *Loader) saveIndex(packageName string, next *Installation) error {
 
 	for name, current := range loader.entries {
 		if name != packageName {
-			index[name] = current.indexEntry()
+			index[name] = current.indexEntry(current.Installation)
 		}
 	}
 	if next != nil {
-		index[packageName] = next.indexEntry()
+		index[packageName] = loader.entries[packageName].indexEntry(*next)
 	}
 
 	if err := os.MkdirAll(loader.directory, 0700); err != nil {
@@ -210,10 +214,16 @@ func (loader *Loader) saveIndex(packageName string, next *Installation) error {
 	return nil
 }
 
-func (installation Installation) indexEntry() indexEntry {
-	return indexEntry{
+// indexEntry 禁用或切换来源后不沿用旧实例的注册记录。
+func (current *entry) indexEntry(installation Installation) indexEntry {
+	record := indexEntry{
 		Source:               installation.Source,
 		IsEnabled:            installation.IsEnabled,
 		DevelopmentDirectory: installation.Development.Directory,
 	}
+
+	if installation.IsEnabled && current.Source == installation.Source && current.resources != nil {
+		record.LocalePaths = current.resources.localePaths
+	}
+	return record
 }
