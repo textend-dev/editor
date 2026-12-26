@@ -113,7 +113,8 @@ func (app *App) onReady() {
 		return
 	}
 	if app.extensions != nil {
-		mygo.App.OnQuit(app.extensions.start())
+		mygo.App.OnQuit(app.extensions.stop)
+		app.extensions.start()
 	}
 
 	mygo.App.OnLocaleChanged(func(string) {

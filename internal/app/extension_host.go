@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -11,17 +13,20 @@ import (
 	"github.com/textend-dev/editor/internal/extension"
 )
 
-// extensionHost 由进程持有。后台独占加载器，主线程只读最近一次交付的状态。
+// extensionHost 由进程持有。主线程维护展示状态，后台执行任务期间独占加载器。
 type extensionHost struct {
 	loader   *extension.Loader
 	statuses *ui.Signal[[]extension.Status]
 	isBusy   *ui.Signal[bool]
+	progress *ui.Signal[map[string]*extensionJob]
+	queue    []*extensionJob
 	dispatch func(func())
+	ctx      context.Context
 	cancel   context.CancelFunc
 	pending  sync.WaitGroup
 }
 
-// extensionAction 返回受影响的扩展包名。启动或未安装成功时没有单个目标。
+// extensionAction 返回受影响的完整包名。
 type extensionAction func(context.Context, *extension.Loader) (string, error)
 
 // initExtensions 在执行入口之前恢复本地扩展记录。
@@ -36,7 +41,10 @@ func (app *App) initExtensions(dataDir string) {
 		return
 	}
 	statuses := loader.Statuses()
+	ctx, cancel := context.WithCancel(context.Background())
 	app.extensions = &extensionHost{
+		ctx: ctx, cancel: cancel,
+		progress: ui.NewSignalFunc(make(map[string]*extensionJob), nil),
 		loader:   loader,
 		statuses: ui.NewSignalFunc(statuses, nil),
 		isBusy:   ui.NewSignal(false),
@@ -45,45 +53,257 @@ func (app *App) initExtensions(dataDir string) {
 	}
 }
 
-// start 在后台串行执行同一加载器的入口，退出时先取消，再等待实例释放。
-func (host *extensionHost) start() func() {
-	host.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
+// start 完成静态恢复后在后台加载入口，后续管理操作沿用同一队列。
+func (host *extensionHost) start() {
+	if !slices.ContainsFunc(host.statuses.Peek(), func(status extension.Status) bool { return status.IsEnabled }) {
+		return
+	}
+	host.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return "", loader.LoadEnabled(ctx)
 	}, func(err error) {
 		if err != nil {
 			log.Printf("textend: %v", err)
 		}
 	})
-	return func() {
-		if host.cancel != nil {
-			host.cancel()
+}
+
+// stop 先取消执行中的入口和在途任务，再等待加载器交回所有权并终止事件循环。
+func (host *extensionHost) stop() {
+	host.cancel()
+	host.pending.Wait()
+	host.loader.Close()
+}
+
+type extensionOperation int
+
+const (
+	manageExtension extensionOperation = iota
+	enableExtension
+	reloadExtension
+	switchToDevelopment
+	switchToRelease
+	uninstallExtension
+	unlinkInactive
+)
+
+// switchTarget 菜单、列表和加载器共用本次切换的目标来源。
+func (operation extensionOperation) switchTarget() extension.Source {
+	switch operation {
+	case switchToDevelopment:
+		return extension.Development
+	case switchToRelease:
+		return extension.Release
+	}
+	return ""
+}
+
+// extensionJob 在主线程排队。轮到该任务时，后台收到上一次操作交付的安装记录。
+type extensionJob struct {
+	name      string
+	operation extensionOperation
+	cancel    context.CancelFunc
+	turn      chan []extension.Status
+}
+
+// canInterrupt 启动和重载期间保留状态菜单，解除未选中的开发目录也不阻止用户中断正式版。
+func (job *extensionJob) canInterrupt() bool {
+	return job.operation == manageExtension || job.operation == reloadExtension || job.operation.switchTarget() != "" ||
+		job.operation == unlinkInactive
+}
+
+// track 按包名共享操作状态，两个页面不会同时发起同一包的操作。
+func (host *extensionHost) track(name string, operation extensionOperation, cancel context.CancelFunc) *extensionJob {
+	job := &extensionJob{name: name, operation: operation, cancel: cancel, turn: make(chan []extension.Status, 1)}
+
+	if name != "" {
+		if host.progress.Peek()[name] != nil {
+			return nil
 		}
-		host.pending.Wait()
-		host.loader.Close()
+		host.progress.Peek()[name] = job
+		host.progress.Notify()
+	}
+	return job
+}
+
+// forget 只移除本次任务。取消后即使重新点击同一行，旧请求也不会覆盖新的进度。
+func (host *extensionHost) forget(job *extensionJob) {
+	if job.name != "" {
+		delete(host.progress.Peek(), job.name)
+		host.progress.Notify()
 	}
 }
 
-// run 串行执行扩展操作，在主线程交付结果后再接受下一项操作。
-func (host *extensionHost) run(action extensionAction, done func(error)) {
-	if host.isBusy.Peek() {
+// enqueue 本地管理操作按提交顺序执行。
+func (host *extensionHost) enqueue(job *extensionJob) {
+	host.queue = append(host.queue, job)
+
+	if !host.isBusy.Peek() {
+		host.advance()
+	}
+}
+
+// dequeue 只移除尚未交给加载器的任务，保留其余任务的顺序。
+func (host *extensionHost) dequeue(job *extensionJob) bool {
+	index := slices.Index(host.queue, job)
+
+	if index < 0 {
+		return false
+	}
+	host.queue = slices.Delete(host.queue, index, index+1)
+	return true
+}
+
+// advance 串行交给加载器。
+func (host *extensionHost) advance() {
+	host.isBusy.Set(len(host.queue) != 0)
+
+	if len(host.queue) == 0 {
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	host.cancel = cancel
-	host.isBusy.Set(true)
-	host.pending.Go(func() {
-		_, err := action(ctx, host.loader)
-		statuses := host.loader.Statuses()
+	job := host.queue[0]
+	host.queue = slices.Delete(host.queue, 0, 1)
 
-		host.dispatch(func() {
-			if ctx.Err() != nil {
-				return
+	job.turn <- host.statuses.Peek()
+}
+
+// run 将本地管理操作和已确认的卸载放进同一条队列。
+func (host *extensionHost) run(name string, operation extensionOperation, action extensionAction, done func(error)) {
+	// 解除未选中的开发目录不改变正式版，其余同包管理操作取代原入口。
+	if name != "" && operation != unlinkInactive {
+		previous := host.progress.Peek()[name]
+
+		switch {
+		case previous == nil:
+			host.loader.Interrupt(name)
+		case previous.operation == reloadExtension && operation != reloadExtension && host.dequeue(previous):
+			close(previous.turn)
+			host.forget(previous)
+		case previous.canInterrupt() && host.loader.Interrupt(name):
+			host.forget(previous)
+		}
+	}
+	job := host.track(name, operation, nil)
+
+	if job == nil {
+		return
+	}
+	host.enqueue(job)
+	host.pending.Go(func() { host.execute(host.ctx, job, action, done) })
+}
+
+// enable 首次安装和手动启用共用一个可单独中断的任务。
+func (host *extensionHost) enable(name string, done func(error)) {
+	ctx, cancel := context.WithCancel(host.ctx)
+	job := host.track(name, enableExtension, cancel)
+
+	if job == nil {
+		cancel()
+		return
+	}
+	host.enqueue(job)
+	host.pending.Go(func() {
+		defer cancel()
+		host.execute(ctx, job, func(ctx context.Context, loader *extension.Loader) (string, error) {
+			err := loader.Enable(ctx, name)
+
+			if errors.Is(err, context.Canceled) {
+				return name, nil
 			}
-			cancel()
-			host.cancel = nil
+			return name, err
+		}, done)
+	})
+}
+
+// cancelJob 排队时可直接移除任务。入口已开始执行时等加载器交回状态再放行下一项。
+func (host *extensionHost) cancelJob(job *extensionJob) {
+	if job.cancel == nil || host.progress.Peek()[job.name] != job {
+		return
+	}
+	job.cancel()
+
+	if !host.dequeue(job) {
+		return
+	}
+	close(job.turn)
+
+	// 后台仍在读取原快照，取消重试只更新主线程的副本。
+	statuses := host.statuses.Peek()
+
+	for i := range statuses {
+		if statuses[i].HasLoadError && statuses[i].Selected().PackageName == job.name {
+			statuses = slices.Clone(statuses)
+			statuses[i].HasLoadError = false
 			host.statuses.Set(statuses)
-			host.isBusy.Set(false)
-			done(err)
+			break
+		}
+	}
+	host.forget(job)
+}
+
+// execute 只有获准的后台任务访问加载器，主线程接收结果后再放行下一项。
+func (host *extensionHost) execute(ctx context.Context, job *extensionJob, action extensionAction, done func(error)) {
+	var before []extension.Status
+	var ok bool
+
+	select {
+	case <-host.ctx.Done():
+		return
+	case before, ok = <-job.turn:
+		if !ok {
+			return
+		}
+	}
+	packageName, err := action(ctx, host.loader)
+	statuses := host.loader.Statuses()
+	isNew := len(statuses) > len(before)
+	isReload := job.operation == reloadExtension
+	isRefreshNeeded := packageName != "" && (isReload || err == nil || !slices.Equal(before, statuses))
+	var current extension.Status
+	var hasPackageChange bool
+
+	if isRefreshNeeded {
+		current, _ = host.loader.Status(packageName)
+		hasPackageChange = current.Source == "" || !slices.ContainsFunc(before, func(status extension.Status) bool {
+			return status.Selected() == current.Selected()
 		})
+	}
+	host.dispatch(func() {
+		if host.ctx.Err() != nil {
+			return
+		}
+		// 任务执行期间，主线程只会在原列表上清除重试错误。新列表可能已增删包，不能沿用旧下标。
+		visible := host.statuses.Peek()
+		hasCanceledRetry := false
+
+		for i := range before {
+			if before[i].HasLoadError && !visible[i].HasLoadError {
+				// 重试前已经禁用，Disable 只清除内存中的错误，不写索引。
+				err = errors.Join(err, host.loader.Disable(before[i].Selected().PackageName))
+				hasCanceledRetry = true
+			}
+		}
+		if hasCanceledRetry {
+			statuses = host.loader.Statuses()
+		}
+		// 中断只停止入口。已写盘的来源或版本必须在放行下一个任务前同步到界面。
+		isInterrupted := job.name != "" && host.progress.Peek()[job.name] != job
+
+		if !isInterrupted || hasPackageChange {
+			host.statuses.Set(statuses)
+		}
+		if isInterrupted {
+			host.advance()
+			return
+		}
+		host.forget(job)
+
+		if isNew {
+			host.enable(packageName, func(loadErr error) { done(errors.Join(err, loadErr)) })
+		}
+		host.advance()
+
+		if !isNew {
+			done(err)
+		}
 	})
 }

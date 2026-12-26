@@ -209,7 +209,7 @@ func (loader *Loader) Disable(packageName string) error {
 	return nil
 }
 
-// Reload 重载已启用的正式版或开发版。失败时保留启用意愿。
+// Reload 只重载已启用的扩展，失败后仍保留启用状态。
 func (loader *Loader) Reload(ctx context.Context, packageName string) error {
 	current, err := loader.find(packageName)
 
@@ -337,7 +337,7 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 	return nil
 }
 
-// stop 仅销毁实例，不改变选择和启用意愿。
+// stop 释放实例和注册资源，保留所选来源和启用状态。
 func (current *entry) stop() {
 
 	if current.state != nil {

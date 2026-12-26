@@ -4,11 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/textend-dev/editor/internal/extension"
-	"github.com/textend-dev/editor/internal/hotexit"
 )
 
 // extensionCallbacks 让测试在主线程上接收后台结果，时机由调用方决定。
@@ -18,86 +17,70 @@ func extensionCallbacks(host *extensionHost) <-chan func() {
 	return callbacks
 }
 
-// TestExtensionLifecycle 在同一用户目录启动两次，验证扩展独立于文档会话和窗口。
+// TestExtensionLifecycle 自动启用的扩展独立于页面、窗口和文档会话。重启后再执行一次入口。
 func TestExtensionLifecycle(t *testing.T) {
 	dataDir := t.TempDir()
 	development := t.TempDir()
+	const name = "@textend/extension-git"
 
-	for name, contents := range map[string]string{
-		"package.json": `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`,
-		"main.ts":      "export {}",
+	for file, contents := range map[string]string{
+		"package.json": `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`,
+		"main.ts":      `const loaded: boolean = true`,
 	} {
-		if err := os.WriteFile(filepath.Join(development, name), []byte(contents), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(development, file), []byte(contents), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	app := New()
 	app.initExtensions(dataDir)
 	callbacks := extensionCallbacks(app.extensions)
-	stopExtensions := app.extensions.start()
-	(<-callbacks)()
-	var loadErr error
-	app.extensions.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
-		name, err := loader.Add(ctx, development, extension.Development)
+	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
+		return loader.Add(ctx, development, extension.Development)
+	}, func(err error) {
 		if err != nil {
-			return name, err
+			t.Fatal(err)
 		}
-		return name, loader.Enable(ctx, name)
-	}, func(err error) { loadErr = err })
-	(<-callbacks)()
-	stopExtensions()
-	if loadErr != nil {
-		t.Fatal(loadErr)
-	}
-
-	if _, ok := app.extensions.loader.Status("textend-extension-git"); ok {
-		t.Fatal("quit retained the extension")
-	}
-
-	restartedApp := New()
-	restartedApp.sessionStore = hotexit.NewStore(filepath.Join(dataDir, "session"))
-
-	if err := restartedApp.sessionStore.Clear(); err != nil {
-		t.Fatal(err)
-	}
-	restartedApp.initExtensions(dataDir)
-	host := restartedApp.extensions
-	statuses := host.statuses.Peek()
-
-	if len(statuses) != 1 || !statuses[0].IsEnabled || statuses[0].IsActive || statuses[0].Selected().Name != "Git" {
-		t.Fatalf("before background startup: %+v", statuses)
-	}
-	callbacks = extensionCallbacks(host)
-	stopExtensions = host.start()
-	defer stopExtensions()
+	})
 	apply := <-callbacks
 
-	if !host.isBusy.Peek() || host.statuses.Peek()[0].IsActive {
-		t.Fatal("published startup result outside the main thread")
+	if !app.extensions.isBusy.Peek() || len(app.extensions.statuses.Peek()) != 0 {
+		t.Fatal("published installation outside the main thread")
 	}
-	restartedApp.onWindowClosed()
+	app.onWindowClosed()
 	apply()
-	status := host.statuses.Peek()[0]
+	installed := app.extensions.statuses.Peek()
 
-	if host.isBusy.Peek() || !status.IsActive || status.Selected().Directory != development {
-		t.Fatalf("after restart and window close: %+v", status)
+	if len(installed) != 1 || installed[0].IsEnabled || installed[0].IsActive || app.extensions.progress.Peek()[name].operation != enableExtension {
+		t.Fatalf("安装后首次启用前状态错误：%+v", installed)
 	}
-	if err := os.WriteFile(filepath.Join(development, "main.ts"), []byte(`throw new Error("reload failed")`), 0600); err != nil {
+	receiveExtension(t, callbacks)
+	statuses := app.extensions.statuses.Peek()
+
+	if app.extensions.isBusy.Peek() || len(statuses) != 1 || statuses[0].Selected().PackageName != name || !statuses[0].IsEnabled || !statuses[0].IsActive || statuses[0].HasLoadError {
+		t.Fatalf("after closing the window: %+v", statuses)
+	}
+	app.extensions.stop()
+	if _, ok := app.extensions.loader.Status(name); ok {
+		t.Fatal("quit retained the extension")
+	}
+	restarted := New()
+	restarted.setDataDir(dataDir)
+
+	if err := restarted.sessionStore.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	host.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return "textend-extension-git", loader.Reload(ctx, "textend-extension-git")
-	}, func(err error) { loadErr = err })
-	apply = <-callbacks
-
-	if loadErr != nil || host.statuses.Peek()[0] != status {
-		t.Fatal("the reload changed the visible status before delivery")
+	restarted.initExtensions(dataDir)
+	defer restarted.extensions.stop()
+	restored := restarted.extensions.statuses.Peek()
+	if len(restored) != 1 || restored[0].Installation != statuses[0].Installation || restored[0].IsActive || restarted.extensions.isBusy.Peek() {
+		t.Fatalf("after restart: %+v", restored)
 	}
-	apply()
-	failed := host.statuses.Peek()[0]
+	callbacks = extensionCallbacks(restarted.extensions)
+	restarted.extensions.start()
+	receiveExtension(t, callbacks)
 
-	if loadErr == nil || !strings.Contains(loadErr.Error(), "reload failed") || !failed.HasLoadError || !failed.IsEnabled || failed.IsActive {
-		t.Fatalf("reload failure: %+v, %v", failed, loadErr)
+	if got := restarted.extensions.statuses.Peek(); len(got) != 1 || got[0] != statuses[0] {
+		t.Fatalf("after startup activation: %+v", got)
 	}
 }
 
@@ -106,15 +89,25 @@ func TestExtensionQuit(t *testing.T) {
 	app := New()
 	app.initExtensions(t.TempDir())
 	callbacks := extensionCallbacks(app.extensions)
-	stop := app.extensions.start()
-	(<-callbacks)()
 	started := make(chan struct{})
-	app.extensions.run(func(ctx context.Context, loader *extension.Loader) (string, error) {
+	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		close(started)
 		<-ctx.Done()
 		return "", ctx.Err()
 	}, func(err error) { t.Errorf("late quit callback: %v", err) })
 	<-started
-	stop()
+	app.extensions.stop()
 	(<-callbacks)()
+}
+
+// receiveExtension 指定何时由主线程接收结果，便于观察安装与卸载中的列表状态。
+func receiveExtension(t *testing.T, callbacks <-chan func()) {
+	t.Helper()
+
+	select {
+	case apply := <-callbacks:
+		apply()
+	case <-time.After(4 * time.Second):
+		t.Fatal("missing extension callback")
+	}
 }
