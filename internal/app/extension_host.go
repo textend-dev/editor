@@ -16,16 +16,17 @@ import (
 
 // extensionHost 由进程持有。主线程维护展示状态，后台执行任务期间独占加载器。
 type extensionHost struct {
-	loader   *extension.Loader
-	statuses *ui.Signal[[]extension.Status]
-	isBusy   *ui.Signal[bool]
-	locales  localePacks
-	progress *ui.Signal[map[string]*extensionJob]
-	queue    []*extensionJob
-	dispatch func(func())
-	ctx      context.Context
-	cancel   context.CancelFunc
-	pending  sync.WaitGroup
+	loader        *extension.Loader
+	statuses      *ui.Signal[[]extension.Status]
+	isBusy        *ui.Signal[bool]
+	locales       localePacks
+	refreshThemes func([]extension.Status)
+	progress      *ui.Signal[map[string]*extensionJob]
+	queue         []*extensionJob
+	dispatch      func(func())
+	ctx           context.Context
+	cancel        context.CancelFunc
+	pending       sync.WaitGroup
 }
 
 // extensionAction 返回受影响的完整包名。
@@ -46,10 +47,11 @@ func (app *App) initExtensions(dataDir string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	app.extensions = &extensionHost{
 		ctx: ctx, cancel: cancel,
-		progress: ui.NewSignalFunc(make(map[string]*extensionJob), nil),
-		loader:   loader,
-		statuses: ui.NewSignalFunc(statuses, nil),
-		isBusy:   ui.NewSignal(false),
+		progress:      ui.NewSignalFunc(make(map[string]*extensionJob), nil),
+		loader:        loader,
+		refreshThemes: app.refreshThemes,
+		statuses:      ui.NewSignalFunc(statuses, nil),
+		isBusy:        ui.NewSignal(false),
 		// WhenReady 异步投递结果，退出时主线程可以等待后台任务结束。
 		dispatch: mygo.App.WhenReady,
 	}
@@ -311,6 +313,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 			if isRefreshNeeded {
 				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
 			}
+			host.refreshThemes(statuses)
 			host.statuses.Set(statuses)
 		}
 		if isInterrupted {

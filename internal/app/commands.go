@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -24,6 +25,7 @@ type commandSpec struct {
 
 // paletteItem 是补全栏中的候选项。Matches 补充显示名称之外的匹配。
 type paletteItem struct {
+	ID       string
 	Label    string
 	Doc      string
 	IsActive bool
@@ -32,6 +34,9 @@ type paletteItem struct {
 	Preview  func()
 	Run      func(*mygo.Window) error
 }
+
+// key 用稳定 ID 区分同名候选，未提供 ID 的命令和参数按显示名称跟踪。
+func (item paletteItem) key() string { return cmp.Or(item.ID, item.Label) }
 
 // paletteResolution 保存已排序的补全结果及其所在的命令或参数层。
 type paletteResolution struct {
@@ -112,11 +117,16 @@ func (app *App) localeArgs() []paletteItem {
 
 // themeArgs 构造主题参数候选，并为其绑定预览和提交。
 func (app *App) themeArgs(current string) []paletteItem {
+	// 命令栏打开时，后台入口仍可能完成主题注册。
+	if app.extensions != nil {
+		app.extensions.statuses.Get()
+	}
 	variants := app.themes
 	items := make([]paletteItem, 0, len(variants))
 
 	for _, variant := range variants {
 		items = append(items, paletteItem{
+			ID:       variant.ID,
 			Label:    variant.Name,
 			IsActive: current == variant.ID,
 			Matches:  func(filter string) bool { return strings.Contains(strings.ToLower(variant.ID), filter) },

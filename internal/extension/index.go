@@ -11,16 +11,18 @@ import (
 	"path/filepath"
 
 	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/theme"
 )
 
 const indexFile = "index.gob"
 
-// indexEntry 保存用户选择和首屏需要的注册信息，译文始终从所选来源读取。
+// indexEntry 保存用户选择和首屏需要的注册信息，译文与配色始终从所选来源读取。
 type indexEntry struct {
 	Source               Source
 	IsEnabled            bool
 	DevelopmentDirectory string
 	LocalePaths          map[string]string
+	Themes               []theme.Definition
 }
 
 // Open 按完整 npm 包名恢复安装记录，读取本地清单，不执行入口。
@@ -91,8 +93,8 @@ func (loader *Loader) scanReleases(prefix string) error {
 func (loader *Loader) restore(packageName string, record indexEntry) {
 	current := loader.register(packageName, Installation{Source: record.Source, IsEnabled: record.IsEnabled})
 
-	if record.IsEnabled && len(record.LocalePaths) != 0 {
-		current.resources = &resources{localePaths: record.LocalePaths}
+	if record.IsEnabled && (len(record.LocalePaths) != 0 || len(record.Themes) != 0) {
+		current.resources = &resources{localePaths: record.LocalePaths, definitions: record.Themes}
 	}
 	identity := Manifest{PackageName: packageName}
 
@@ -224,6 +226,7 @@ func (current *entry) indexEntry(installation Installation) indexEntry {
 
 	if installation.IsEnabled && current.Source == installation.Source && current.resources != nil {
 		record.LocalePaths = current.resources.localePaths
+		record.Themes = current.resources.definitions
 	}
 	return record
 }

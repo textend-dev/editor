@@ -12,12 +12,14 @@ import (
 
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/eventloop"
+	"github.com/textend-dev/editor/internal/theme"
 	"github.com/textend-dev/editor/packages/core"
 )
 
 // registrations 只在后台入口执行期间接收本次启用的资源。
 type registrations struct {
 	locale func(string, string) error
+	theme  func(theme.Definition) error
 }
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
@@ -161,7 +163,30 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 		}
 		return moejs.Undefined(), hooks.locale(args[0].String(), name)
 	})
-	return meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale)
+	registerTheme := runtime.Function("registerTheme", 4, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		if hooks.theme == nil {
+			return moejs.Undefined(), errors.New("defineTheme must run during activation")
+		}
+		if len(args) < 4 || !args[0].IsString() || !args[1].IsString() || !args[2].IsString() || !args[3].IsString() {
+			return moejs.Undefined(), errors.New("defineTheme requires id, name, appearance and src to be strings")
+		}
+		source := resourcePath(args[3].String())
+
+		if source == "" {
+			return moejs.Undefined(), errors.New("defineTheme requires src to be a URL inside this extension")
+		}
+		return moejs.Undefined(), hooks.theme(theme.Definition{
+			ID:         args[0].String(),
+			Name:       args[1].String(),
+			Appearance: args[2].String(),
+			Path:       source,
+		})
+	})
+
+	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale); err != nil {
+		return err
+	}
+	return meta.SetProp(realm, realm.KeyFromGoString("registerTheme"), registerTheme)
 }
 
 // Close 从循环外中断正在执行的脚本，等待回调结束后再关闭目录。

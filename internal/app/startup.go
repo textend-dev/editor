@@ -113,6 +113,7 @@ func (app *App) onReady() {
 		return
 	}
 	if app.extensions != nil {
+		app.restoreTheme()
 		mygo.App.OnQuit(app.extensions.stop)
 		app.extensions.start()
 	}

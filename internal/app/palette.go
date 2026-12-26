@@ -57,12 +57,12 @@ func (app *App) renderPalette() {
 			setFilter(query.Peek())
 			return
 		}
-		key := previous.Items[index].Label
+		key := previous.Items[index].key()
 
-		if index < len(current.Items) && current.Items[index].Label == key {
+		if index < len(current.Items) && current.Items[index].key() == key {
 			return
 		}
-		next := slices.IndexFunc(current.Items, func(item paletteItem) bool { return item.Label == key })
+		next := slices.IndexFunc(current.Items, func(item paletteItem) bool { return item.key() == key })
 		selected.Set(next)
 
 		if next < 0 {

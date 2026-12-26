@@ -344,7 +344,7 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 	if err != nil {
 		return fmt.Errorf("load extension %q: %w", target.Directory, err)
 	}
-	if len(pending.files) != 0 {
+	if len(pending.files) != 0 || len(pending.themes) != 0 {
 		current.resources = &pending
 	}
 	current.state = state

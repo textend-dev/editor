@@ -95,15 +95,40 @@ func TestBackgroundCore(t *testing.T) {
 
 		const names = Object.getOwnPropertyNames(core).sort().join(",")
 
-		if (names !== "defineLocale") {
+		if (names !== "defineLocale,defineTheme") {
 			throw new Error("unexpected SDK exports: " + names)
 		}
 
-		for (const key of ["registerLocale"]) {
+		for (const key of ["registerLocale", "registerTheme"]) {
 			if (key in import.meta || key in globalThis) throw new Error("exposed host binding: " + key)
 		}
 	`)
 	addSource(t, loader, directory, Development)
+}
+
+// TestBackgroundThemeArguments 宿主只接受字符串参数，资源 URL 必须指向当前扩展。
+func TestBackgroundThemeArguments(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	directory := extensionDir(t, "palette", "")
+	name, err := loader.Add(t.Context(), directory, Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, override := range []string{
+		"id: 1", "name: false", "appearance: null", "src: undefined",
+		`src: "./night.json"`, `src: "textend://other/night.json"`, `src: "textend://palette/%2e%2e/night.json"`,
+	} {
+		writeFile(t, directory, "main.ts", `
+			import { defineTheme } from "@textend/core"
+			const night = { id: "night", name: "Night", appearance: "dark", src: import.meta.resolve("./night.json") }
+			defineTheme({ ...night, `+override+` })
+		`)
+
+		if err := loader.Enable(t.Context(), name); err == nil || !strings.Contains(err.Error(), "defineTheme requires") {
+			t.Fatalf("%s: %v", override, err)
+		}
+	}
 }
 
 // TestBackgroundLateRegistration 入口执行结束后，后台回调不能再修改资源注册记录。
@@ -111,17 +136,18 @@ func TestBackgroundLateRegistration(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	directory := extensionDir(t, "late", "")
 	writeFile(t, directory, "main.ts", `
-		import { defineLocale } from "@textend/core"
+		import { defineLocale, defineTheme } from "@textend/core"
 		export function run(kind: string) {
 			const src = import.meta.resolve("./resource.json")
 
 			if (kind === "defineLocale") defineLocale({ id: "zh", src })
+			else defineTheme({ id: "night", name: "Night", appearance: "dark", src })
 		}
 	`)
 	name := addSource(t, loader, directory, Development)
 	state := loader.entries[name].state.(*background)
 	runOnBackground(t, state, func(runtime *moejs.Runtime, hook moejs.Hook) error {
-		for _, kind := range []string{"defineLocale"} {
+		for _, kind := range []string{"defineLocale", "defineTheme"} {
 			_, err := runtime.Call(hook, moejs.String(kind))
 
 			if err == nil || !strings.Contains(err.Error(), kind+" must run during activation") {
