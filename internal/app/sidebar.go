@@ -1,10 +1,12 @@
 package app
 
 import (
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/internal/settings"
 )
 
 const (
@@ -35,7 +37,11 @@ func (app *App) isSidebarRight() bool {
 
 // tabSidebar 绘制垂直标签侧栏，位置和宽度由 tabs.position 与 tabs.width 决定。
 func (app *App) tabSidebar() {
+	preview := ui.NewSignal(0)
 	width := func() float32 {
+		if value := preview.Get(); value != 0 {
+			return float32(value)
+		}
 		app.window.revision.Get()
 		return float32(app.settings.Current().Tabs.Width)
 	}
@@ -53,6 +59,73 @@ func (app *App) tabSidebar() {
 			app.tabList()
 			app.tabAdd()
 			app.tabDivider(style.Background(style.Palette.Border))
+		})
+	app.sidebarGrip(width, preview)
+}
+
+// sidebarGrip 在侧栏与正文交界处接收拖动，命中宽度与 MyGo 分屏一致。仅在拖动时限制指针行程。
+func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
+	const grip = 6
+	position := func() style.Attr {
+		if app.isSidebarRight() {
+			return style.Right(width() - grip/2)
+		}
+		return style.Left(width() - grip/2)
+	}
+	size := ui.Current().Size()
+	var startX float32
+	var startWidth int
+	ui.Box().KeepFocus().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+		style.Width(grip), style.Dynamic(position), style.ZIndex(2), style.Cursor(style.CursorResizeEW)).
+		Draw(func(painter *ui.Painter, bounds ui.Rect) {
+			if painter.Hovered() || painter.Pressed() {
+				line := bounds.X + grip/2
+
+				if !app.isSidebarRight() {
+					line--
+				}
+				painter.Fill(ui.Rect{X: line, Y: bounds.Y, W: 1, H: bounds.H}, style.Palette.Accent, 0)
+			}
+		}).
+		OnPointer(func(event ui.PointerEvent) {
+			if event.Button != 0 {
+				return
+			}
+
+			switch event.Kind {
+			case ui.PointerPress:
+				startX, startWidth = event.Window.X, int(width())
+
+				if event.Clicks == 2 {
+					preview.Set(app.settings.Defaults().Tabs.Width)
+				}
+			case ui.PointerMove:
+				delta := int(math.Round(float64(event.Window.X - startX)))
+
+				if app.isSidebarRight() {
+					delta = -delta
+				}
+				preview.Set(max(settings.MinTabWidth, min(startWidth+delta, int(size.Get().Width))))
+			case ui.PointerCancel:
+				preview.Set(0)
+			case ui.PointerRelease:
+				value := preview.Peek()
+
+				if value == 0 || value == startWidth {
+					preview.Set(0)
+					return
+				}
+				changes := []settings.Change{{Path: []string{"tabs", "width"}, Value: value}}
+				app.writeSettings(nil, changes, "Could Not Save Settings")
+
+				// 设置文件已在编辑器打开时，等本次保存完成再交回配置驱动布局。
+				app.session.files.submit(func() error {
+					if preview.Peek() == value {
+						preview.Set(0)
+					}
+					return nil
+				})
+			}
 		})
 }
 
@@ -86,7 +159,7 @@ func (app *App) tabList() {
 			}
 			if at.Y < bounds.Y {
 				app.session.reorder(item, 0)
-			} else {
+			} else if at.Y >= bounds.Y+bounds.H {
 				app.session.reorder(item, len(app.session.layout.groups))
 			}
 		})

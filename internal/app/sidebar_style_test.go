@@ -1,13 +1,136 @@
 package app
 
 import (
+	"bytes"
 	"image/color"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/internal/settings"
 )
+
+// TestSidebarResize 验证两侧整条边缘都能调宽，悬停时只改变分隔线，松手才保存。
+func TestSidebarResize(t *testing.T) {
+	for _, position := range []string{"left", "right"} {
+		t.Run(position, func(t *testing.T) {
+			app, _ := newTestApp(t)
+
+			if err := app.settings.Set([]settings.Change{{Path: []string{"tabs", "position"}, Value: position}}); err != nil {
+				t.Fatal(err)
+			}
+			tester := ui.NewTester(app.View, 900, 600)
+			t.Cleanup(tester.Close)
+			tester.Type("draft")
+			edge, direction := 160, 1
+
+			if position == "right" {
+				edge, direction = 740, -1
+			}
+			line := min(edge, edge-direction)
+			accent := app.window.theme.UI.Accent
+			highlight := color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
+			checkWidth := func(want int) {
+				t.Helper()
+
+				if bounds, ok := tester.Find("Textend editor"); !ok || bounds.W != float32(900-want) {
+					t.Fatalf("侧栏宽度应为 %d，实际编辑器范围为 %v", want, bounds)
+				}
+			}
+
+			for _, point := range []ui.Point{{X: float32(edge - 2), Y: 15}, {X: float32(edge + 2), Y: 260}, {X: float32(edge), Y: 585}} {
+				tester.MoveTo(point)
+
+				if tester.Cursor() != style.CursorResizeEW {
+					t.Fatalf("悬停在 %v 时光标未切换为水平调整", point)
+				}
+				frame := tester.Image()
+
+				if frame.RGBAAt(line, 15) != highlight || frame.RGBAAt(line, 585) != highlight ||
+					frame.RGBAAt(line-1, 15) == highlight || frame.RGBAAt(line+1, 15) == highlight {
+					t.Fatal("悬停应只高亮贯穿侧栏的 1px 分隔线")
+				}
+			}
+			start := ui.Point{X: float32(edge + 2), Y: 15}
+			end := ui.Point{X: start.X + float32(direction*72), Y: 250}
+			before, err := os.ReadFile(app.settings.Path)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			tester.Press(start, 0)
+			tester.MoveTo(end)
+			checkWidth(232)
+
+			if data, err := os.ReadFile(app.settings.Path); err != nil || !bytes.Equal(data, before) {
+				t.Fatal("拖动途中不应写盘")
+			}
+			tester.CancelPress()
+			checkWidth(160)
+			tester.Drag(start, end)
+			checkWidth(232)
+
+			if app.settings.Current().Tabs.Width != 232 {
+				t.Fatal("松手未保存宽度")
+			}
+			tester.ClickCount(end, 2)
+			checkWidth(160)
+
+			if err := app.settings.Load(); err != nil || app.settings.Current().Tabs.Width != 160 {
+				t.Fatal("双击未恢复并保存默认宽度")
+			}
+			tester.Type("!")
+
+			if got := app.session.activeDoc().Editor.Buffer.String(); got != "draft!" {
+				t.Fatalf("调整宽度后编辑器丢失焦点或正文，得到 %q", got)
+			}
+		})
+	}
+}
+
+// TestSidebarResizeOpenSettings 验证预览保持到异步写盘完成，拖动只记一次编辑，撤销保留手动输入。
+func TestSidebarResizeOpenSettings(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	buffer := doc.Editor.Buffer
+	draft := strings.Replace(buffer.String(), `"fontFamily": ""`, `"fontFamily": "Menlo"`, 1)
+	buffer.Set(draft)
+	queue := &app.session.files
+	callbacks := make(chan func(), 1)
+	queue.dispatch = func(complete func()) { callbacks <- complete }
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.Press(ui.Point{X: 159, Y: 90}, 0)
+	tester.MoveTo(ui.Point{X: 171, Y: 90})
+	end := ui.Point{X: 199, Y: 90}
+	tester.MoveTo(end)
+	tester.Release(end)
+
+	if bounds, ok := tester.Find("Textend editor"); !ok || bounds.X != 200 || queue.result == nil {
+		t.Fatal("等待文件写盘时应保持预览宽度")
+	}
+
+	for queue.result != nil {
+		(<-callbacks)()
+	}
+	tester.Frame()
+	config := app.settings.Current()
+
+	if config.Tabs.Width != 200 || config.Editor.FontFamily != "Menlo" || doc.IsDirty() {
+		t.Fatalf("保存后的设置有误 %v", config)
+	}
+	tester.Key(ui.Cmd, ui.KeyZ)
+
+	if buffer.String() != draft {
+		t.Fatalf("撤销未还原拖动前的草稿 %q", buffer.String())
+	}
+}
 
 // TestSplitSidebarAppearance 验证相邻分屏的标识、整组底色和单行关闭按钮随焦点、悬停和主题变化。
 func TestSplitSidebarAppearance(t *testing.T) {

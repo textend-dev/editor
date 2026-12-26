@@ -235,6 +235,21 @@ func TestDragTabCancel(t *testing.T) {
 	}
 }
 
+// TestDragTabSidebarEdge 在调宽手柄上松手不重排，越过列表底边仍可移到末尾。
+func TestDragTabSidebarEdge(t *testing.T) {
+	layout, items, tester := dragTabs(t, 3)
+	tester.Drag(tabCenter(1), ui.Point{X: 159, Y: 15})
+
+	if !slices.Equal(layout.tabs(), items) {
+		t.Fatal("dropping on the resize handle reordered the tabs")
+	}
+	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 615})
+
+	if !slices.Equal(layout.tabs(), []*tab{items[0], items[2], items[1]}) || layout.current() != items[0] {
+		t.Fatal("dropping below the list should move the tab to the end without focusing it")
+	}
+}
+
 // TestDragTabAutoScroll 拖到视口底边，原行离开视口后仍按滚动后的实际落点排序。
 func TestDragTabAutoScroll(t *testing.T) {
 	layout, items, tester := dragTabs(t, 36)
