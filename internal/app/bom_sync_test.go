@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 const testUTF8BOM = "\xef\xbb\xbf"

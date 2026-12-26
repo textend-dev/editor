@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/hotexit"
-	"github.com/xueelf/textend/internal/settings"
-	"github.com/xueelf/textend/internal/text"
-	"github.com/xueelf/textend/internal/theme"
+	"github.com/textend-dev/editor/internal/hotexit"
+	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/internal/theme"
 )
 
 // defaultTabSize 是编辑器的缩进列数，与状态栏的 Spaces 显示一致。

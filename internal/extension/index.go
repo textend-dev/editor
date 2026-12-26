@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/xueelf/textend/internal/fileio"
+	"github.com/textend-dev/editor/internal/fileio"
 )
 
 const indexFile = "index.gob"

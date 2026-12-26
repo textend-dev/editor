@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/extension"
+	"github.com/textend-dev/editor/internal/extension"
 )
 
 // extensionHost 由进程持有。后台独占加载器，主线程只读最近一次交付的状态。

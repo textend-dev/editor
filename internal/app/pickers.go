@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // eolOption 描述行尾选择器中的一个目标行尾。

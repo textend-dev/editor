@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/hotexit"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/hotexit"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // hotExit 返回当前的 files.hotExit 值。

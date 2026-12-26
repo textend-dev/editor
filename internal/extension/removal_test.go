@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/xueelf/textend/internal/lua"
+	"github.com/textend-dev/editor/internal/lua"
 )
 
 // TestUnlinkWithRelease 解除关联只在开发版已启用时加载正式版，加载失败也不恢复关联。

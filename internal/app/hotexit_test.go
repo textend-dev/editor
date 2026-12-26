@@ -16,7 +16,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/textend-dev/editor/internal/hotexit"
 )
 
 // TestDiskChangeDialogFailureKeepsChangesUnresolved 验证冲突提示失败时保留尚未解决的改动。

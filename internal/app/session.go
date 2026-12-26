@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 var errDocumentNotOpen = errors.New("document is not open")

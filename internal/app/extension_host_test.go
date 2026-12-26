@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xueelf/textend/internal/extension"
-	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/hotexit"
 )
 
 // extensionCallbacks 让测试在主线程上接收后台结果，时机由调用方决定。

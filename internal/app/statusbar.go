@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // statusBarHeight 与原型图的状态栏高度一致。

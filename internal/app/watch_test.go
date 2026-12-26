@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // TestWatchRegistrationReconcilesChangesSinceRead 验证建立监听时补查首次读取后的磁盘变化。

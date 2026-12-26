@@ -1,4 +1,4 @@
-module github.com/xueelf/textend
+module github.com/textend-dev/editor
 
 go 1.27.4
 

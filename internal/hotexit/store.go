@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // State 是恢复一次启动所需的全部标签元数据（不含正文字符串）。

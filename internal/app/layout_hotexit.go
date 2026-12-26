@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/textend-dev/editor/internal/hotexit"
 )
 
 // saveGroups 按顶层顺序记录全部布局及各自的焦点。

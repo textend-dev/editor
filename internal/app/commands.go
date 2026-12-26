@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/text"
-	"github.com/xueelf/textend/internal/theme"
+	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/internal/theme"
 )
 
 // commandSpec 描述一个命令，带参数的命令只在进入参数层时生成候选。

@@ -44,7 +44,7 @@ open /Applications/Textend.app
 Linux 版需要 GTK 4.14 或更高版本。安装脚本会自动识别处理器架构并将 Textend 添加到当前用户的应用菜单和「打开方式」中。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xueelf/textend/master/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/install.sh | sh
 ```
 
 如需免安装运行，可下载 [x64][linux-amd64] 或 [ARM64][linux-arm64] 压缩包。解压后，运行 `./textend`。
@@ -136,10 +136,10 @@ bun scripts/build.ts windows/amd64
   - [ ] 小地图
   - [ ] 文件树
 
-[releases]: https://github.com/xueelf/textend/releases
-[windows-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-windows-amd64.exe
-[windows-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-windows-arm64.exe
-[macos-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-macos-arm64.dmg
-[macos-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-macos-amd64.dmg
-[linux-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-linux-amd64.tar.gz
-[linux-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-linux-arm64.tar.gz
+[releases]: https://github.com/textend-dev/editor/releases
+[windows-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-windows-amd64.exe
+[windows-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-windows-arm64.exe
+[macos-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-macos-arm64.dmg
+[macos-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-macos-amd64.dmg
+[linux-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-linux-amd64.tar.gz
+[linux-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-linux-arm64.tar.gz

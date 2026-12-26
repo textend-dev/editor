@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // TestPaletteThemeSwitchAndDirtySettingsSync 检查主题预览、确认和取消时的配置同步。

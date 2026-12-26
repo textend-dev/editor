@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xueelf/textend/internal/fileio"
+	"github.com/textend-dev/editor/internal/fileio"
 )
 
 // newTestService 为每个测试设置独立的配置路径。

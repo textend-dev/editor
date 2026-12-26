@@ -13,8 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/settings"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 func TestRestoreStartupSettings(t *testing.T) {

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# 先读完整个函数再执行，避免管道下载中断时执行半截脚本。
+# 通过管道安装时，脚本下载中断不会执行未读完的函数。
 main() {
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64|Linux-amd64) architecture=amd64 ;;
@@ -10,6 +10,7 @@ main() {
   esac
 
   usage="Usage: sh install.sh [ARCHIVE | --uninstall]"
+
   if [ "$#" -gt 1 ]; then
     echo "$usage" >&2
     exit 2
@@ -25,12 +26,12 @@ main() {
   trap 'exit 1' HUP INT TERM
 
   archive=${1:-}
+
   if [ -z "$archive" ]; then
     archive="$work/textend.tar.gz"
-    curl -fsSL "https://github.com/xueelf/textend/releases/latest/download/textend-linux-$architecture.tar.gz" -o "$archive"
+    curl -fsSL "https://github.com/textend-dev/editor/releases/latest/download/textend-linux-$architecture.tar.gz" -o "$archive"
   fi
 
-  # 始终使用压缩包内同一版本的 MyGo 安装程序。
   tar -xzf "$archive" -C "$work" install.sh
   sh "$work/install.sh" "$archive"
 }

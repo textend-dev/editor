@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // resetCaretBlink 重新设置空白标签的选区，重置光标闪烁。

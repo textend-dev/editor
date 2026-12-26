@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/hotexit"
+	"github.com/textend-dev/editor/internal/hotexit"
 )
 
 // TestSessionRestoresSplitGroups 验证后台和活动组合的层级、比例、焦点及监听启动顺序。

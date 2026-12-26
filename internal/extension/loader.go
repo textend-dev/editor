@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/xueelf/textend/internal/lua"
+	"github.com/textend-dev/editor/internal/lua"
 )
 
 // Package 保存一个来源的目录和最近一次通过校验的清单。

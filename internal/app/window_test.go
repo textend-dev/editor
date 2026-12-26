@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xueelf/textend/internal/hotexit"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/hotexit"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 type fakeDialogs struct {

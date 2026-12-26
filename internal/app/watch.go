@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
-	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // watchFunc 订阅一个路径的文件变更。

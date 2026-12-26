@@ -9,10 +9,10 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/xueelf/textend/internal/fileio"
-	"github.com/xueelf/textend/internal/settings"
-	"github.com/xueelf/textend/internal/text"
-	"github.com/xueelf/textend/internal/theme"
+	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/internal/theme"
 )
 
 // restoreStartupSettings 只有用户选择恢复且写入成功时才允许继续启动。

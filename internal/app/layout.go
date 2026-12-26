@@ -4,7 +4,7 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/xueelf/textend/internal/text"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // tab 的身份独立于文件路径、缓冲区和控件挂载。

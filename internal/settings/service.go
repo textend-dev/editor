@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/xueelf/textend/internal/fileio"
+	"github.com/textend-dev/editor/internal/fileio"
 )
 
 // Config 是读取设置后生效的值。

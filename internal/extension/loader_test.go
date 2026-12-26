@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xueelf/textend/internal/lua"
+	"github.com/textend-dev/editor/internal/lua"
 )
 
 // extensionDir 创建实际的扩展目录。空版本号用于测试未发布的开发版。

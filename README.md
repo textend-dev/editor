@@ -44,7 +44,7 @@ open /Applications/Textend.app
 Textend requires GTK 4.14 or later on Linux. The installer detects your processor architecture and adds Textend to the applications menu and **Open With** for the current user.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xueelf/textend/master/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/install.sh | sh
 ```
 
 To run the app without installing it, download the [x64][linux-amd64] or [ARM64][linux-arm64] archive. After extracting it, run `./textend`.
@@ -136,10 +136,10 @@ Creating a `.dmg` requires macOS. Building a Windows installer on macOS or Linux
   - [ ] Minimap
   - [ ] File tree
 
-[releases]: https://github.com/xueelf/textend/releases
-[windows-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-windows-amd64.exe
-[windows-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-windows-arm64.exe
-[macos-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-macos-arm64.dmg
-[macos-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-macos-amd64.dmg
-[linux-amd64]: https://github.com/xueelf/textend/releases/latest/download/textend-linux-amd64.tar.gz
-[linux-arm64]: https://github.com/xueelf/textend/releases/latest/download/textend-linux-arm64.tar.gz
+[releases]: https://github.com/textend-dev/editor/releases
+[windows-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-windows-amd64.exe
+[windows-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-windows-arm64.exe
+[macos-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-macos-arm64.dmg
+[macos-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-macos-amd64.dmg
+[linux-amd64]: https://github.com/textend-dev/editor/releases/latest/download/textend-linux-amd64.tar.gz
+[linux-arm64]: https://github.com/textend-dev/editor/releases/latest/download/textend-linux-arm64.tar.gz

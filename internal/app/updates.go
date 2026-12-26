@@ -10,7 +10,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const releasesURL = "https://github.com/xueelf/textend/releases"
+const releasesURL = "https://github.com/textend-dev/editor/releases"
 
 // latestRelease 从 GitHub 的最新发布链接读取版本标签，不下载页面正文。
 func latestRelease(releases string) (string, error) {
