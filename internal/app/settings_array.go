@@ -158,6 +158,9 @@ func arrayControl(field settingField, value func() any, commit func(any), attrs 
 		})
 	}
 	ui.PopoverBase(anchor, isOpen, func(panel ui.Element) {
+		if field.finish != nil {
+			ui.OnCleanup(field.finish)
+		}
 		panel.Style(style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 		arrayEditor(field, items, commit)
 	}, ui.Placement{MatchWidth: true, EdgeMargin: -1})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/fileio"
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/text"
 )
 
@@ -15,6 +16,7 @@ var errDocumentNotOpen = errors.New("document is not open")
 // session 的布局是标签顺序、分屏关系和当前焦点的唯一来源。
 type session struct {
 	layout       tabLayout
+	services     language.Services
 	watcher      fileWatcher
 	loadDocument func(*text.Document, text.Content)
 	changed      func()
@@ -29,6 +31,7 @@ type tabContent interface {
 
 type textPage struct {
 	doc           *text.Document
+	binding       *language.Binding
 	manualMode    *modeKey // nil 表示按文件名自动匹配。
 	pendingSaveAs int      // 未命名文档从开始选址到保存结束的另存请求数。
 }
@@ -128,8 +131,19 @@ func (session *session) reorder(item *tab, before int) {
 	}
 }
 
+// releaseServers 释放所有标签的订阅，退出时再等待后台进程收尾。
+func (session *session) releaseServers() {
+	for item := range session.layout.all {
+		if page, ok := item.content.(*textPage); ok {
+			page.binding.Close()
+			page.binding = nil
+		}
+	}
+}
+
 // reset 放弃当前布局，同时释放全部文件订阅。
 func (session *session) reset() {
+	session.releaseServers()
 	session.watcher.close()
 	session.layout = tabLayout{}
 	session.notify()

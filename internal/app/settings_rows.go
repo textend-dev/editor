@@ -187,7 +187,14 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 		ui.Box().Style(style.NoShrink(true), style.Width(func() float32 {
 			return min(240, max(200, float32(math.Round(float64(width())/6)*2)))
 		}), style.When(stack, style.Width(style.Fill))).Children(func() {
-			control = settingControl(field, placeholder, value, commit)
+			edit := commit
+			isCommand := field.Key == "command" && field.Type == settings.String && len(field.Choices) == 0
+			isArguments := field.Key == "arguments" && field.Items != nil && field.Items.Type == settings.String
+
+			if group.config != nil && len(row.path) == 2 && (isCommand || isArguments) {
+				edit, field.finish = page.serverInput(group.config, commit)
+			}
+			control = settingControl(field, placeholder, value, edit)
 		})
 	})
 	return line

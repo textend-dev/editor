@@ -174,6 +174,7 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		tabs[id].content = app.newSettingsPage()
 	}
 
+	app.session.releaseServers()
 	app.session.watcher.close()
 	app.session.layout = restored.layout
 	app.refreshModes()

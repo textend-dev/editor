@@ -56,6 +56,8 @@ func New() *App {
 		window:            newWindow(themes.ByID(theme.DefaultID)),
 	}
 	app.session = &session{loadDocument: app.loadDocument, watcher: newFileWatcher(app.handleDiskChange)}
+	app.session.services.Dispatch = mygo.App.WhenReady
+	app.session.services.Changed = app.invalidateWindow
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()
@@ -126,7 +128,9 @@ func (app *App) onReady() {
 	})
 	mygo.App.OnBeforeQuit(app.onBeforeQuit)
 	mygo.App.OnQuit(func() {
+		app.session.releaseServers()
 		app.session.watcher.close()
+		app.session.services.Wait()
 	})
 	mygo.App.OnQuitCanceled(func() {
 		app.isSessionHandled = false

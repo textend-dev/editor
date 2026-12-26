@@ -27,6 +27,7 @@ type settingsPage struct {
 	current                 func() settings.Config
 	draft                   func(*extensionSettings) settingsDraft
 	commit                  func(*extensionSettings, []settings.Change)
+	editServer              func(*extensionSettings, bool)
 	confirm                 func(string) bool
 }
 
@@ -93,7 +94,45 @@ func (app *App) newSettingsPage() *settingsPage {
 		}
 		return settingsDraft{}
 	}
+	page.editServer = func(config *extensionSettings, isEditing bool) {
+		// 已打开的 JSON 在后台逐次保存，输入的开始和结束也要与这些写入保持相同的顺序。
+		apply := func() error {
+			if isEditing {
+				config.beforeEdit = config.values.Peek()
+			} else {
+				previous := config.beforeEdit
+				config.beforeEdit = nil
+				page.host.refreshServerSettings(config, previous)
+			}
+			return nil
+		}
+
+		if app.session.byPath(config.path) != nil {
+			app.session.files.submit(apply)
+		} else {
+			apply()
+		}
+	}
 	return page
+}
+
+// serverInput 输入时照常保存，只有完成一轮编辑才把结果交给服务器。单项恢复直接走 commit。
+func (page *settingsPage) serverInput(config *extensionSettings, commit func(any)) (func(any), func()) {
+	isEditing := false
+	edit := func(next any) {
+		if !isEditing {
+			isEditing = true
+			page.editServer(config, true)
+		}
+		commit(next)
+	}
+	finish := func() {
+		if isEditing {
+			isEditing = false
+			page.editServer(config, false)
+		}
+	}
+	return edit, finish
 }
 
 // confirmRestore 只确认组级恢复，取消时保留当前值。

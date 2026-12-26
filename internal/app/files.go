@@ -23,6 +23,10 @@ func (app *App) loadDocument(doc *text.Document, content text.Content) {
 	}
 	mode := app.fileLanguage(content.Path)
 	doc.Load(content, mode)
+
+	if item := app.session.tabFor(doc); item != nil {
+		app.bindServers(item.content.(*textPage), mode)
+	}
 }
 
 // applyLineEnding 在行尾转换后刷新状态栏和标签。

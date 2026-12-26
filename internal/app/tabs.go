@@ -103,6 +103,7 @@ func (app *App) closeTabBatch(window *mygo.Window, targets []*tab) error {
 			layout.activate(previous)
 		}
 		if doc != nil {
+			item.content.(*textPage).binding.Close()
 			app.session.watcher.remove(doc)
 		}
 		app.session.notify()

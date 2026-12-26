@@ -8,6 +8,8 @@ require (
 	github.com/MoeForge/moejs v0.1.1
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v1.0.0-beta.17
+	github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68
+	go.lsp.dev/jsonrpc2 v1.0.1
 	golang.org/x/mod v0.41.0
 	golang.org/x/text v0.43.0
 )

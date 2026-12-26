@@ -131,11 +131,13 @@ func (app *App) bindLanguage(page *textPage) bool {
 	mode := app.resolveLanguage(page)
 
 	isModeChanged := page.doc.Editor.Buffer.Language() != mode
+	previous := page.binding.Connections()
+	app.bindServers(page, mode)
 
 	if isModeChanged {
 		page.doc.SetLanguage(mode)
 	}
-	return isModeChanged
+	return isModeChanged || !slices.Equal(previous, page.binding.Connections())
 }
 
 // refreshModes 对所有文本页重新匹配，焦点文档的语言变化时同步状态栏。

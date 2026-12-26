@@ -110,7 +110,7 @@ func (app *App) writeSettings(window *mygo.Window, config *extensionSettings, ch
 			err = settings.Write(path, changes)
 
 			if err == nil {
-				config.reload("")
+				config.reload(app.extensions, "")
 			}
 		}
 		if err != nil {

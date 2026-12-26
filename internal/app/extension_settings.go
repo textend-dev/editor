@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -21,11 +22,12 @@ import (
 
 // extensionSettings 随所选版本替换，界面只订阅当前值。包名用于安装，ID 用于配置文件。
 type extensionSettings struct {
-	path    string
-	target  string
-	fields  []settings.Field
-	catalog *i18n.Catalog
-	values  *ui.Signal[map[string]any]
+	path       string
+	target     string
+	fields     []settings.Field
+	catalog    *i18n.Catalog
+	values     *ui.Signal[map[string]any]
+	beforeEdit map[string]any
 }
 
 // serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
@@ -33,7 +35,12 @@ func (config *extensionSettings) serverConfig(section string) language.Config {
 	if config == nil {
 		return language.Config{}
 	}
-	return config.serverOptions(section, config.values.Peek())
+	values := config.beforeEdit
+
+	if values == nil {
+		values = config.values.Peek()
+	}
+	return config.serverOptions(section, values)
 }
 
 // serverOptions 宿主只使用当前版本声明的选项，settings 整个对象交给服务器解释。
@@ -164,13 +171,13 @@ func (host *extensionHost) reloadSettings(path string) {
 		info, err := os.Stat(config.path)
 
 		if err == nil && os.SameFile(info, saved) {
-			config.reload(path)
+			config.reload(host, path)
 		}
 	}
 }
 
 // reload 从文档同步时核对实际路径，区分指向同一文件的硬链接。设置页直接写回时传空路径。
-func (config *extensionSettings) reload(syncedPath string) {
+func (config *extensionSettings) reload(host *extensionHost, syncedPath string) {
 	target, err := fileio.ResolveTarget(config.path)
 
 	if err != nil || syncedPath != "" && !fileio.SameTarget(target, syncedPath) {
@@ -183,7 +190,32 @@ func (config *extensionSettings) reload(syncedPath string) {
 		log.Printf("textend: %v", err)
 		return
 	}
+	previous := config.values.Peek()
 	config.values.Set(values)
+
+	if config.beforeEdit == nil {
+		host.refreshServerSettings(config, previous)
+	}
+}
+
+// refreshServerSettings 只在运行中扩展的服务器配置生效值变化后重新匹配文档。
+func (host *extensionHost) refreshServerSettings(config *extensionSettings, previous map[string]any) {
+	if host == nil {
+		return
+	}
+
+	for _, status := range host.statuses.Peek() {
+		if host.settings[status.Selected().PackageName] != config {
+			continue
+		}
+
+		for _, server := range status.Servers() {
+			if !reflect.DeepEqual(config.serverOptions(server.Section, previous), config.serverConfig(server.Section)) {
+				host.refreshModes()
+				return
+			}
+		}
+	}
 }
 
 // value 按声明的层级读取设置，属性名中的点保持原义。

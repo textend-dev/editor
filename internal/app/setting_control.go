@@ -15,6 +15,7 @@ type settingField struct {
 	settings.Field
 	config    *extensionSettings
 	itemTitle func() string
+	finish    func()
 }
 
 // title 在数组中包含当前行号，其余控件直接显示声明的标题。
@@ -78,6 +79,11 @@ func settingControl(field settingField, placeholder func() string, value func() 
 			input.Placeholder(placeholder)
 		}
 		input.OnChange(func() { save(text.Peek()) })
+
+		if field.finish != nil {
+			input.OnSubmit(field.finish).OnFocusLeave(field.finish)
+			ui.OnCleanup(field.finish)
+		}
 	} else {
 		bindSettingNumber(field.Field, box, input, text, value, save)
 	}

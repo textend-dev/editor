@@ -294,6 +294,7 @@ func (app *App) writeSnapshot(request saveRequest) error {
 				app.bindLanguage(page)
 				app.recordRecent(doc)
 			}
+			page.binding.Saved(request.snapshot.Text)
 			app.session.watcher.add(doc)
 			app.onDocumentSynced(doc)
 			app.session.notify()
