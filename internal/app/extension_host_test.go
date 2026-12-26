@@ -18,27 +18,14 @@ func extensionCallbacks(host *extensionHost) <-chan func() {
 	return callbacks
 }
 
-// requireExtensionSuccess 只在尚未构建 Lua 原生库时跳过运行测试。
-func requireExtensionSuccess(t *testing.T, err error) {
-	t.Helper()
-
-	if err == nil {
-		return
-	}
-	if strings.Contains(err.Error(), "mygo native build") {
-		t.Skip("run go tool mygo native build -target host ./internal/lua")
-	}
-	t.Fatal(err)
-}
-
 // TestExtensionLifecycle 在同一用户目录启动两次，验证扩展独立于文档会话和窗口。
 func TestExtensionLifecycle(t *testing.T) {
 	dataDir := t.TempDir()
 	development := t.TempDir()
 
 	for name, contents := range map[string]string{
-		"extension.json": `{"id":"git","name":"Git"}`,
-		"main.lua":       "return {}",
+		"package.json": `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`,
+		"main.ts":      "export {}",
 	} {
 		if err := os.WriteFile(filepath.Join(development, name), []byte(contents), 0600); err != nil {
 			t.Fatal(err)
@@ -55,7 +42,9 @@ func TestExtensionLifecycle(t *testing.T) {
 	}, func(err error) { loadErr = err })
 	(<-callbacks)()
 	stopExtensions()
-	requireExtensionSuccess(t, loadErr)
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
 
 	if _, ok := app.extensions.loader.Status("git"); ok {
 		t.Fatal("quit retained the extension")
@@ -89,7 +78,7 @@ func TestExtensionLifecycle(t *testing.T) {
 	if host.isBusy.Peek() || !status.IsActive || status.Selected().Directory != development {
 		t.Fatalf("after restart and window close: %+v", status)
 	}
-	if err := os.WriteFile(filepath.Join(development, "main.lua"), []byte(`error("reload failed")`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(development, "main.ts"), []byte(`throw new Error("reload failed")`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	host.run(func(ctx context.Context, loader *extension.Loader) (string, error) {

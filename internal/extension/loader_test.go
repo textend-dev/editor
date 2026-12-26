@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/textend-dev/editor/internal/lua"
+	"github.com/MoeForge/moejs"
 )
 
 // extensionDir 创建实际的扩展目录。空版本号用于测试未发布的开发版。
@@ -21,8 +21,8 @@ func extensionDir(t *testing.T, id, version string) string {
 	if version != "" {
 		field = fmt.Sprintf(`,"version":%q`, version)
 	}
-	writeFile(t, directory, "extension.json", fmt.Sprintf(`{"id":%q,"name":%q%s}`, id, id, field))
-	writeFile(t, directory, "main.lua", `return { name = "example" }`)
+	writeFile(t, directory, "package.json", fmt.Sprintf(`{"name":"textend-extension-%s","textend":{"id":%q,"name":%q},"exports":"./main.ts"%s}`, id, id, id, field))
+	writeFile(t, directory, "main.ts", `export {}`)
 	return directory
 }
 
@@ -35,15 +35,13 @@ func writeFile(t *testing.T, directory, file, text string) {
 	}
 }
 
-// addSource 仅在本机尚未构建 Lua 库时跳过需要真实执行入口的测试。
+// addSource 关联扩展并确认入口执行成功。
 func addSource(t *testing.T, loader *Loader, directory string, source Source) string {
 	t.Helper()
 	id, err := loader.Add(t.Context(), directory, source)
 
 	if err != nil {
-		if strings.Contains(err.Error(), "mygo native build") {
-			t.Skip("run go tool mygo native build -target host ./internal/lua")
-		}
+
 		t.Fatal(err)
 	}
 	return id
@@ -94,7 +92,7 @@ func TestEnableFailure(t *testing.T) {
 	if err := loader.Disable(id); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, directory, "main.lua", `error("enable failed")`)
+	writeFile(t, directory, "main.ts", `throw new Error("enable failed")`)
 
 	if err := loader.Enable(t.Context(), id); err == nil || !strings.Contains(err.Error(), "enable failed") {
 		t.Fatalf("Enable = %v", err)
@@ -104,7 +102,7 @@ func TestEnableFailure(t *testing.T) {
 
 	loader = openTestLoader(t, extensions)
 	checkStatus(t, loader, id, Release, false, false)
-	writeFile(t, directory, "main.lua", "return {}")
+	writeFile(t, directory, "main.ts", "export {}")
 
 	if err := loader.Reload(t.Context(), id); err == nil {
 		t.Fatal("Reload enabled a disabled extension")
@@ -125,18 +123,18 @@ func TestReleaseReload(t *testing.T) {
 	other := addSource(t, loader, extensionDir(t, "other", ""), Development)
 	previousState := loader.entries[id].state
 	otherState := loader.entries[other].state
-	writeFile(t, directory, "main.lua", "local =")
+	writeFile(t, directory, "main.ts", "const =")
 
-	if err := loader.Reload(t.Context(), id); err == nil || !strings.Contains(err.Error(), "main.lua:1") {
+	if err := loader.Reload(t.Context(), id); err == nil || !strings.Contains(err.Error(), "main.ts") {
 		t.Fatalf("Reload = %v", err)
 	}
 	checkStatus(t, loader, id, Release, true, true)
 
-	if *previousState != (lua.State{}) || loader.entries[other].state != otherState {
+	if previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) || loader.entries[other].state != otherState {
 		t.Fatal("failed reload did not close exactly the outgoing instance")
 	}
-	writeFile(t, directory, "main.lua", "return {}")
-	writeFile(t, directory, "extension.json", `{"id":"git","name":"Git","version":"1.1.0"}`)
+	writeFile(t, directory, "main.ts", "export {}")
+	writeFile(t, directory, "package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts","version":"1.1.0"}`)
 
 	if err := loader.Reload(t.Context(), id); err != nil {
 		t.Fatal(err)
@@ -146,7 +144,7 @@ func TestReleaseReload(t *testing.T) {
 	}
 	loader.Close()
 
-	if _, ok := loader.Status(other); ok || *otherState != (lua.State{}) {
+	if _, ok := loader.Status(other); ok || otherState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
 		t.Fatal("Close retained an extension")
 	}
 }
@@ -155,9 +153,9 @@ func TestReleaseReload(t *testing.T) {
 func TestSwitchFailure(t *testing.T) {
 	for _, testCase := range []struct{ name, file, text, want string }{
 		{"missing directory", "", "", "open extension"},
-		{"invalid manifest", "extension.json", "{", "extension.json"},
-		{"changed id", "extension.json", `{"id":"other","name":"Other"}`, `expected id "git"`},
-		{"failed entry", "main.lua", `error("switch failed")`, "switch failed"},
+		{"invalid manifest", "package.json", "{", "package.json"},
+		{"changed id", "package.json", `{"name":"textend-extension-other","textend":{"id":"other","name":"Other"},"exports":"./main.ts"}`, `expected id "git"`},
+		{"failed entry", "main.ts", `throw new Error("switch failed")`, "switch failed"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			loader := openTestLoader(t, t.TempDir())
@@ -179,7 +177,7 @@ func TestSwitchFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				writeFile(t, development, "main.lua", `error("unexpected execution")`)
+				writeFile(t, development, "main.ts", `throw new Error("unexpected execution")`)
 				writeFile(t, development, testCase.file, testCase.text)
 			}
 			if err := loader.Switch(ctx, id, Development); err == nil || !strings.Contains(err.Error(), testCase.want) {
@@ -187,7 +185,7 @@ func TestSwitchFailure(t *testing.T) {
 			}
 			status := checkStatus(t, loader, id, Development, true, true)
 
-			if *previousState != (lua.State{}) || status.Development.ID != id || status.Release.Version != "1.0.0" {
+			if previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) || status.Development.ID != id || status.Release.Version != "1.0.0" {
 				t.Fatalf("wrong instance or metadata after failed switch: %+v", status)
 			}
 			if testCase.file == "" {
@@ -195,8 +193,8 @@ func TestSwitchFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			writeFile(t, development, "extension.json", `{"id":"git","name":"Fixed"}`)
-			writeFile(t, development, "main.lua", "return {}")
+			writeFile(t, development, "package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"Fixed"},"exports":"./main.ts"}`)
+			writeFile(t, development, "main.ts", "export {}")
 
 			if err := loader.Reload(ctx, id); err != nil {
 				t.Fatal(err)
@@ -216,7 +214,7 @@ func TestRestoreAfterFailure(t *testing.T) {
 	id := addSource(t, loader, releaseDir(t, extensions, "git"), Release)
 	development := extensionDir(t, "git", "")
 	addSource(t, loader, development, Development)
-	writeFile(t, development, "main.lua", `error("broken")`)
+	writeFile(t, development, "main.ts", `throw new Error("broken")`)
 
 	if err := loader.Reload(ctx, id); err == nil {
 		t.Fatal("expected a failed reload")
@@ -248,7 +246,7 @@ func TestRestoreAfterFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkStatus(t, loader, id, Development, false, false)
-	writeFile(t, development, "main.lua", "return {}")
+	writeFile(t, development, "main.ts", "export {}")
 
 	if err := loader.Enable(ctx, id); err != nil {
 		t.Fatal(err)
@@ -269,7 +267,7 @@ func TestDisabledSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	development := extensionDir(t, "git", "")
-	writeFile(t, development, "main.lua", `error("not ready")`)
+	writeFile(t, development, "main.ts", `throw new Error("not ready")`)
 	addSource(t, loader, development, Development)
 	checkStatus(t, loader, id, Development, false, false)
 
@@ -322,7 +320,7 @@ func TestUnavailableSource(t *testing.T) {
 func TestInvalidInstallation(t *testing.T) {
 	loader := openTestLoader(t, t.TempDir())
 	release := releaseDir(t, loader.directory, "git")
-	writeFile(t, release, "extension.json", `{"id":"git","name":"git"}`)
+	writeFile(t, release, "package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"git"},"exports":"./main.ts"}`)
 
 	for _, directory := range []string{release, extensionDir(t, "git", "1.0.0")} {
 		if _, err := loader.Add(t.Context(), directory, Release); err == nil || len(loader.entries) != 0 {
@@ -346,7 +344,7 @@ func TestDuplicateSource(t *testing.T) {
 		id := addSource(t, loader, testCase.directory, testCase.source)
 		checkStatus(t, loader, id, testCase.source, true, false)
 		previousState := loader.entries[id].state
-		writeFile(t, testCase.duplicate, "main.lua", `error("unexpected execution")`)
+		writeFile(t, testCase.duplicate, "main.ts", `throw new Error("unexpected execution")`)
 
 		if _, err := loader.Add(t.Context(), testCase.duplicate, testCase.source); err == nil || !strings.Contains(err.Error(), "already") {
 			t.Fatalf("duplicate Add = %v", err)

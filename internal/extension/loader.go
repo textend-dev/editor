@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/textend-dev/editor/internal/lua"
 )
 
 // Package 保存一个来源的目录和最近一次通过校验的清单。
@@ -39,10 +37,15 @@ type Loader struct {
 	entries   map[string]*entry
 }
 
+// instance 由加载器在停用、重载或退出时释放。
+type instance interface {
+	Close()
+}
+
 // entry 将本次会话的运行结果与用户选择分开。
 type entry struct {
 	Installation
-	state        *lua.State
+	state        instance
 	hasLoadError bool
 }
 
@@ -294,9 +297,9 @@ func (current *entry) load(ctx context.Context, id string) error {
 	return current.start(ctx, root)
 }
 
-// start 将校验清单时打开的目录交给 Lua，启用失败和重载失败各自保留原启用状态。
+// start 将校验清单时打开的目录交给 TypeScript，启用失败和重载失败各自保留原启用状态。
 func (current *entry) start(ctx context.Context, root *os.Root) error {
-	state, err := lua.Load(ctx, root)
+	state, err := runBackground(ctx, root, current.origin(current.Source).Manifest)
 	current.hasLoadError = err != nil
 
 	if err != nil {
@@ -345,7 +348,11 @@ func openPackage(directory string, source Source, expectedID string) (*os.Root, 
 	}
 	if expectedID != "" && manifest.ID != expectedID {
 		root.Close()
-		return nil, Manifest{}, fmt.Errorf("%s: expected id %q, got %q", filepath.Join(directory, "extension.json"), expectedID, manifest.ID)
+		return nil, Manifest{}, fmt.Errorf("%s: expected id %q, got %q", filepath.Join(directory, "package.json"), expectedID, manifest.ID)
+	}
+	if err := manifest.checkEntry(root.FS()); err != nil {
+		root.Close()
+		return nil, Manifest{}, fmt.Errorf("extension %q: %w", directory, err)
 	}
 	return root, manifest, nil
 }

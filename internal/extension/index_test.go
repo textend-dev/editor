@@ -70,13 +70,13 @@ func TestMissingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := releaseDir(t, directory, "git")
-	writeFile(t, release, "main.lua", `error("unexpected execution")`)
+	writeFile(t, release, "main.ts", `throw new Error("unexpected execution")`)
 
 	if err := os.Mkdir(filepath.Join(directory, "tmp"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	wrong := releaseDir(t, directory, "wrong")
-	writeFile(t, wrong, "extension.json", `{"id":"other","name":"Other","version":"1.0.0"}`)
+	writeFile(t, wrong, "package.json", `{"name":"textend-extension-other","textend":{"id":"other","name":"Other"},"exports":"./main.ts","version":"1.0.0"}`)
 	loader := openTestLoader(t, directory)
 
 	if status := checkStatus(t, loader, "git", Release, false, false); status.Release.Version != "1.0.0" || len(loader.entries) != 1 {
@@ -144,7 +144,7 @@ func TestDisabledSwitchRestart(t *testing.T) {
 	if err := loader.Switch(ctx, id, Release); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, release, "main.lua", `error("disabled")`)
+	writeFile(t, release, "main.ts", `throw new Error("disabled")`)
 
 	if err := loader.Enable(ctx, id); err == nil {
 		t.Fatal("expected a failed enable")
@@ -152,8 +152,8 @@ func TestDisabledSwitchRestart(t *testing.T) {
 	checkStatus(t, loader, id, Release, false, true)
 	loader.Close()
 
-	writeFile(t, release, "extension.json", `{"id":"git","name":"Git","version":"1.2.0"}`)
-	writeFile(t, development, "extension.json", `{"id":"git","name":"Local"}`)
+	writeFile(t, release, "package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts","version":"1.2.0"}`)
+	writeFile(t, development, "package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"Local"},"exports":"./main.ts"}`)
 	status := checkStatus(t, openTestLoader(t, directory), id, Release, false, false)
 
 	if status.Release.Version != "1.2.0" || status.Development.Name != "Local" || status.Development.Directory != development {
@@ -205,7 +205,7 @@ func TestFailedSwitchRestart(t *testing.T) {
 	if err := loader.Switch(ctx, id, Release); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, development, "main.lua", `error("broken development")`)
+	writeFile(t, development, "main.ts", `throw new Error("broken development")`)
 
 	if err := loader.Switch(ctx, id, Development); err == nil {
 		t.Fatal("expected a failed switch")
@@ -295,7 +295,7 @@ func TestIndexWriteFailure(t *testing.T) {
 	}
 	status := checkStatus(t, loader, id, Development, true, false)
 
-	if _, err := os.Stat(filepath.Join(status.Release.Directory, "main.lua")); err != nil {
+	if _, err := os.Stat(filepath.Join(status.Release.Directory, "main.ts")); err != nil {
 		t.Fatal(err)
 	}
 

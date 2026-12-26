@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/textend-dev/editor/internal/lua"
+	"github.com/MoeForge/moejs"
 )
 
 // TestUnlinkWithRelease 解除关联只在开发版已启用时加载正式版，加载失败也不恢复关联。
@@ -39,7 +39,7 @@ func TestUnlinkWithRelease(t *testing.T) {
 				}
 			}
 			if !testCase.isEnabled || testCase.hasLoadError {
-				writeFile(t, release, "main.lua", `error("broken release")`)
+				writeFile(t, release, "main.ts", `throw new Error("broken release")`)
 			}
 			previousState := loader.entries[id].state
 
@@ -54,13 +54,13 @@ func TestUnlinkWithRelease(t *testing.T) {
 			if testCase.source == Release && loader.entries[id].state != previousState {
 				t.Fatal("unlink restarted the running release")
 			}
-			if testCase.source == Development && previousState != nil && *previousState != (lua.State{}) {
+			if testCase.source == Development && previousState != nil && previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
 				t.Fatal("unlink left the development instance running")
 			}
 			loader.Close()
 
 			if testCase.hasLoadError {
-				writeFile(t, release, "main.lua", "return {}")
+				writeFile(t, release, "main.ts", "export {}")
 			}
 			restored := checkStatus(t, openTestLoader(t, directory), id, Release, testCase.isEnabled, false)
 
@@ -82,7 +82,7 @@ func TestUnlinkDevelopmentOnly(t *testing.T) {
 	if err := loader.Unlink(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || *previousState != (lua.State{}) {
+	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
 		t.Fatal("unlink retained the development extension")
 	}
 	loader.Close()
@@ -90,7 +90,7 @@ func TestUnlinkDevelopmentOnly(t *testing.T) {
 	if _, ok := openTestLoader(t, directory).Status(id); ok {
 		t.Fatal("unlinked extension returned after restart")
 	}
-	if _, err := os.Stat(filepath.Join(source, "main.lua")); err != nil {
+	if _, err := os.Stat(filepath.Join(source, "main.ts")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -117,13 +117,13 @@ func TestUninstallBothSources(t *testing.T) {
 	if err := loader.Uninstall(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || *previousState != (lua.State{}) {
+	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
 		t.Fatal("uninstall retained the extension")
 	}
 	if _, err := os.Stat(release); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("release directory after uninstall: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(source, "main.lua")); err != nil {
+	if _, err := os.Stat(filepath.Join(source, "main.ts")); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(config, "git.json")); err != nil || string(data) != settings {
@@ -149,7 +149,7 @@ func TestUninstallRelease(t *testing.T) {
 	if err := loader.Uninstall(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loader.Status(id); ok || *previousState != (lua.State{}) {
+	if _, ok := loader.Status(id); ok || previousState.(*background).loop.RunOnLoop(func(*moejs.Runtime) {}) {
 		t.Fatal("uninstall retained the release")
 	}
 	index, err := readIndex(filepath.Join(directory, indexFile))

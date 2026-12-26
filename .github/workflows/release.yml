@@ -30,9 +30,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
 
       - name: Install NSIS
         if: startsWith(matrix.platform, 'windows/')
@@ -45,35 +42,17 @@ jobs:
       - name: Build package
         run: bun --no-install scripts/build.ts "${{ matrix.platform }}" -version "$GITHUB_REF_NAME"
 
-      - name: Check bundled Lua runtime
+      - name: Test the extension loader
+        if: matrix.platform == 'linux/amd64'
         env:
-          TARGET: ${{ matrix.platform }}
           CGO_ENABLED: '0'
-        run: |
-          resource_directory="build/${TARGET/\//-}"
+        run: go test -count=1 -timeout 30s ./internal/extension
 
-          case "$TARGET" in
-            darwin/*)
-              resource_directory="$resource_directory/Textend.app/Contents/Resources"
-              library="$resource_directory/libtextendlua.dylib"
-              # 签名通过仍可能损坏 Mach-O 头，确认签名后能读取入口符号。
-              nm -gU "$library" | grep ' _textend_run$'
-              ;;
-            windows/*) library="$resource_directory/textendlua.dll" ;;
-            linux/*) library="$resource_directory/libtextendlua.so" ;;
-          esac
-          test -s "$library"
-          cmp resources/Lua-LICENSE.txt "$resource_directory/Lua-LICENSE.txt"
-
-          if [[ "$TARGET" == "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" ]]; then
-            MYGO_NATIVE_TEXTENDLUA="$PWD/$library" go test -count=1 -timeout 30s ./internal/lua
-          fi
-
-      # 固定 Release 附件名，供 latest/download 链接跨版本复用。
+      # latest/download 链接依赖固定的附件名。
       - name: Set download filename
         run: mv build/*/${{ matrix.package }} "build/${{ matrix.asset }}"
 
-      # 使用 ZIP 在任务之间传递安装包，允许重新运行时覆盖。https://github.com/actions/upload-artifact/issues/769
+      # 关闭 ZIP 打包会导致重跑时无法覆盖同名附件。https://github.com/actions/upload-artifact/issues/769
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}

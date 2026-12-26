@@ -41,7 +41,7 @@ func (loader *Loader) Install(ctx context.Context, archive io.Reader, listing *M
 		return "", fmt.Errorf("unpack extension: %w", err)
 	}
 
-	// 用相对目录句柄跨越重命名，清单和 Lua 入口始终来自同一个目录。
+	// 用相对目录句柄跨越重命名，清单和 TypeScript 入口始终来自同一个目录。
 	root, err := directory.OpenRoot(source)
 
 	if err != nil {
@@ -70,7 +70,7 @@ func (loader *Loader) Install(ctx context.Context, archive io.Reader, listing *M
 	return id, err
 }
 
-// readRelease 在移入安装目录前核对清单和入口，Lua 执行结果只影响启用状态。
+// readRelease 在移入安装目录前核对清单和入口，TypeScript 执行结果只影响启用状态。
 func readRelease(root *os.Root, listing *Manifest) (Manifest, error) {
 	manifest, err := ReadManifest(root.FS(), Release)
 
@@ -80,18 +80,13 @@ func readRelease(root *os.Root, listing *Manifest) (Manifest, error) {
 	if listing != nil && (manifest.ID != listing.ID || manifest.Version != listing.Version) {
 		return Manifest{}, fmt.Errorf("expected extension %q %s, got %q %s", listing.ID, listing.Version, manifest.ID, manifest.Version)
 	}
-	info, err := root.Stat("main.lua")
-
-	if err != nil {
+	if err := manifest.checkEntry(root.FS()); err != nil {
 		return Manifest{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return Manifest{}, errors.New("main.lua must be a regular file")
 	}
 	return manifest, nil
 }
 
-// unpack 只解开一层 GitHub 源码目录。普通本地归档也可直接在根目录提供清单。
+// unpack 只解开一层 npm 包目录。普通本地归档也可直接在根目录提供清单。
 func unpack(ctx context.Context, archive io.Reader, directory *os.Root, staging string) (string, error) {
 	root, err := directory.OpenRoot(staging)
 

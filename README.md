@@ -71,7 +71,6 @@ On macOS, `Mod` means `Cmd`. On Windows and Linux, `Mod` means `Ctrl`.
 ## Development and build
 
 - [Go](https://go.dev/) 1.27.4+
-- [Zig](https://ziglang.org/download/) 0.16.0 (to build the bundled Lua runtime)
 - [Bun](https://bun.com/) 1.4.4+ (only required for builds)
 - Xcode 26+ (only for compiling the Icon Composer app icon on macOS)
 

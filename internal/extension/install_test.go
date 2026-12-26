@@ -47,17 +47,16 @@ func extensionArchive(t *testing.T, entries ...archiveEntry) []byte {
 	return data.Bytes()
 }
 
-const releaseJSON = `{"id":"git","name":"Git","version":"1.2.3"}`
+const releaseJSON = `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts","version":"1.2.3"}`
 
-// TestInstallGitHubArchive 市场响应和离线下载文件共用安装器，仓库名和标签不决定扩展身份。
-func TestInstallGitHubArchive(t *testing.T) {
+// TestInstallPackageArchive 市场响应和离线下载文件共用安装器，包目录不决定扩展身份。
+func TestInstallPackageArchive(t *testing.T) {
 	data := extensionArchive(t,
 		archiveEntry{"pax_global_header", "", tar.TypeXGlobalHeader},
-		archiveEntry{"owner-repo-abc123/", "", tar.TypeDir},
-		archiveEntry{"owner-repo-abc123/extension.json", releaseJSON, tar.TypeReg},
-		archiveEntry{"owner-repo-abc123/icon.brand", `<svg viewBox="0 0 24 24"/>`, tar.TypeReg},
-		archiveEntry{"owner-repo-abc123/main.lua", `assert(require("src.util") == 42)`, tar.TypeReg},
-		archiveEntry{"owner-repo-abc123/src/util.lua", "return 42", tar.TypeReg},
+		archiveEntry{"package/", "", tar.TypeDir},
+		archiveEntry{"package/package.json", releaseJSON, tar.TypeReg},
+		archiveEntry{"package/main.ts", `import { value } from "./src/util.ts"; if (value !== 42) throw new Error("missing util")`, tar.TypeReg},
+		archiveEntry{"package/src/util.ts", "export const value = 42", tar.TypeReg},
 	)
 	path := filepath.Join(t.TempDir(), "source.tar.gz")
 
@@ -85,14 +84,12 @@ func TestInstallGitHubArchive(t *testing.T) {
 			id, err := loader.Install(t.Context(), source.stream, source.listing)
 
 			if err != nil {
-				if strings.Contains(err.Error(), "mygo native build") {
-					t.Skip(err)
-				}
+
 				t.Fatal(err)
 			}
 			status := checkStatus(t, loader, id, Release, true, false)
 
-			if id != "git" || status.Release.Version != "1.2.3" || status.Release.Directory != filepath.Join(directory, id) || status.ReadIcon() == nil {
+			if id != "git" || status.Release.Version != "1.2.3" || status.Release.Directory != filepath.Join(directory, id) {
 				t.Fatalf("installed = %+v", status)
 			}
 			state := loader.entries[id].state
@@ -121,8 +118,8 @@ func TestInstallAlongsideDevelopment(t *testing.T) {
 	state := loader.entries[id].state
 	data := extensionArchive(t,
 		archiveEntry{"./", "", tar.TypeDir},
-		archiveEntry{"./extension.json", releaseJSON, tar.TypeReg},
-		archiveEntry{"./main.lua", `error("broken release")`, tar.TypeReg},
+		archiveEntry{"./package.json", releaseJSON, tar.TypeReg},
+		archiveEntry{"./main.ts", `throw new Error("broken release")`, tar.TypeReg},
 	)
 	installed, err := loader.Install(t.Context(), bytes.NewReader(data), nil)
 
@@ -147,14 +144,11 @@ func TestInstallFailedEnable(t *testing.T) {
 	directory := t.TempDir()
 	loader := openTestLoader(t, directory)
 	data := extensionArchive(t,
-		archiveEntry{"extension.json", releaseJSON, tar.TypeReg},
-		archiveEntry{"main.lua", `error("entry failed")`, tar.TypeReg},
+		archiveEntry{"package.json", releaseJSON, tar.TypeReg},
+		archiveEntry{"main.ts", `throw new Error("entry failed")`, tar.TypeReg},
 	)
 	id, err := loader.Install(t.Context(), bytes.NewReader(data), nil)
 
-	if err != nil && strings.Contains(err.Error(), "mygo native build") {
-		t.Skip(err)
-	}
 	if id != "git" || err == nil || !strings.Contains(err.Error(), "entry failed") || strings.Contains(err.Error(), ".install-") {
 		t.Fatalf("install = %q, %v", id, err)
 	}
@@ -165,8 +159,8 @@ func TestInstallFailedEnable(t *testing.T) {
 
 // TestInstallRejectsArchive 结构、版本或归档校验失败均不执行入口，不留下目录和索引。
 func TestInstallRejectsArchive(t *testing.T) {
-	manifest := archiveEntry{"extension.json", releaseJSON, tar.TypeReg}
-	main := archiveEntry{"main.lua", "return {}", tar.TypeReg}
+	manifest := archiveEntry{"package.json", releaseJSON, tar.TypeReg}
+	main := archiveEntry{"main.ts", "export {}", tar.TypeReg}
 	valid := extensionArchive(t, manifest, main)
 	damaged := bytes.Clone(valid)
 	damaged[len(damaged)-8] ^= 1
@@ -183,10 +177,10 @@ func TestInstallRejectsArchive(t *testing.T) {
 		{"wrong version", valid, &Manifest{ID: "git", Version: "2.0.0"}},
 		{"no manifest", extensionArchive(t, main), nil},
 		{"no entry", extensionArchive(t, manifest), nil},
-		{"invalid version", extensionArchive(t, archiveEntry{"extension.json", `{"id":"git","name":"Git"}`, tar.TypeReg}, main), nil},
+		{"invalid version", extensionArchive(t, archiveEntry{"package.json", `{"name":"textend-extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`, tar.TypeReg}, main), nil},
 		{"duplicate", extensionArchive(t, manifest, main, main), nil},
-		{"multiple roots", extensionArchive(t, archiveEntry{"a/extension.json", releaseJSON, tar.TypeReg}, archiveEntry{"a/main.lua", "", tar.TypeReg}, archiveEntry{"b/file", "", tar.TypeReg}), nil},
-		{"nested", extensionArchive(t, archiveEntry{"a/b/extension.json", releaseJSON, tar.TypeReg}, archiveEntry{"a/b/main.lua", "", tar.TypeReg}), nil},
+		{"multiple roots", extensionArchive(t, archiveEntry{"a/package.json", releaseJSON, tar.TypeReg}, archiveEntry{"a/main.ts", "", tar.TypeReg}, archiveEntry{"b/file", "", tar.TypeReg}), nil},
+		{"nested", extensionArchive(t, archiveEntry{"a/b/package.json", releaseJSON, tar.TypeReg}, archiveEntry{"a/b/main.ts", "", tar.TypeReg}), nil},
 		{"escape", extensionArchive(t, manifest, main, archiveEntry{"../outside", "", tar.TypeReg}), nil},
 		{"windows path", extensionArchive(t, manifest, main, archiveEntry{`..\outside`, "", tar.TypeReg}), nil},
 		{"symlink", extensionArchive(t, manifest, main, archiveEntry{"link", "", tar.TypeSymlink}), nil},
@@ -212,8 +206,8 @@ func TestInstallRollback(t *testing.T) {
 	directory := t.TempDir()
 	loader := openTestLoader(t, directory)
 	data := extensionArchive(t,
-		archiveEntry{"extension.json", releaseJSON, tar.TypeReg},
-		archiveEntry{"main.lua", "return {}", tar.TypeReg},
+		archiveEntry{"package.json", releaseJSON, tar.TypeReg},
+		archiveEntry{"main.ts", "export {}", tar.TypeReg},
 	)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

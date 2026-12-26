@@ -22,7 +22,7 @@ type indexEntry struct {
 	DevelopmentDirectory string
 }
 
-// Open 从本地索引和清单恢复安装记录，不执行 Lua。索引损坏时保留原文件并返回 nil。
+// Open 从本地索引和清单恢复安装记录，不执行 TypeScript。索引损坏时保留原文件并返回 nil。
 func Open(directory string) (*Loader, error) {
 	if directory == "" {
 		return nil, errors.New("open extensions: missing directory")

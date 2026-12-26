@@ -71,7 +71,6 @@ curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/i
 ## 开发与构建
 
 - [Go](https://go.dev/) 1.27.4+
-- [Zig](https://ziglang.org/download/) 0.16.0（用于编译随应用分发的 Lua 运行时）
 - [Bun](https://bun.com/) 1.4.4+（仅构建时需要）
 - Xcode 26+（仅用于在 macOS 上编译 Icon Composer 图标）
 

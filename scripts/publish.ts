@@ -9,7 +9,7 @@ if (!tag) {
 $.cwd(root);
 await publish(tag);
 
-// 首次创建时核对标签，重跑只续传草稿，已经发布的版本保持原样。
+// 只有草稿允许重传附件，已发布的版本保持不变。
 async function publish(tag: string) {
   const release = await findRelease(tag);
 
@@ -30,7 +30,6 @@ async function publish(tag: string) {
   await $`gh release edit ${tag} --draft=false`;
 }
 
-// 仓库由 GitHub CLI 从 GH_REPO 解析。
 async function findRelease(tag: string): Promise<{ isDraft: boolean } | null> {
   const fields = [
     '-Fquery=@scripts/release.graphql',
