@@ -92,12 +92,34 @@ func serverResponse(mode, method string) (string, error) {
 	switch method {
 	case "initialize":
 		if mode == "outline" {
-			return `{"capabilities":{"textDocumentSync":{"openClose":true,"change":2,"save":{"includeText":true}}}}`, nil
+			return `{"capabilities":{"textDocumentSync":{"openClose":true,"change":2,"save":{"includeText":true}},
+				"documentFormattingProvider":true,
+				"semanticTokensProvider":{"legend":{"tokenTypes":["function"]},"full":true},
+				"foldingRangeProvider":true}}`, nil
 		}
 		if mode == "initErr" {
 			return "", errors.New("initialization failed")
 		}
-		return fmt.Sprintf(`{"serverInfo":{"name":%q},"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true}}}`, mode), nil
+		return fmt.Sprintf(`{"serverInfo":{"name":%q},"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},"completionProvider":{},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true}}`, mode), nil
+	case "textDocument/semanticTokens/full":
+		return `{"data":[0,0,1,0,0]}`, nil
+	case "textDocument/foldingRange":
+		return `[{"startLine":0,"endLine":1}]`, nil
+	case "textDocument/completion":
+		if mode == "suffix" {
+			return `[{"label":"suffix","textEdit":{"newText":"uffix","range":{"start":{"line":0,"character":1},"end":{"line":0,"character":1}}}}]`, nil
+		}
+		return fmt.Sprintf(`[{"label":%q}]`, mode), nil
+	case "textDocument/formatting":
+		return fmt.Sprintf(`[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":%q}]`, mode), nil
+	case "textDocument/hover":
+		if mode == "second" {
+			return `{"contents":"second"}`, nil
+		}
+	case "textDocument/definition":
+		if mode == "second" {
+			return `{"uri":"file:///second","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}}}`, nil
+		}
 	}
 	return "null", nil
 }

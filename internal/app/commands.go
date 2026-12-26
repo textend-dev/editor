@@ -66,6 +66,8 @@ type paletteContext struct {
 	split               *split
 	hasDocument         bool
 	hasEditableDocument bool
+	isFormatAvailable   bool
+	serverCount         int
 	hasDiskPath         bool
 	isSaveAsAvailable   bool
 	encoding            string
@@ -88,9 +90,11 @@ func (app *App) paletteContext() paletteContext {
 	}
 	if doc != nil {
 		state.hasEditableDocument = !doc.Editor.ReadOnly
+		state.isFormatAvailable = app.activeBinding().CanFormat()
+		state.serverCount = len(app.documentServers())
 		state.isSaveAsAvailable = doc.CanSaveAs()
 		state.lineEnding = text.LineEndingLabel(doc.Editor.Buffer)
-		state.language = doc.Editor.Buffer.Language()
+		state.language = item.content.(*textPage).language()
 	}
 	return state
 }
@@ -176,6 +180,40 @@ func (app *App) eolArgs(current string) []paletteItem {
 	return items
 }
 
+// restartServerCommand 只有多个连接才需要选择，重名的服务器用设置项区分。
+func (app *App) restartServerCommand(count int) commandSpec {
+	command := commandSpec{
+		Name:      "restart-language-server",
+		Doc:       locales.CommandRestartLanguageServer(),
+		IsEnabled: count > 0,
+	}
+
+	if count == 1 {
+		command.Run = func(*mygo.Window) error {
+			app.documentServers()[0].Restart()
+			return nil
+		}
+	} else if count > 1 {
+		command.Args = func() []paletteItem {
+			app.window.revision.Get()
+			servers := app.documentServers()
+			items := make([]paletteItem, 0, len(servers))
+
+			for _, server := range servers {
+				items = append(items, paletteItem{
+					Label: serverLabel(server, servers),
+					Run: func(*mygo.Window) error {
+						server.Restart()
+						return nil
+					},
+				})
+			}
+			return items
+		}
+	}
+	return command
+}
+
 // commandSpecs 返回按字母顺序排列的命令定义。
 func (app *App) commandSpecs(state paletteContext) []commandSpec {
 	return []commandSpec{
@@ -230,6 +268,15 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			Doc:       locales.CommandFind(ui.ShortcutText(ui.Cmd, ui.KeyF)),
 			IsEnabled: state.hasDocument,
 			Run:       app.runEditorCommand(editor.Find),
+		},
+		{
+			Name:      "format-document",
+			Doc:       locales.CommandFormatDocument(),
+			IsEnabled: state.isFormatAvailable,
+			Run: func(*mygo.Window) error {
+				app.activeBinding().Format()
+				return nil
+			},
 		},
 		{
 			Name:      "language",
@@ -288,6 +335,7 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			IsEnabled: state.hasEditableDocument,
 			Run:       app.runEditorCommand(editor.FindReplace),
 		},
+		app.restartServerCommand(state.serverCount),
 		{
 			Name:      "save",
 			Doc:       locales.CommandSave(ui.ShortcutText(ui.Cmd, ui.KeyS)),

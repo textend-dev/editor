@@ -1,11 +1,16 @@
 package language
 
 import (
+	"context"
+	"errors"
+	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/go-json-experiment/json"
+	"go.lsp.dev/jsonrpc2"
 )
 
 // TestPosition 验证多字节字符、代理对、换行和文末的位置换算。
@@ -21,6 +26,155 @@ func TestPosition(t *testing.T) {
 	}
 	if offsetAt(snapshot, position{0, 2}) != 3 || offsetAt(snapshot, position{0, 90}) != 8 || offsetAt(snapshot, position{3, 0}) != snapshot.Len() {
 		t.Error("position was not clamped at the surrogate, line or document boundary")
+	}
+}
+
+const (
+	documentJSON = `{"textDocument":{"uri":"file:///src"}}`
+	cursorJSON   = `{"textDocument":{"uri":"file:///src"},"position":{"line":1,"character":5}}`
+)
+
+// featureRequest 用实际 JSON-RPC 编解码检查请求参数和服务器回复的各种结构。
+func featureRequest(t *testing.T, method, params, result string) request {
+	t.Helper()
+	left, right := jsonrpc2.NewChannelStreamPair(1)
+	client, server := jsonrpc2.NewConn(left), jsonrpc2.NewConn(right)
+	client.Go(t.Context(), nil)
+	server.Go(t.Context(), func(_ context.Context, input *jsonrpc2.Request) (any, error) {
+		if input.Method() != "textDocument/"+method || string(input.Params()) != params {
+			t.Errorf("unexpected request %s %s", input.Method(), input.Params())
+		}
+		return jsonrpc2.RawMessage(result), nil
+	})
+	t.Cleanup(func() {
+		client.Close()
+		server.Close()
+	})
+	return request{
+		source: &process{ctx: t.Context(), conn: client},
+		uri:    "file:///src", snapshot: editor.NewBuffer("a\n中🙂re\nb\nc").Snapshot(),
+	}
+}
+
+// TestStopDuringQuery 进程停止时，不等服务器回复就能继续查询下一台。
+func TestStopDuringQuery(t *testing.T) {
+	left, right := jsonrpc2.NewChannelStreamPair(1)
+	client := jsonrpc2.NewConn(left)
+	client.Go(t.Context(), nil)
+	defer client.Close()
+	defer right.Close()
+	server, stop := context.WithCancel(t.Context())
+	defer stop()
+	query := request{source: &process{ctx: server, conn: client}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- query.call(ctx, "textDocument/hover", nil, nil) }()
+
+	if _, _, err := right.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if err := <-done; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		t.Fatalf("请求返回 %v，文档请求状态 %v", err, ctx.Err())
+	}
+}
+
+// TestCompletion 同时覆盖 clangd 返回的列表格式、片段和 MyGo 无法完整应用的编辑。
+func TestCompletion(t *testing.T) {
+	input := editor.CompletionRequest{Offset: len("a\n中🙂re"), Prefix: "re"}
+	query := featureRequest(t, "completion", cursorJSON, `{"isIncomplete":false,"items":[
+		{"label":" return","kind":14,"insertText":"bad","filterText":"return",
+		 "textEdit":{"newText":"return","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":5}}}},
+		{"label":"read","kind":3,"insertText":"read($1)","insertTextFormat":2,"documentation":{"kind":"plaintext","value":"read file"}},
+		{"label":"requires import","additionalTextEdits":[{"newText":"import x"}]},
+		{"label":"different start","textEdit":{"newText":"x","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":5}}}},
+		{"label":"different end","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":6}}}}
+	]}`)
+	start, items, err := query.completion(t.Context(), input)
+
+	if err != nil || start != len("a\n中🙂") || len(items) != 2 {
+		t.Fatalf("start %d, items %+v, error %v", start, items, err)
+	}
+	if items[0].Kind != editor.CompletionKeyword || items[0].FilterText != "return" || items[0].Insert != "return" ||
+		items[1].Kind != editor.CompletionFunction || items[1].Documentation != "read file" || items[1].Snippet == nil || items[1].Snippet.Text() != "read()" {
+		t.Errorf("unexpected completions %+v", items)
+	}
+	query = featureRequest(t, "completion", cursorJSON, `[{"label":"read","documentation":"file"}]`)
+	start, items, err = query.completion(t.Context(), input)
+
+	if err != nil || start != len("a\n中🙂") || len(items) != 1 || items[0].Insert != "read" || items[0].Documentation != "file" {
+		t.Errorf("array response: start %d, items %+v, error %v", start, items, err)
+	}
+}
+
+// TestHoverAndDefinition 验证提示范围和跨文档跳转使用各自的正文。
+func TestHoverAndDefinition(t *testing.T) {
+	offset := len("a\n中🙂re")
+	query := featureRequest(t, "hover", cursorJSON, `{"contents":[{"language":"go","value":"func read()"},"help"],
+		"range":{"start":{"line":1,"character":3},"end":{"line":1,"character":5}}}`)
+	start, end, text, err := query.hover(t.Context(), offset)
+
+	if err != nil || start != offset-2 || end != offset || text != "func read()\n\nhelp" {
+		t.Errorf("hover [%d,%d) %q: %v", start, end, text, err)
+	}
+
+	for _, result := range []string{
+		`{"uri":"file:///def","range":{"start":{"line":0,"character":2}}}`,
+		`[{"uri":"file:///def","range":{"start":{"line":0,"character":2}}},{"uri":"file:///other"}]`,
+		`[{"targetUri":"file:///def","targetRange":{"start":{"line":0,"character":0}},"targetSelectionRange":{"start":{"line":0,"character":2}}}]`,
+	} {
+		query = featureRequest(t, "definition", cursorJSON, result)
+		target, err := query.definition(t.Context(), offset)
+
+		if err != nil || target.URI != "file:///def" || target.Offset(editor.NewBuffer("🙂read").Snapshot()) != 4 {
+			t.Errorf("definition %+v: %v", target, err)
+		}
+	}
+}
+
+// TestFormat 验证服务器的多个替换可一次撤销，修改位置使用编辑前的 UTF-16 坐标。
+func TestFormat(t *testing.T) {
+	query := featureRequest(t, "formatting", `{"textDocument":{"uri":"file:///src"},"options":{"tabSize":4,"insertSpaces":false}}`, `[
+		{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"first"},
+		{"range":{"start":{"line":1,"character":3},"end":{"line":1,"character":5}},"newText":"read"}
+	]`)
+	edits, err := query.format(t.Context(), 4, false)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffer := editor.NewBuffer(query.snapshot.String())
+	buffer.Edit(edits...)
+
+	if buffer.String() != "first\n中🙂read\nb\nc" || !buffer.Undo() || buffer.String() != query.snapshot.String() {
+		t.Fatalf("invalid formatting or undo: %+v", edits)
+	}
+}
+
+// TestTokenAndFoldRanges 验证未知标记仍参与位置累加，折叠只保留文档内有效的多行范围。
+func TestTokenAndFoldRanges(t *testing.T) {
+	query := featureRequest(t, "semanticTokens/full", documentJSON, `{"data":[
+		0,0,1,0,0, 1,1,2,1,0, 0,2,2,2,0, 1,0,1,99,0, 1,0,1,0,0
+	]}`)
+	tokens, err := query.tokens(t.Context(), []string{"type", "unknown", "method"})
+	want := []editor.SemanticToken{
+		{Start: 0, End: 1, Kind: editor.TokenType},
+		{Start: 9, End: 11, Kind: editor.TokenFunction},
+		{Start: 14, End: 15, Kind: editor.TokenType},
+	}
+
+	if err != nil || !slices.Equal(tokens, want) {
+		t.Errorf("tokens %+v, want %+v: %v", tokens, want, err)
+	}
+	query = featureRequest(t, "foldingRange", documentJSON, `[
+		{"startLine":0,"endLine":3},{"startLine":0,"endLine":1},{"startLine":1,"endLine":2},
+		{"startLine":2,"endLine":2},{"startLine":3,"endLine":4}
+	]`)
+	ranges, err := query.folds(t.Context())
+
+	if err != nil || !maps.Equal(ranges, map[int]int{0: 3, 1: 2}) {
+		t.Errorf("folds %v: %v", ranges, err)
 	}
 }
 

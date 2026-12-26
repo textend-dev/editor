@@ -88,7 +88,7 @@ func TestServerDocumentLifecycle(t *testing.T) {
 	app.selectLanguage(modeKey{extensionID: "alpha", modeID: "source"})
 	first.doc.Editor.Insert("draft")
 
-	if first.doc.Editor.Buffer.Language() == nil || first.binding != nil {
+	if first.language() == nil || first.binding != nil {
 		t.Fatal("手选语言的无路径文档不应连接服务器")
 	}
 	directory := t.TempDir()

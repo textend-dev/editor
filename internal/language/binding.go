@@ -1,6 +1,7 @@
 package language
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -10,16 +11,21 @@ import (
 
 // Binding 随文档保留，控件卸载后仍同步后台标签的内容。
 type Binding struct {
-	services    *Services
-	state       *editor.State
-	buffer      *editor.Buffer
-	uri         string
-	modeID      string
-	connections []*Connection
-	off         func()
-	reports     map[*Connection][]editor.Diagnostic
-	edited      time.Time
-	showLater   *time.Timer
+	services                *Services
+	state                   *editor.State
+	buffer                  *editor.Buffer
+	uri                     string
+	modeID                  string
+	connections             []*Connection
+	off                     func()
+	pending                 map[string]context.CancelFunc
+	completions             []completionBatch
+	completionMenu          *editor.CompletionMenu
+	reports                 map[*Connection][]editor.Diagnostic
+	edited                  time.Time
+	showLater               *time.Timer
+	folding                 folding
+	tokenSource, foldSource *process
 }
 
 // Bind 只关联当前模式的已配置服务器。路径或模式改变时，先找出可继续使用的进程再切换订阅。
@@ -45,8 +51,8 @@ func (services *Services) Bind(doc *Binding, state *editor.State, path, owner st
 	}
 	uri := fileURI(path)
 
-	// 同一 ID 重载后规则实例会变。
-	if doc != nil && doc.buffer == state.Buffer && doc.uri == uri && doc.modeID == mode.ID && doc.buffer.Language() == mode.Language {
+	// 同一 ID 重载后规则实例会变，切换折叠来源则仍使用原注册实例。
+	if doc != nil && doc.buffer == state.Buffer && doc.uri == uri && doc.modeID == mode.ID && doc.Language() == mode.Language {
 		if !slices.Equal(doc.connections, connections) {
 			for _, connection := range doc.connections {
 				if !slices.Contains(connections, connection) {
@@ -64,7 +70,7 @@ func (services *Services) Bind(doc *Binding, state *editor.State, path, owner st
 	}
 	doc = &Binding{
 		services: services, state: state, buffer: state.Buffer, uri: uri, modeID: mode.ID,
-		reports: make(map[*Connection][]editor.Diagnostic),
+		pending: make(map[string]context.CancelFunc), reports: make(map[*Connection][]editor.Diagnostic),
 	}
 	doc.off = state.Buffer.OnEdit(doc.changed)
 	doc.attach(connections)
@@ -81,6 +87,7 @@ func (doc *Binding) attach(connections []*Connection) {
 			doc.open(connection)
 		}
 	}
+	doc.refresh()
 }
 
 // Connections 保留注册顺序，包括正在启动和可手动重试的连接。
@@ -90,6 +97,9 @@ func (doc *Binding) Connections() []*Connection {
 	}
 	return doc.connections
 }
+
+// Language 返回原始模式，屏蔽折叠来源切换对语言选择菜单的影响。
+func (doc *Binding) Language() *editor.Language { return doc.folding.language(doc.state) }
 
 // Close 取消订阅。没有语言服务的文档不需要清理。
 func (doc *Binding) Close() {
@@ -102,6 +112,7 @@ func (doc *Binding) Close() {
 func (doc *Binding) detach(keepAlive []*Connection) {
 	doc.off()
 	doc.off = nil
+	doc.cancelQueries()
 
 	for _, connection := range doc.connections {
 		doc.leave(connection, slices.Contains(keepAlive, connection))
@@ -109,6 +120,8 @@ func (doc *Binding) detach(keepAlive []*Connection) {
 	doc.connections = nil
 	clear(doc.reports)
 	doc.showDiagnostics()
+	doc.refresh()
+	doc.folding.close(doc.state)
 }
 
 // leave 切换路径或模式时，可以继续复用同一项目的连接。
@@ -146,6 +159,7 @@ func (doc *Binding) open(connection *Connection) {
 
 // changed 同一批编辑按旧文档的偏移倒序发送，避免前一次替换改变后续位置。
 func (doc *Binding) changed(old, current editor.Snapshot, changes []editor.Change) {
+	doc.folding.edit(old, current, changes)
 	doc.edited = time.Now()
 
 	for _, connection := range doc.connections {
@@ -174,6 +188,8 @@ func (doc *Binding) changed(old, current editor.Snapshot, changes []editor.Chang
 		clear(doc.reports)
 		doc.showDiagnostics()
 	}
+	doc.cancelQueries()
+	doc.refreshRanges(true)
 }
 
 // Saved 使用实际写入磁盘的快照，保存期间继续输入的内容仍由 didChange 同步。

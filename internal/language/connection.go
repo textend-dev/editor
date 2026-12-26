@@ -14,6 +14,7 @@ import (
 type Services struct {
 	Dispatch    func(func())
 	Changed     func()
+	Definition  func(Location)
 	connections map[connectionKey]*Connection
 	workers     sync.WaitGroup
 }
@@ -103,9 +104,10 @@ func (connection *Connection) start() {
 }
 
 // connected 就绪后先同步启动期间变化的配置，再打开文档的最新正文。
-func (connection *Connection) connected(name string, initialTrace string) {
+func (connection *Connection) connected(name string, caps capabilities, initialTrace string) {
 	proc := connection.process
 	proc.isReady = true
+	proc.caps = caps
 
 	if name != "" {
 		connection.name = name
@@ -122,6 +124,7 @@ func (connection *Connection) connected(name string, initialTrace string) {
 	}
 	for _, doc := range connection.documents {
 		doc.open(connection)
+		doc.refresh()
 	}
 	connection.services.Changed()
 }
@@ -156,6 +159,7 @@ func (connection *Connection) disconnected(isInitialized bool, err error) {
 func (connection *Connection) withdraw() {
 	for _, doc := range connection.documents {
 		doc.clearDiagnostics(connection)
+		doc.refresh()
 	}
 }
 
@@ -201,6 +205,15 @@ func (connection *Connection) update(config Config) {
 
 	if !reflect.DeepEqual(config.Settings, old.Settings) {
 		connection.configure()
+
+		for _, doc := range connection.documents {
+			if doc.tokenSource == proc {
+				doc.ranges("semanticTokens", proc)
+			}
+			if doc.foldSource == proc {
+				doc.ranges("foldingRange", proc)
+			}
+		}
 	}
 	if !reflect.DeepEqual(config.Diagnostics, old.Diagnostics) {
 		for _, doc := range connection.documents {

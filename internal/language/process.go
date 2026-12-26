@@ -31,6 +31,7 @@ type process struct {
 	done     chan struct{}
 	conn     jsonrpc2.Conn
 	settings atomic.Pointer[Config]
+	caps     capabilities
 	sync     syncOptions
 	isReady  bool
 	sent     chan struct{}
@@ -74,7 +75,7 @@ func (connection *Connection) run(proc *process, config Config) (bool, error) {
 	}
 	connection.services.Dispatch(func() {
 		if connection.process == proc {
-			connection.connected(name, config.Trace)
+			connection.connected(name, caps, config.Trace)
 		}
 	})
 
@@ -144,7 +145,7 @@ func (connection *Connection) initialize(proc *process, trace string) (string, c
 	return response.Info.Name, response.Capabilities, proc.conn.Notify(proc.ctx, "initialized", struct{}{})
 }
 
-// send 让同一进程按编辑顺序写通知。
+// send 让同一进程按编辑顺序写通知。依赖该版本的查询只等待此前的通知，不互相等待。
 func (proc *process) send(method string, params func() any) {
 	previous := proc.sent
 	sent := make(chan struct{})

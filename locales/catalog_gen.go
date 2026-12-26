@@ -128,6 +128,18 @@ func (msgs Messages) CommandFind(shortcut string) string {
 	return Catalog.Format(msgs.locale, "commandFind", map[string]any{"shortcut": shortcut})
 }
 
+// CommandFormatDocument says "Format the active document."
+// in the language the app shows.
+func CommandFormatDocument() string {
+	return Catalog.Say("commandFormatDocument", nil)
+}
+
+// CommandFormatDocument says "Format the active document."
+// in the language of msgs.
+func (msgs Messages) CommandFormatDocument() string {
+	return Catalog.Format(msgs.locale, "commandFormatDocument", nil)
+}
+
 // CommandLanguage says "Change the language mode of the active document (current: {language})."
 // in the language the app shows.
 func CommandLanguage(language string) string {
@@ -234,6 +246,18 @@ func CommandReplace(shortcut string) string {
 // in the language of msgs.
 func (msgs Messages) CommandReplace(shortcut string) string {
 	return Catalog.Format(msgs.locale, "commandReplace", map[string]any{"shortcut": shortcut})
+}
+
+// CommandRestartLanguageServer says "Restart a language server for the active document."
+// in the language the app shows.
+func CommandRestartLanguageServer() string {
+	return Catalog.Say("commandRestartLanguageServer", nil)
+}
+
+// CommandRestartLanguageServer says "Restart a language server for the active document."
+// in the language of msgs.
+func (msgs Messages) CommandRestartLanguageServer() string {
+	return Catalog.Format(msgs.locale, "commandRestartLanguageServer", nil)
 }
 
 // CommandSave says "Save the active file to disk ({shortcut})."
@@ -1698,6 +1722,126 @@ func PickerSearchEncodings() string {
 // in the language of msgs.
 func (msgs Messages) PickerSearchEncodings() string {
 	return Catalog.Format(msgs.locale, "pickerSearchEncodings", nil)
+}
+
+// ServerCrashLimit says "Crashed 5 times in 3 minutes. Automatic restarts stopped."
+// in the language the app shows.
+func ServerCrashLimit() string {
+	return Catalog.Say("serverCrashLimit", nil)
+}
+
+// ServerCrashLimit says "Crashed 5 times in 3 minutes. Automatic restarts stopped."
+// in the language of msgs.
+func (msgs Messages) ServerCrashLimit() string {
+	return Catalog.Format(msgs.locale, "serverCrashLimit", nil)
+}
+
+// ServerErrors says "Language server errors"
+// in the language the app shows.
+func ServerErrors() string {
+	return Catalog.Say("serverErrors", nil)
+}
+
+// ServerErrors says "Language server errors"
+// in the language of msgs.
+func (msgs Messages) ServerErrors() string {
+	return Catalog.Format(msgs.locale, "serverErrors", nil)
+}
+
+// ServerFailed says "{name} failed to start"
+// in the language the app shows.
+func ServerFailed(name string) string {
+	return Catalog.Say("serverFailed", map[string]any{"name": name})
+}
+
+// ServerFailed says "{name} failed to start"
+// in the language of msgs.
+func (msgs Messages) ServerFailed(name string) string {
+	return Catalog.Format(msgs.locale, "serverFailed", map[string]any{"name": name})
+}
+
+// ServerFailures says "{count} language servers failed"
+// in the language the app shows.
+func ServerFailures(count string) string {
+	return Catalog.Say("serverFailures", map[string]any{"count": count})
+}
+
+// ServerFailures says "{count} language servers failed"
+// in the language of msgs.
+func (msgs Messages) ServerFailures(count string) string {
+	return Catalog.Format(msgs.locale, "serverFailures", map[string]any{"count": count})
+}
+
+// ServerNotFound says "Executable not found."
+// in the language the app shows.
+func ServerNotFound() string {
+	return Catalog.Say("serverNotFound", nil)
+}
+
+// ServerNotFound says "Executable not found."
+// in the language of msgs.
+func (msgs Messages) ServerNotFound() string {
+	return Catalog.Format(msgs.locale, "serverNotFound", nil)
+}
+
+// ServerRestart says "Restart"
+// in the language the app shows.
+func ServerRestart() string {
+	return Catalog.Say("serverRestart", nil)
+}
+
+// ServerRestart says "Restart"
+// in the language of msgs.
+func (msgs Messages) ServerRestart() string {
+	return Catalog.Format(msgs.locale, "serverRestart", nil)
+}
+
+// ServerRestarting says "Restarting…"
+// in the language the app shows.
+func ServerRestarting() string {
+	return Catalog.Say("serverRestarting", nil)
+}
+
+// ServerRestarting says "Restarting…"
+// in the language of msgs.
+func (msgs Messages) ServerRestarting() string {
+	return Catalog.Format(msgs.locale, "serverRestarting", nil)
+}
+
+// ServerRestartingMany says "Restarting language servers…"
+// in the language the app shows.
+func ServerRestartingMany() string {
+	return Catalog.Say("serverRestartingMany", nil)
+}
+
+// ServerRestartingMany says "Restarting language servers…"
+// in the language of msgs.
+func (msgs Messages) ServerRestartingMany() string {
+	return Catalog.Format(msgs.locale, "serverRestartingMany", nil)
+}
+
+// ServerRestartingOne says "Restarting {name}…"
+// in the language the app shows.
+func ServerRestartingOne(name string) string {
+	return Catalog.Say("serverRestartingOne", map[string]any{"name": name})
+}
+
+// ServerRestartingOne says "Restarting {name}…"
+// in the language of msgs.
+func (msgs Messages) ServerRestartingOne(name string) string {
+	return Catalog.Format(msgs.locale, "serverRestartingOne", map[string]any{"name": name})
+}
+
+// ServerStopped says "{name} stopped after 5 crashes"
+// in the language the app shows.
+func ServerStopped(name string) string {
+	return Catalog.Say("serverStopped", map[string]any{"name": name})
+}
+
+// ServerStopped says "{name} stopped after 5 crashes"
+// in the language of msgs.
+func (msgs Messages) ServerStopped(name string) string {
+	return Catalog.Format(msgs.locale, "serverStopped", map[string]any{"name": name})
 }
 
 // SettingsAddItem says "Add item"

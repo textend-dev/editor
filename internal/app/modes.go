@@ -130,7 +130,7 @@ func (app *App) resolveLanguage(page *textPage) *editor.Language {
 func (app *App) bindLanguage(page *textPage) bool {
 	mode := app.resolveLanguage(page)
 
-	isModeChanged := page.doc.Editor.Buffer.Language() != mode
+	isModeChanged := page.language() != mode
 	previous := page.binding.Connections()
 	app.bindServers(page, mode)
 

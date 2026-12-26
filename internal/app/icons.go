@@ -12,6 +12,8 @@ var (
 	closeSVG []byte
 	//go:embed icons/add-line.svg
 	addSVG []byte
+	//go:embed icons/alert-line.svg
+	alertSVG []byte
 	//go:embed icons/arrow-down-s-line.svg
 	arrowDownSVG []byte
 	//go:embed icons/search-line.svg
@@ -33,6 +35,7 @@ var (
 var (
 	iconClose             = ui.MustParseSVG(closeSVG)
 	iconPlus              = ui.MustParseSVG(addSVG)
+	iconWarning           = ui.MustParseSVG(alertSVG)
 	iconChevronDown       = ui.MustParseSVG(arrowDownSVG)
 	iconSearch            = ui.MustParseSVG(searchSVG)
 	iconExtensionSort     = ui.MustParseSVG(sortDescSVG)

@@ -2,7 +2,18 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/textend-dev/editor/internal/language"
+	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
+
+// language 选择菜单总是比较扩展注册的模式，折叠范围变化不会取消选中。
+func (page *textPage) language() *editor.Language {
+	if page.binding != nil {
+		return page.binding.Language()
+	}
+	return page.doc.Editor.Buffer.Language()
+}
 
 // bindServers 从模式所属的同一次注册快照读取服务器，其他扩展的同名模式不参与匹配。
 func (app *App) bindServers(page *textPage, current *editor.Language) {
@@ -24,4 +35,33 @@ func (app *App) bindServers(page *textPage, current *editor.Language) {
 	}
 	page.binding.Close()
 	page.binding = nil
+}
+
+// activeBinding 只读取当前焦点标签上的语言服务，不因打开命令面板切换目标。
+func (app *App) activeBinding() *language.Binding {
+	if item := app.session.layout.current(); item != nil {
+		if page, ok := item.content.(*textPage); ok {
+			return page.binding
+		}
+	}
+	return nil
+}
+
+// documentServers 状态栏和命令面板共用当前文档的有序连接。
+func (app *App) documentServers() []*language.Connection { return app.activeBinding().Connections() }
+
+// goToDefinition 复用应用打开文件的路径解析、标签选择和文件监听。
+func (app *App) goToDefinition(target language.Location) {
+	path, err := resolveFilePath(target.URI, "")
+
+	if err != nil {
+		_ = app.showError(app.window.native, locales.ErrorOpen(), err)
+		return
+	}
+	_ = app.openAt(app.window.native, path, locales.ErrorOpen(), func(doc *text.Document) {
+		snapshot := doc.Editor.Buffer.Snapshot()
+		offset := target.Offset(snapshot)
+		doc.Editor.Select(offset, offset)
+		doc.Editor.ScrollTo(snapshot.LineOf(offset))
+	})
 }

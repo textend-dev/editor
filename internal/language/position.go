@@ -29,3 +29,14 @@ func offsetAt(snapshot editor.Snapshot, point position) int {
 	}
 	return snapshot.LineStart(point.Line) + ui.UTF16ByteOffset(snapshot.Line(point.Line), point.Character)
 }
+
+// Location 在目标文档打开后才能换算成字节偏移。
+type Location struct {
+	URI             string
+	Line, Character int
+}
+
+// Offset 根据目标文档的当前正文定位定义。
+func (location Location) Offset(snapshot editor.Snapshot) int {
+	return offsetAt(snapshot, position{Line: location.Line, Character: location.Character})
+}

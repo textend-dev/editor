@@ -27,7 +27,7 @@ func (app *App) statusBar() {
 		style.Height(statusBarHeight), style.Width(style.Fill), style.Gap(4), style.Align(style.Center),
 		style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 	).Children(func() {
-		ui.Box().Style(style.Grow(1))
+		app.serverStatus()
 		ui.Show(func() bool {
 			app.window.revision.Get()
 			return app.session.activeDoc() != nil
@@ -104,7 +104,7 @@ func (app *App) statusItems() {
 	ui.Show(func() bool { return app.window.overlay.Get() == overlayLanguage }, func() {
 		page := app.session.layout.current().content.(*textPage)
 		ui.DynamicOnFunc(func() []paletteItem {
-			return app.languageArgs(page.doc.Editor.Buffer.Language())
+			return app.languageArgs(page.language())
 		}, func(items []paletteItem) {
 			app.renderChoicePicker(languageAnchor, locales.PickerLanguage, items)
 		}, sameLanguageChoices)

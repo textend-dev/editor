@@ -1,6 +1,8 @@
 package language
 
 import (
+	"cmp"
+	"context"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -40,8 +42,45 @@ func fileURI(path string) string {
 	return address.String()
 }
 
+// call 只等待本进程此前的通知。文档取消请求或进程停止时，结束对这一路响应的等待。
+func (query request) call(ctx context.Context, method string, params, result any) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(query.source.ctx, cancel)
+	defer stop()
+
+	if query.sent != nil {
+		select {
+		case <-ctx.Done():
+		case <-query.sent:
+		}
+	}
+	// AfterFunc 异步执行，轮到下一台服务器时它可能已经停止。
+	if err := cmp.Or(ctx.Err(), query.source.ctx.Err()); err != nil {
+		return err
+	}
+	conn := query.source.conn
+	id, err := conn.Call(ctx, method, params, result)
+
+	if number, ok := id.Number(); ctx.Err() != nil && ok {
+		_ = conn.Notify(context.WithoutCancel(ctx), "$/cancelRequest", map[string]int64{"id": number})
+	}
+	return err
+}
+
 type capabilities struct {
-	Sync jsontext.Value `json:"textDocumentSync"`
+	Sync       jsontext.Value `json:"textDocumentSync"`
+	Completion jsontext.Value `json:"completionProvider"`
+	Hover      jsontext.Value `json:"hoverProvider"`
+	Definition jsontext.Value `json:"definitionProvider"`
+	Formatting jsontext.Value `json:"documentFormattingProvider"`
+	Folding    jsontext.Value `json:"foldingRangeProvider"`
+	Semantic   *struct {
+		Legend struct {
+			Types []string `json:"tokenTypes"`
+		} `json:"legend"`
+		Full jsontext.Value `json:"full"`
+	} `json:"semanticTokensProvider"`
 }
 
 type syncOptions struct {
@@ -67,6 +106,25 @@ func offered(value jsontext.Value) bool {
 	return value.Kind() == 't' || value.Kind() == '{'
 }
 
+// supports 仅对具有完整文档语义标记能力的服务器请求全量结果。
+func (caps capabilities) supports(feature string) bool {
+	switch feature {
+	case "completion":
+		return offered(caps.Completion)
+	case "hover":
+		return offered(caps.Hover)
+	case "definition":
+		return offered(caps.Definition)
+	case "formatting":
+		return offered(caps.Formatting)
+	case "semanticTokens":
+		return caps.Semantic != nil && offered(caps.Semantic.Full)
+	case "foldingRange":
+		return offered(caps.Folding)
+	}
+	return false
+}
+
 // initializeParams 使用当前连接的项目根目录。单文件模式的进程目录只用于启动与复用。
 func (key connectionKey) initializeParams(trace string) map[string]any {
 	params := map[string]any{
@@ -79,6 +137,14 @@ func (key connectionKey) initializeParams(trace string) map[string]any {
 			"textDocument": map[string]any{
 				"synchronization":    map[string]bool{"didSave": true},
 				"publishDiagnostics": map[string]bool{"versionSupport": true},
+				"completion":         map[string]any{"completionItem": map[string]bool{"snippetSupport": true}},
+				"hover":              map[string]any{"contentFormat": []string{"plaintext"}},
+				"definition":         struct{}{}, "formatting": struct{}{},
+				"foldingRange": map[string]bool{"lineFoldingOnly": true},
+				"semanticTokens": map[string]any{
+					"requests":   map[string]bool{"full": true},
+					"tokenTypes": tokenTypes, "tokenModifiers": []string{}, "formats": []string{"relative"},
+				},
 			},
 		},
 	}

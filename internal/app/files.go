@@ -138,6 +138,11 @@ func resolveFilePath(arg, workingDir string) (string, error) {
 func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error {
 	// 复用当前页时布局不变。发起打开时从分隔线取回焦点，避免异步读完后抢焦点。
 	app.window.focusContent()
+	return app.openAt(window, path, errorTitle, nil)
+}
+
+// openAt 打开成功后在目标文档执行定位，异步读取失败时保留原选区。
+func (app *App) openAt(window *mygo.Window, path, errorTitle string, locate func(*text.Document)) error {
 	queue := &app.session.files
 	return queue.submit(func() error {
 		target, err := fileio.ResolveTarget(path)
@@ -149,6 +154,10 @@ func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error
 			app.session.activate(doc)
 			app.recordRecent(doc)
 			app.session.watcher.add(doc)
+
+			if locate != nil {
+				locate(doc)
+			}
 		}
 		if doc := app.session.byTarget(target); doc != nil {
 			finish(doc)

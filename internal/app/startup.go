@@ -27,6 +27,7 @@ const (
 	overlayEOL
 	overlayEncoding
 	overlayLanguage
+	overlayServers
 )
 
 // App 组装进程服务，窗口关闭后会话和扩展仍可继续运行。
@@ -58,6 +59,7 @@ func New() *App {
 	app.session = &session{loadDocument: app.loadDocument, watcher: newFileWatcher(app.handleDiskChange)}
 	app.session.services.Dispatch = mygo.App.WhenReady
 	app.session.services.Changed = app.invalidateWindow
+	app.session.services.Definition = app.goToDefinition
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()
