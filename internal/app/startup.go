@@ -9,7 +9,6 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/internal/theme"
@@ -28,37 +27,30 @@ const (
 	overlayEncoding
 )
 
-// App 管理进程服务、会话与当前窗口。
+// App 组装进程服务，窗口关闭后会话和扩展仍可继续运行。
 type App struct {
-	extensions *extensionHost
-	session    *session
-
-	settings *settings.Service
-
-	window  *window
-	dialogs dialogs
-
-	sessionStore     *hotexit.Store
-	isSessionHandled bool
-	isQuitting       bool
-
+	session           *session
+	window            *window
+	settings          *settings.Service
+	dialogs           dialogs
+	sessionStore      *hotexit.Store
+	isSessionHandled  bool
+	isQuitting        bool
+	extensions        *extensionHost
 	isCheckingUpdates bool
 	updateWindow      *mygo.Window
-
 	addRecentDocument func(string) error
 }
 
-// New 构造应用服务并完成初始配置。窗口由 Run 创建。
+// New 创建进程服务，窗口控件在 Run 中挂载。
 func New() *App {
 	app := &App{
 		dialogs:           nativeDialogs{},
 		addRecentDocument: mygo.App.AddRecentDocument,
+		settings:          settings.New(theme.DefaultID, theme.IDs()),
 		window:            newWindow(theme.ByID(theme.DefaultID)),
-
-		settings: settings.New(theme.DefaultID, theme.IDs()),
 	}
-
-	app.session = &session{newEditor: app.newEditor, watcher: newFileWatcher(app.handleDiskChange)}
+	app.session = &session{loadDocument: app.loadDocument, watcher: newFileWatcher(app.handleDiskChange)}
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()
@@ -93,43 +85,55 @@ func (app *App) Run() error {
 	return mygo.App.Run()
 }
 
-// onReady 恢复设置和会话，再处理启动时传入的文件。
+// setDataDir 在同一用户数据目录下分别定位配置和会话。
+func (app *App) setDataDir(dir string) {
+	app.settings.SetPath(filepath.Join(dir, "settings.json"))
+	app.sessionStore = hotexit.NewStore(filepath.Join(dir, "session"))
+}
+
+// onReady 恢复设置、扩展和会话，再处理启动时传入的文件。
 func (app *App) onReady() {
+	app.session.files.dispatch = mygo.RunOnMain
 	dataDir, settingsErr := mygo.App.Path(mygo.PathUserData)
+
 	app.initExtensions(dataDir)
 
 	if settingsErr != nil {
 		settingsErr = fmt.Errorf("settings: locate settings.json: %w", settingsErr)
 	} else {
-		app.settings.SetPath(filepath.Join(dataDir, "settings.json"))
+		app.setDataDir(dataDir)
 		settingsErr = app.settings.Load()
 	}
 	if settingsErr != nil && !app.restoreStartupSettings(settingsErr) {
 		mygo.App.Quit()
 		return
 	}
-
 	if app.extensions != nil {
 		mygo.App.OnQuit(app.extensions.start())
 	}
+
 	mygo.App.OnBeforeQuit(app.onBeforeQuit)
+	mygo.App.OnQuit(func() {
+		app.session.watcher.close()
+	})
 	mygo.App.OnQuitCanceled(func() {
 		app.isSessionHandled = false
 		app.isQuitting = false
 	})
-	app.sessionStore = hotexit.NewStore(filepath.Join(dataDir, "session"))
 	restored, restoreErr := app.restoreSession()
+
 	if restoreErr != nil {
 		log.Printf("textend: %v", restoreErr)
-		app.resetDocuments()
+		app.session.reset()
 	}
 	if !restored {
 		app.ensureTab()
 	}
 	app.createWindow()
+
 	if restoreErr != nil {
 		_ = app.showError(app.window.native, "Could not Restore Session",
-			fmt.Errorf("%w\n\nThe previous session was kept. Save any new changes before quitting.", restoreErr))
+			fmt.Errorf("%w\n\n%s", restoreErr, "The previous session was kept. Save any new changes before quitting."))
 	}
 	if runtime.GOOS == "darwin" {
 		mygo.App.OnSecondInstance(func([]string, string) { app.focusWindow() })
@@ -169,26 +173,6 @@ func (app *App) listenForFileOpens() {
 	})
 	// 首次启动的文件事件在 OnReady 返回后入队。
 	mygo.App.WhenReady(func() { openArgs(os.Args[1:], "") })
-}
-
-// newEditor 创建编辑器状态，文档服务负责关联缓冲区。
-func (app *App) newEditor() *editor.State {
-	state := &editor.State{
-		NoIndentGuides: true,
-		NoFolding:      true,
-		// 光标可以贴边，末尾回车时不额外留白。是否允许继续滚动由设置决定。
-		ScrollMargin: -1,
-		TabSize:      defaultTabSize,
-		Label:        "Textend editor",
-	}
-	app.configureEditor(state, app.settings.Current().Editor)
-	return state
-}
-
-// resetDocuments 结束现有文件监听，再清空标签。
-func (app *App) resetDocuments() {
-	app.session.watcher.close()
-	app.session.reset()
 }
 
 func (app *App) ensureTab() {

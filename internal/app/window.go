@@ -17,6 +17,7 @@ type window struct {
 	overlay          *ui.Signal[overlayKind]
 	hasFocus         func() bool
 	isFileDialogOpen bool
+	hasSavedSession  bool
 }
 
 // newWindow 为每次挂载准备独立的窗口状态。
@@ -71,7 +72,7 @@ func (app *App) onWindowClosed() {
 	if app.isQuitting {
 		return
 	}
-	hasSavedSession := app.canHotExitOnWindowClose()
+	hasSavedSession := app.window.hasSavedSession
 	app.window = newWindow(theme.ByID(app.committedThemeID()))
 	app.isSessionHandled = false
 
@@ -79,7 +80,7 @@ func (app *App) onWindowClosed() {
 		app.applyEditorSettings(app.settings.Current().Editor, app.window.theme)
 		return
 	}
-	app.resetDocuments()
+	app.session.reset()
 	app.ensureTab()
 }
 

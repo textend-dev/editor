@@ -85,7 +85,7 @@ func TestSessionRestoreKeepsEncodingOfCleanEmptyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := doc.ReopenWithEncoding("UTF-16 LE"); err != nil {
+	if err := app.reopen(nil, doc, "UTF-16 LE", "reopen"); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.saveSession(); err != nil {
@@ -510,7 +510,7 @@ func TestSessionRestorePreservesUnreadableDraft(t *testing.T) {
 			}
 
 			restarted, dialogs := newTestApp(t)
-			restarted.resetDocuments()
+			restarted.session.reset()
 			restarted.sessionStore = store
 			settings := []byte(`{"files":{"hotExit":"` + testCase.hotExit + `"}}`)
 
@@ -623,7 +623,7 @@ func TestSessionRestoreRejectsPathCollision(t *testing.T) {
 	if isRestored, err := restarted.restoreSession(); isRestored || err == nil || restarted.sessionStore != nil {
 		t.Fatalf("restoreSession = (%t, %v), want a failed restore with session writes disabled", isRestored, err)
 	}
-	restarted.resetDocuments()
+	restarted.session.reset()
 
 	if err := restarted.saveSession(); err != nil {
 		t.Fatal(err)
@@ -681,7 +681,7 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 		t.Fatalf("restore after disk read failure = (%t, %v), want (false, %v)", isRestored, err, io.ErrUnexpectedEOF)
 	}
 	// 恢复失败后以空白标签启动。
-	restarted.resetDocuments()
+	restarted.session.reset()
 	restarted.ensureTab()
 	quit := &mygo.QuitEvent{}
 	restarted.onBeforeQuit(quit)
@@ -956,6 +956,30 @@ func TestWindowCloseHotExitPolicy(t *testing.T) {
 	}
 }
 
+// TestWindowCloseSavesSettingsAfterDiscard 验证关窗确认时保存的新策略不会恢复已放弃的草稿。
+func TestWindowCloseSavesSettingsAfterDiscard(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	draft := app.session.activeDoc()
+	draft.Editor.Buffer.Set("discard this draft")
+
+	if err := app.openSettings(nil); err != nil {
+		t.Fatal(err)
+	}
+	app.session.activeDoc().Editor.Buffer.Set(`{"files":{"hotExit":"onExitAndWindowClose"}}`)
+	dialogs.closeChoices = []closeChoice{closeDontSave, closeSave}
+	event := &mygo.CloseEvent{}
+	app.onWindowClose(event, false)
+
+	if event.DefaultPrevented() || len(dialogs.closeChoices) != 0 || app.hotExit() != "onExitAndWindowClose" {
+		t.Fatalf("expected a confirmed close with the new settings saved, errors: %v", dialogs.errors)
+	}
+	app.onWindowClosed()
+
+	if app.session.tabCount() != 1 || !app.session.activeDoc().IsBlankUntitled() || app.session.contains(draft) {
+		t.Fatal("saving settings during close must not bring back a discarded draft on Dock reopen")
+	}
+}
+
 func TestSessionEndingRespectsHotExitOff(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	settings := []byte(`{"files":{"hotExit":"off"}}`)
@@ -1163,9 +1187,11 @@ func TestSessionRejectsInvalidTabs(t *testing.T) {
 func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 	app, _ := newTestApp(t)
 	dir := t.TempDir()
-	for _, name := range []string{"dirty_conflict.txt", "dirty_match.txt", "deleted.txt"} {
-		path := filepath.Join(dir, name)
+	path1 := filepath.Join(dir, "dirty_conflict.txt")
+	path2 := filepath.Join(dir, "dirty_match.txt")
+	path3 := filepath.Join(dir, "deleted.txt")
 
+	for _, path := range []string{path1, path2, path3} {
 		if err := os.WriteFile(path, []byte("initial"), 0o644); err != nil {
 			t.Fatal(err)
 		}

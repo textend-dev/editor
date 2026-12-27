@@ -12,12 +12,14 @@ import (
 func TestDocumentWatchReentry(t *testing.T) {
 	app, _ := newTestApp(t)
 	filePath := filepath.Join(t.TempDir(), "notes.txt")
+
 	if err := os.WriteFile(filePath, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	registrations, stops := 0, 0
 	app.session.watcher.watchFile = func(path string, _ func()) (func(), error) {
 		registrations++
+
 		if registrations == 1 {
 			// 模拟 MyGo 等待初始快照时分发的打开和关闭命令。
 			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
@@ -44,6 +46,7 @@ func TestRootWatchLossReregistersDocument(t *testing.T) {
 	app.session.watcher.watchFile = hub.watch
 	directory := t.TempDir()
 	filePath := filepath.Join(directory, "notes.txt")
+
 	if err := os.WriteFile(filePath, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,10 +58,12 @@ func TestRootWatchLossReregistersDocument(t *testing.T) {
 	watch := &directoryWatch{subscriptions: map[*watchEntry]struct{}{previous: {}}}
 	directory = filepath.Dir(doc.Path)
 	app.session.watcher.directoryWatches[directory] = watch
+
 	if err := os.Remove(doc.Path); err != nil {
 		t.Fatal(err)
 	}
 	app.session.watcher.endDirectoryWatch(directory, watch, filepath.Dir(directory), nil)
+
 	if current := app.session.watcher.entries[doc]; !doc.Missing || current == nil || current == previous {
 		t.Fatal("the missing document should retain a new subscription for its original path")
 	}
@@ -66,6 +71,7 @@ func TestRootWatchLossReregistersDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub.notify(t, doc.Path)
+
 	if doc.Missing || doc.Editor.Buffer.String() != "restored and edited" {
 		t.Fatal("the new subscription should reload the restored file")
 	}
@@ -85,6 +91,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			hub := newFakeWatcherHub()
 			app.session.watcher.watchFile = hub.watch
 			path := filepath.Join(t.TempDir(), "original.txt")
+
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -96,6 +103,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			buffer.Set("local draft")
 			oldPath, root := doc.Path, filepath.Dir(doc.Path)
 			newPath := filepath.Join(root, testCase.destination)
+
 			if err := os.MkdirAll(filepath.Dir(newPath), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +112,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			}
 			notifyWatchedEvent(t, hub, root, oldPath, testCase.event)
 
-			if app.session.activeDoc() != doc || doc.Path != oldPath || doc.DisplayName != "original.txt" || !doc.Missing || app.session.byPath(oldPath) != doc || app.session.byPath(newPath) != nil {
+			if app.session.activeDoc() != doc || doc.Path != oldPath || doc.DisplayName() != "original.txt" || !doc.Missing || app.session.byPath(oldPath) != doc || app.session.byPath(newPath) != nil {
 				t.Fatal("a moved file must leave the active tab at its missing original path")
 			}
 			if doc.Editor.Buffer != buffer || buffer.String() != "local draft" || doc.Stamp != baseline || !doc.IsDirty() || !buffer.CanUndo() {
@@ -129,8 +137,10 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 	hub := newFakeWatcherHub()
 	app.session.watcher.watchFile = hub.watch
 	directory := t.TempDir()
+
 	for _, name := range []string{"source.txt", "target.txt"} {
 		path := filepath.Join(directory, name)
+
 		if err := os.WriteFile(path, []byte(name+" baseline"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -146,10 +156,12 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 	app.session.activate(source)
 	oldPath, newPath := source.Path, target.Path
 	root := filepath.Dir(oldPath)
+
 	if err := os.Remove(newPath); err != nil {
 		t.Fatal(err)
 	}
 	notifyWatchedEvent(t, hub, root, newPath, mygo.FileEvent{Op: mygo.FileRemove, Path: "target.txt"})
+
 	if !target.Missing {
 		t.Fatal("fixture must leave an open tab at the missing target path")
 	}
@@ -174,6 +186,7 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 func TestWatchedFileChangeFromAncestorWatch(t *testing.T) {
 	root := t.TempDir()
 	filePath := filepath.Join(root, "missing", "nested", "original.txt")
+
 	for _, testCase := range []struct {
 		name      string
 		event     mygo.FileEvent
@@ -197,6 +210,7 @@ func TestWatchedFileChangeFromAncestorWatch(t *testing.T) {
 // notifyWatchedEvent 将目录事件交给文件订阅，模拟原生监听的分发行为。
 func notifyWatchedEvent(t *testing.T, hub *fakeWatcherHub, root, filePath string, event mygo.FileEvent) {
 	t.Helper()
+
 	if !watchedFileChanged(root, filePath, []mygo.FileEvent{event}) {
 		t.Fatalf("watcher for %q ignored event %+v", filePath, event)
 	}

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -10,8 +9,19 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/text"
 )
+
+// loadDocument 打开文件和恢复草稿共用同一份编辑器设置，复用空白页时保留已挂载的状态。
+func (app *App) loadDocument(doc *text.Document, content text.Content) {
+	if doc.Editor == nil {
+		doc.Editor = &editor.State{Label: "Textend editor", ScrollMargin: -1, TabSize: defaultTabSize, NoFolding: true, NoIndentGuides: true}
+		app.configureEditor(doc.Editor, app.settings.Current().Editor)
+	}
+	doc.Load(content)
+}
 
 // applyLineEnding 在行尾转换后刷新状态栏和标签。
 func (app *App) applyLineEnding(doc *text.Document, ending string) {
@@ -27,8 +37,7 @@ func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID strin
 		return nil
 	}
 	if isSave {
-		_, err := app.saveDocument(window, doc, encodingID)
-		return err
+		return app.saveDocument(window, doc, encodingID)
 	}
 	if doc.Path == "" {
 		if info, ok := text.FindEncoding(encodingID); ok {
@@ -36,11 +45,35 @@ func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID strin
 		}
 		return nil
 	}
-	if err := doc.ReopenWithEncoding(encodingID); err != nil {
-		return app.showError(window, "Could not Reopen with Encoding", err)
-	}
-	app.session.notify()
-	return nil
+	return app.reopen(window, doc, encodingID, "Could not Reopen with Encoding")
+}
+
+// reopen 在后台解码，只替换用户请求时的正文版本。
+func (app *App) reopen(window *mygo.Window, doc *text.Document, encoding, title string) error {
+	queue := &app.session.files
+	buffer := doc.Editor.Buffer
+	version := buffer.Version()
+	return queue.submit(func() error {
+		// 连续重开时，前一次重开也会换掉正文。只阻止覆盖请求后留下的新草稿。
+		if buffer != doc.Editor.Buffer || (version != buffer.Version() && doc.IsDirty()) {
+			return nil
+		}
+		path, startVersion := doc.Path, buffer.Version()
+		return queue.run(func() func() error {
+			content, err := text.Read(path, encoding)
+			return func() error {
+				if !app.session.contains(doc) || doc.Path != path || buffer != doc.Editor.Buffer || startVersion != buffer.Version() {
+					return nil
+				}
+				if err != nil {
+					return app.showError(window, title, err)
+				}
+				doc.ResetEncoding(content)
+				app.session.notify()
+				return nil
+			}
+		})
+	})
 }
 
 func (app *App) openFile(window *mygo.Window) error {
@@ -89,22 +122,48 @@ func resolveFilePath(arg, workingDir string) (string, error) {
 		return paths[0], nil
 	}
 	if workingDir != "" && !filepath.IsAbs(arg) {
-		return filepath.Join(workingDir, arg), nil
+		// 保留软链接后的 ..，稍后由 ResolveTarget 按文件系统的实际路径解析。
+		return workingDir + string(os.PathSeparator) + arg, nil
 	}
 	return arg, nil
 }
 
 // openDocument 打开或聚焦一个路径，并统一注册文件监听。
 func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error {
-	doc, err := app.session.open(path)
+	// 复用当前页时布局不变。发起打开时从分隔线取回焦点，避免异步读完后抢焦点。
+	app.window.focusContent()
+	queue := &app.session.files
+	return queue.submit(func() error {
+		target, err := fileio.ResolveTarget(path)
 
-	if err != nil {
-		return app.showError(window, errorTitle, err)
-	}
-	// 启动监听期间可能收到下一次打开请求，先记录当前文件以保留打开顺序。
-	app.recordRecent(doc)
-	app.session.watcher.add(doc)
-	return nil
+		if err != nil && target == "" {
+			return app.showError(window, errorTitle, err)
+		}
+		finish := func(doc *text.Document) {
+			app.session.activate(doc)
+			app.recordRecent(doc)
+			app.session.watcher.add(doc)
+		}
+		if doc := app.session.byTarget(target); doc != nil {
+			finish(doc)
+			return nil
+		}
+		blank := app.session.activeDoc()
+		return queue.run(func() func() error {
+			content, err := text.Read(target, "")
+			return func() error {
+				if doc := app.session.byTarget(target); doc != nil {
+					finish(doc)
+					return nil
+				}
+				if err != nil {
+					return app.showError(window, errorTitle, err)
+				}
+				finish(app.session.attach(content, blank))
+				return nil
+			}
+		})
+	})
 }
 
 // recordRecent 只记录用户主动打开或另存的文件。历史写入失败不影响文件操作。
@@ -117,142 +176,13 @@ func (app *App) recordRecent(doc *text.Document) {
 	}
 }
 
-// saveActive 保存当前文档。
-func (app *App) saveActive(window *mygo.Window) error {
-	doc := app.session.activeDoc()
-
-	if doc == nil || doc.Editor.ReadOnly {
-		return nil
-	}
-	_, err := app.saveDocument(window, doc, "")
-	return err
-}
-
-// saveActiveAs 为当前文档选择保存路径。
-func (app *App) saveActiveAs(window *mygo.Window) error {
-	doc := app.session.activeDoc()
-
-	if doc == nil {
-		return nil
-	}
-	_, err := app.saveDocumentAs(window, doc, "")
-	return err
-}
-
-// saveDocument 保存文档，encodingID 为空时保留当前编码。
-func (app *App) saveDocument(window *mygo.Window, doc *text.Document, encodingID string) (bool, error) {
-	if doc.Path == "" || doc.Editor.ReadOnly {
-		return app.saveDocumentAs(window, doc, encodingID)
-	}
-	return app.saveOriginal(window, doc, encodingID, "")
-}
-
-// saveOriginal 核对原路径的磁盘版本。saveAsPath 是已在系统另存窗口确认的目标。
-func (app *App) saveOriginal(window *mygo.Window, doc *text.Document, encodingID, saveAsPath string) (bool, error) {
-	title := "Could not Save"
-
-	if encodingID != "" && saveAsPath == "" {
-		title = "Could not Save with Encoding"
-	}
-	path := doc.Path
-	version, err := app.session.watcher.readDiskVersion(path, doc.Encoding)
-
-	switch {
-	case saveAsPath != "" && (isDiskFileMissing(err) || errors.Is(err, os.ErrPermission)):
-		// 系统另存窗口已确认目标，沿用缺失文件重建或权限受限文件替换规则。
-		return app.writeSaveAs(window, doc, saveAsPath, encodingID)
-	case isDiskFileMissing(err):
-		return app.saveDocumentAs(window, doc, encodingID)
-	case errors.Is(err, os.ErrPermission):
-		err = fmt.Errorf("%w: %w", text.ErrFileAccessDenied, err)
-	}
-	if err != nil {
-		return app.finishSave(window, doc, title, err)
-	}
-	result, err := app.reconcileDiskChange(window, doc, path, version)
-
-	if err != nil || result == diskCheckStopSave {
-		// Keep Changes 先接受新的基线，用户再次保存时才写回草稿。
-		return false, err
-	}
-	if result == diskCheckSynced && encodingID == "" {
-		app.session.watcher.add(doc)
-		return true, nil
-	}
-	if saveAsPath != "" {
-		return app.writeSaveAs(window, doc, saveAsPath, encodingID)
-	}
-	return app.finishSave(window, doc, title, app.session.save(doc, encodingID))
-}
-
-// saveDocumentAs 用原生对话框选择路径。encodingID 为空时沿用当前编码。
-func (app *App) saveDocumentAs(window *mygo.Window, doc *text.Document, encodingID string) (bool, error) {
-	if !doc.CanSaveAs() {
-		return false, nil
-	}
-	app.session.activate(doc)
-	defaultPath := doc.Path
-
-	if defaultPath == "" {
-		defaultPath = "Untitled.txt"
-
-		if home, err := os.UserHomeDir(); err == nil {
-			defaultPath = filepath.Join(home, defaultPath)
-		}
-	}
-	path, err := app.dialogs.Save(app.parentWindow(window), defaultPath)
-
-	if err != nil {
-		return app.finishSave(window, doc, "Could not Save", err)
-	}
-	if path == "" || !app.session.contains(doc) {
-		return false, nil
-	}
-	if app.session.byPath(path) == doc {
-		return app.saveOriginal(window, doc, encodingID, path)
-	}
-	return app.writeSaveAs(window, doc, path, encodingID)
-}
-
-// writeSaveAs 写入已确认的目标，或聚焦已打开该目标的标签。
-func (app *App) writeSaveAs(window *mygo.Window, doc *text.Document, path, encodingID string) (bool, error) {
-	_, isAlreadyOpen, err := app.session.saveAs(doc, path, encodingID)
-
-	if isAlreadyOpen {
-		return false, nil
-	}
-	if err == nil {
-		app.recordRecent(doc)
-	}
-	return app.finishSave(window, doc, "Could not Save", err)
-}
-
-// finishSave 统一显示保存失败，并在成功后更新监听和通知同步结果。
-func (app *App) finishSave(window *mygo.Window, doc *text.Document, title string, err error) (bool, error) {
-	if errors.Is(err, text.ErrFileAccessDenied) {
-		// 写入前确认权限不足，使用文件的只读提示。
-		app.applyDiskAccessFailure(doc, err)
-		return app.showFileAccessWarning(window, doc)
-	}
-	if err != nil {
-		return false, app.showError(window, title, err)
-	}
-	app.session.watcher.add(doc)
-	app.onDocumentSynced(doc)
-	return true, nil
-}
-
 func (app *App) detectActiveEncoding(window *mygo.Window) error {
 	doc := app.session.activeDoc()
 
 	if doc == nil || doc.Path == "" || doc.Editor.ReadOnly {
 		return nil
 	}
-	if err := doc.ReopenWithEncoding(""); err != nil {
-		return app.showError(window, "Could not Detect Encoding", err)
-	}
-	app.session.notify()
-	return nil
+	return app.reopen(window, doc, "", "Could not Detect Encoding")
 }
 
 func (app *App) parentWindow(window *mygo.Window) *mygo.Window {

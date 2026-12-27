@@ -63,6 +63,13 @@ func TestSplitEditorFocusAndBlankReuse(t *testing.T) {
 	if blankBuffer.Len() != 0 || !blankBuffer.CanRedo() {
 		t.Fatal("undo must return the focused right pane to an empty untitled document")
 	}
+	// 调整分栏后键盘焦点在分隔线上。两次复用右侧空白页都应能直接输入。
+	divider := ui.Point{X: (panes[0].X + panes[0].W + panes[1].X) / 2, Y: 120}
+	moved := ui.Point{X: divider.X - 80, Y: divider.Y}
+	tester.Drag(divider, moved)
+	tester.Key(ui.Cmd, ui.KeyN)
+	checkFocus(right)
+	tester.Drag(moved, divider)
 	dialogs.openPath = filepath.Join(t.TempDir(), "notes.txt")
 
 	if err := os.WriteFile(dialogs.openPath, []byte("disk"), 0o600); err != nil {

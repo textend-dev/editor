@@ -8,32 +8,118 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/text"
 )
 
-// newDocumentSession 为每份测试文档创建独立的编辑器状态。
-func newDocumentSession() *session {
-	return &session{newEditor: func() *editor.State { return &editor.State{} }}
+// TestOpenAfterCaseOnlyRename 验证外部只修改文件名大小写后，重新打开仍聚焦原来的草稿。
+func TestOpenAfterCaseOnlyRename(t *testing.T) {
+	app, _ := newTestApp(t)
+	directory := t.TempDir()
+	original := writeTestFile(t, directory, "notes.txt")
+	renamed := filepath.Join(directory, "NOTES.txt")
+
+	if _, err := os.Stat(renamed); os.IsNotExist(err) {
+		t.Skip("当前文件系统区分大小写")
+	}
+	if err := app.openDocument(nil, original, "Open"); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	doc.Editor.Buffer.Set("draft")
+
+	if err := os.Rename(original, renamed); err != nil {
+		t.Fatal(err)
+	}
+	app.handleDiskChange(doc, doc.Path)
+
+	if err := app.openDocument(nil, renamed, "Open"); err != nil {
+		t.Fatal(err)
+	}
+	if app.session.tabCount() != 1 || app.session.activeDoc() != doc || !doc.IsDirty() {
+		t.Fatal("文件名大小写改变后未复用原来的草稿")
+	}
+}
+
+// TestOpenAfterSymlinkReplacement 打开的普通文件被移走并在原处留下软链接，草稿仍归原标签。
+func TestOpenAfterSymlinkReplacement(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	dialogs.openPath = writeTestFile(t, t.TempDir(), "notes.txt")
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.Key(ui.Cmd, ui.KeyO)
+	doc := app.session.activeDoc()
+	tester.Type("draft ")
+	original := doc.Path
+	target := filepath.Join(filepath.Dir(original), "archive.txt")
+
+	if err := os.Rename(original, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(target), original); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("无法创建软链接：%v", err)
+		}
+		t.Fatal(err)
+	}
+	for _, path := range []string{original, target} {
+		dialogs.openPath = path
+		tester.Key(ui.Cmd, ui.KeyO)
+
+		if app.session.tabCount() != 1 || app.session.activeDoc() != doc || doc.Path != original {
+			t.Fatalf("再次打开 %q 未复用原标签，标签数 %d", path, app.session.tabCount())
+		}
+	}
+	const draft = "draft notes.txt"
+
+	if doc.Editor.Buffer.String() != draft || !doc.IsDirty() || !doc.Editor.Buffer.CanUndo() {
+		t.Fatal("重新打开后丢失了草稿或撤销历史")
+	}
+	if err := app.saveSession(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _ := newTestApp(t)
+	restarted.sessionStore = app.sessionStore
+
+	if ok, err := restarted.restoreSession(); err != nil || !ok {
+		t.Fatalf("恢复会话失败：%v", err)
+	}
+	if restored := restarted.session.activeDoc(); restarted.session.tabCount() != 1 || !restored.IsDirty() || restored.Editor.Buffer.String() != draft {
+		t.Fatal("会话未能恢复原草稿")
+	}
+
+	// 其他标签另存到目标只切回原标签。原标签自己另存时，写入系统确认的实际路径。
+	other := app.session.openUntitled()
+	other.Editor.Buffer.Set("another draft")
+
+	if err := app.queueSave(nil, other, target, ""); err != nil || app.session.activeDoc() != doc || !other.IsDirty() {
+		t.Fatalf("另存未聚焦现有标签或覆盖了其他草稿：%v", err)
+	}
+	if err := app.queueSave(nil, doc, target, ""); err != nil || doc.Path != target || doc.IsDirty() {
+		t.Fatalf("原标签另存到实际路径失败：%v", err)
+	}
+	if link, err := os.Readlink(original); err != nil || link != filepath.Base(target) {
+		t.Fatalf("另存替换了软链接：%q，%v", link, err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != draft {
+		t.Fatalf("目标内容为 %q，错误 %v", data, err)
+	}
 }
 
 func TestRestoreDoesNotSwallowBlankUntitled(t *testing.T) {
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
 	file := filepath.Join(t.TempDir(), "clean.txt")
 
 	if err := os.WriteFile(file, []byte("clean content\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	blank := &tab{id: "blank"}
-	restored := &tab{id: "file"}
-	session.layout.add(blank)
-	session.layout.add(restored)
-
-	if _, err := session.restoreDocument(text.Content{Encoding: "UTF-8"}, blank); err != nil {
+	if _, err := restoreTestDocument(session, text.Content{Encoding: "UTF-8"}, "blank"); err != nil {
 		t.Fatalf("Restore blank untitled: %v", err)
 	}
-	if _, err := session.restoreDocument(text.Content{Path: file, Encoding: "UTF-8", Text: "clean content\n"}, restored); err != nil {
+	if _, err := restoreTestDocument(session, text.Content{Path: file, Encoding: "UTF-8", Text: "clean content\n"}, "file"); err != nil {
 		t.Fatalf("Restore clean file: %v", err)
 	}
 
@@ -45,19 +131,22 @@ func TestRestoreDoesNotSwallowBlankUntitled(t *testing.T) {
 	if session.tabFor(docs[0]).id != "blank" || session.tabFor(docs[1]).id != "file" {
 		t.Fatal("restored tabs must retain their original IDs")
 	}
-	if !docs[0].IsBlankUntitled() || docs[0].DisplayName != "Untitled" {
-		t.Errorf("tabs[0] = %+v, want blank untitled", docs[0])
+	if !docs[0].IsBlankUntitled() || docs[0].DisplayName() != "Untitled" {
+		t.Errorf("docs[0] = %+v, want blank untitled", docs[0])
 	}
-	if docs[1].DisplayName != "clean.txt" {
-		t.Errorf("restored file name = %q, want clean.txt", docs[1].DisplayName)
+	if docs[1].DisplayName() != "clean.txt" {
+		t.Errorf("restored file name = %q, want clean.txt", docs[1].DisplayName())
 	}
 	if docs[1].Editor.Buffer.String() != "clean content\n" {
-		t.Errorf("tabs[1] text = %q, want %q", docs[1].Editor.Buffer.String(), "clean content\n")
+		t.Errorf("docs[1] text = %q, want %q", docs[1].Editor.Buffer.String(), "clean content\n")
 	}
 }
 
+// TestReorderTabs 验证拖动排序保留文档身份和焦点。
 func TestReorderTabs(t *testing.T) {
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
 	dir := t.TempDir()
 
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
@@ -73,79 +162,98 @@ func TestReorderTabs(t *testing.T) {
 
 	session.reorder(session.layout.tabs()[0], 3)
 	docs := session.documents()
-	got := []string{docs[0].DisplayName, docs[1].DisplayName, docs[2].DisplayName}
+	got := []string{docs[0].DisplayName(), docs[1].DisplayName(), docs[2].DisplayName()}
+
 	if got[0] != "b.txt" || got[1] != "c.txt" || got[2] != "a.txt" {
-		t.Errorf("after moving the first tab to the end, tabs = %v, want [b.txt c.txt a.txt]", got)
+		t.Errorf("after moving the first group to the end, tabs = %v, want [b.txt c.txt a.txt]", got)
 	}
 }
 
+// TestOpenAndSaveAsKeepDocumentIdentity 验证另存换路径后，目标被后台分屏占用时只激活对应标签。
 func TestOpenAndSaveAsKeepDocumentIdentity(t *testing.T) {
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstPath := filepath.Join(dir, "first.txt")
-	secondPath := filepath.Join(dir, "second.txt")
-
-	for path, text := range map[string]string{firstPath: "first", secondPath: "second"} {
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
+	firstPath := writeTestFile(t, dir, "first.txt")
+	secondPath := writeTestFile(t, dir, "second.txt")
 	blank := session.openUntitled()
 	state, tabID := blank.Editor, session.tabFor(blank).id
-	first, err := session.open(firstPath)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
 
-	if err != nil {
+	if err := app.openDocument(nil, firstPath, "Open"); err != nil {
 		t.Fatal(err)
 	}
-	if tabID == "" || session.tabFor(first).id != tabID {
-		t.Fatalf("opening a file changed the blank tab ID from %q to %q", tabID, session.tabFor(first).id)
-	}
-	if first != blank || first.Editor != state || first.Editor.Buffer.String() != "first" {
-		t.Fatal("Open must reuse the active blank document and its editor")
-	}
-	buffer := first.Editor.Buffer
+	tester.Frame()
+	first := session.activeDoc()
 
-	second, err := session.open(secondPath)
+	if tabID == "" || session.tabFor(first).id != tabID || first != blank || first.Editor != state || state.Buffer.String() != "first.txt" {
+		t.Fatal("Open must reuse the blank tab, document and editor")
+	}
+	buffer := state.Buffer
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("saved text")
+	newPath := filepath.Join(dir, "renamed.txt")
 
-	if err != nil {
+	if err := app.queueSave(nil, first, newPath, ""); err != nil {
 		t.Fatal(err)
 	}
-	if session.tabFor(second).id == "" || session.tabFor(second).id == tabID {
-		t.Fatal("opening another file must allocate a distinct tab ID")
+	if session.tabFor(first).id != tabID || session.byPath(firstPath) != nil || session.byPath(newPath) != first || first.IsDirty() {
+		t.Fatal("Save As must update the path and mark the same document clean")
 	}
+	watch := session.watcher.entries[first]
+
+	if watch == nil || watch.path != newPath {
+		t.Fatal("Save As must watch the new path")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("unsaved draft")
+
+	if err := app.openDocument(nil, secondPath, "Open"); err != nil {
+		t.Fatal(err)
+	}
+	second := session.activeDoc()
+	target := session.tabFor(second)
+	neighbor := session.openUntitled()
+
+	if target.id == "" || target.id == tabID || !session.layout.split(session.tabFor(neighbor), target, splitRight) {
+		t.Fatal("expected distinct tabs in the new split")
+	}
+	session.notify()
+	tester.Frame()
+	splitRoot := session.layout.visible()
 	session.activate(first)
-	buffer.Set("unsaved first")
-	saved, alreadyOpen, err := session.saveAs(first, secondPath, "")
+	tester.Frame()
 
-	if err != nil || !alreadyOpen || saved != second || session.activeDoc() != second {
-		t.Fatalf("SaveAs collision = (%v, %v, %v), active = %v", saved, alreadyOpen, err, session.activeDoc())
+	if err := app.queueSave(nil, first, secondPath, ""); err != nil {
+		t.Fatal(err)
 	}
-	if data, err := os.ReadFile(secondPath); err != nil || string(data) != "second" {
+	tester.Frame()
+
+	if session.activeDoc() != second || !second.Editor.Focused() || session.layout.visible() != splitRoot || session.tabCount() != 3 {
+		t.Fatal("Save As must reveal the background split and focus the target")
+	}
+	if data, err := os.ReadFile(secondPath); err != nil || string(data) != "second.txt" {
 		t.Fatalf("colliding target = %q, %v", data, err)
 	}
-	if session.byPath(firstPath) != first || first.Editor != state || first.Editor.Buffer != buffer || !first.IsDirty() {
-		t.Fatal("SaveAs collision must preserve the original document, state and dirty buffer")
+	if session.byPath(newPath) != first || first.Editor != state || state.Buffer != buffer || !first.IsDirty() || buffer.String() != "unsaved draft" {
+		t.Fatal("the draft, path and editor must survive the collision")
 	}
+	session.reorder(session.tabFor(first), 2)
+	session.activate(first)
+	tester.Frame()
+	tester.Key(ui.Cmd, ui.KeyZ)
 
-	newPath := filepath.Join(dir, "renamed.txt")
-	saved, alreadyOpen, err = session.saveAs(first, newPath, "")
-
-	if err != nil || alreadyOpen || saved != first {
-		t.Fatalf("SaveAs new path = (%v, %v, %v)", saved, alreadyOpen, err)
-	}
-	if session.tabFor(first).id != tabID || session.byPath(firstPath) != nil || session.byPath(newPath) != first || !session.contains(first) {
-		t.Fatal("SaveAs must update the path and preserve the document identity")
-	}
-	if first.Editor != state || first.Editor.Buffer != buffer || first.IsDirty() {
-		t.Fatal("SaveAs must preserve the state and keep the saved buffer clean")
+	if session.watcher.entries[first] != watch || buffer.String() != "saved text" || first.IsDirty() {
+		t.Fatal("remounting after reorder lost the file watch, undo history or saved baseline")
 	}
 }
 
+// TestSaveAsInSymlinkDirectoryReopensExistingTab 验证通过软链接目录另存后再次打开能够复用原标签。
 func TestSaveAsInSymlinkDirectoryReopensExistingTab(t *testing.T) {
 	dir := t.TempDir()
 	realDir := filepath.Join(dir, "real")
@@ -162,15 +270,16 @@ func TestSaveAsInSymlinkDirectoryReopensExistingTab(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
 	doc := session.openUntitled()
 	doc.Editor.Buffer.Set("saved text")
 	linkPath := filepath.Join(linkDir, "notes.txt")
-	saved, alreadyOpen, err := session.saveAs(doc, linkPath, "")
+	err := app.queueSave(nil, doc, linkPath, "")
 
-	if err != nil || alreadyOpen || saved != doc {
-		t.Fatalf("SaveAs(%q) returned original document: %t, already open: %t, error: %v",
-			linkPath, saved == doc, alreadyOpen, err)
+	if err != nil {
+		t.Fatalf("SaveAs(%q): %v", linkPath, err)
 	}
 
 	other := session.openUntitled()
@@ -191,7 +300,9 @@ func TestSaveAsInSymlinkDirectoryReopensExistingTab(t *testing.T) {
 }
 
 func TestEncodingAndLineEndingsPreserved(t *testing.T) {
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
 	dir := t.TempDir()
 
 	// 混合行尾的字节应原样保留。
@@ -209,7 +320,7 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 	if label := text.LineEndingLabel(doc.Editor.Buffer); label != "Mixed" {
 		t.Errorf("text.LineEndingLabel(mixed) = %q, want Mixed", label)
 	}
-	if err := session.save(doc, ""); err != nil {
+	if err := app.saveDocument(nil, doc, ""); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := os.ReadFile(mixedPath)
@@ -223,8 +334,9 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 
 	// 按 GBK 重新打开文件，验证普通保存保留原始字节。
 	gbkPath := filepath.Join(dir, "gbk.txt")
-	// "你好" 的 GBK 字节：C4 E3 BA C3
+	// “你好”的 GBK 编码。
 	gbkBytes := []byte{0xC4, 0xE3, 0xBA, 0xC3}
+
 	if err := os.WriteFile(gbkPath, gbkBytes, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -236,13 +348,13 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 	if gbkDoc.Encoding != "ISO-8859-1" {
 		t.Errorf("initial fallback encoding = %q, want ISO-8859-1", gbkDoc.Encoding)
 	}
-	if err := gbkDoc.ReopenWithEncoding("GBK"); err != nil {
+	if err := app.reopen(nil, gbkDoc, "GBK", "reopen"); err != nil {
 		t.Fatalf("ReopenWithEncoding(GBK): %v", err)
 	}
 	if gbkDoc.Encoding != "GBK" || gbkDoc.Editor.Buffer.String() != "你好" {
 		t.Errorf("after ReopenWithEncoding(GBK): enc=%q text=%q", gbkDoc.Encoding, gbkDoc.Editor.Buffer.String())
 	}
-	if err := session.save(gbkDoc, ""); err != nil {
+	if err := app.saveDocument(nil, gbkDoc, ""); err != nil {
 		t.Fatalf("Save GBK: %v", err)
 	}
 	savedGBK, _ := os.ReadFile(gbkPath)
@@ -252,12 +364,13 @@ func TestEncodingAndLineEndingsPreserved(t *testing.T) {
 	}
 }
 
+// TestSaveAsWithEncodingCommitsAfterWrite 验证编码另存成功后才更新文档路径与格式。
 func TestSaveAsWithEncodingCommitsAfterWrite(t *testing.T) {
 	const original = "你好\r\nsecond\nthird\r"
-	session := newDocumentSession()
-	draft := &tab{id: "draft"}
-	session.layout.add(draft)
-	doc, err := session.restoreDocument(text.Content{Text: original, Encoding: "UTF-8", Dirty: true}, draft)
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
+	doc, err := restoreTestDocument(session, text.Content{Text: original, Encoding: "UTF-8", Dirty: true}, "draft")
 
 	if err != nil {
 		t.Fatal(err)
@@ -265,10 +378,10 @@ func TestSaveAsWithEncodingCommitsAfterWrite(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, "notes.txt")
 
-	if _, _, err := session.saveAs(doc, path, "ISO-8859-1"); err == nil {
+	if err := app.queueSave(nil, doc, path, "ISO-8859-1"); err == nil {
 		t.Fatal("SaveAsWithEncoding succeeded with unencodable text")
 	}
-	if _, _, err := session.saveAs(doc, directory, "UTF-8 BOM"); err == nil {
+	if err := app.queueSave(nil, doc, directory, "UTF-8 BOM"); err == nil {
 		t.Fatal("SaveAsWithEncoding succeeded when the target was a directory")
 	}
 	if doc.Path != "" || text.EncodingLabel(doc) != "UTF-8" || !doc.IsDirty() || doc.Stamp != (text.Stamp{}) {
@@ -278,10 +391,10 @@ func TestSaveAsWithEncodingCommitsAfterWrite(t *testing.T) {
 		t.Fatalf("unencodable text created the target: %v", err)
 	}
 
-	saved, alreadyOpen, err := session.saveAs(doc, path, "UTF-8 BOM")
+	err = app.queueSave(nil, doc, path, "UTF-8 BOM")
 
-	if err != nil || alreadyOpen || saved != doc || text.EncodingLabel(doc) != "UTF-8 BOM" || doc.IsDirty() {
-		t.Fatalf("SaveAsWithEncoding = (%p, %t, %v), document = %+v", saved, alreadyOpen, err, doc)
+	if err != nil || text.EncodingLabel(doc) != "UTF-8 BOM" || doc.IsDirty() {
+		t.Fatalf("SaveAsWithEncoding = %v, document = %+v", err, doc)
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "\xef\xbb\xbf"+original {
 		t.Fatalf("encoded text = %q, %v; want %q", data, err, "\xef\xbb\xbf"+original)
@@ -321,7 +434,9 @@ func TestUTF16SavePreservesBOMAndLeadingCharacter(t *testing.T) {
 				if err := os.WriteFile(path, []byte(testCase.bytes), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				session := newDocumentSession()
+				app, _ := newTestApp(t)
+				session := app.session
+				session.reset()
 				doc, err := session.open(path)
 
 				if err != nil {
@@ -334,7 +449,7 @@ func TestUTF16SavePreservesBOMAndLeadingCharacter(t *testing.T) {
 						t.Fatalf("%s: encoding=%q BOM=%v text=%q, want %q %v %q", operation,
 							doc.Encoding, doc.BOM, doc.Editor.Buffer.String(), format.encoding, testCase.hasBOM, testCase.text)
 					}
-					if err := session.save(doc, ""); err != nil {
+					if err := app.saveDocument(nil, doc, ""); err != nil {
 						t.Fatal(err)
 					}
 					stored, err := os.ReadFile(path)
@@ -346,7 +461,7 @@ func TestUTF16SavePreservesBOMAndLeadingCharacter(t *testing.T) {
 				if testCase.hasBOM {
 					checkSave("Open")
 				}
-				if err := doc.ReopenWithEncoding(format.encoding); err != nil {
+				if err := app.reopen(nil, doc, format.encoding, "reopen"); err != nil {
 					t.Fatal(err)
 				}
 				checkSave("ReopenWithEncoding")
@@ -371,18 +486,18 @@ func TestReopenAndDetectSavedUTF16WithoutBOM(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			session := newDocumentSession()
+			app, _ := newTestApp(t)
+			session := app.session
+			session.reset()
 			doc, err := session.open(path)
 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := session.save(doc, format.encoding); err != nil {
+			if err := app.saveDocument(nil, doc, format.encoding); err != nil {
 				t.Fatal(err)
 			}
-			if !session.layout.close(session.tabFor(doc)) {
-				t.Fatal("close failed")
-			}
+			session.layout.close(session.tabFor(doc))
 			doc, err = session.open(path)
 
 			if err != nil {
@@ -397,15 +512,15 @@ func TestReopenAndDetectSavedUTF16WithoutBOM(t *testing.T) {
 			}
 			checkDocument("Open")
 
-			if err := doc.ReopenWithEncoding("UTF-8"); err != nil {
+			if err := app.reopen(nil, doc, "UTF-8", "reopen"); err != nil {
 				t.Fatal(err)
 			}
-			if err := doc.ReopenWithEncoding(""); err != nil {
+			if err := app.detectActiveEncoding(nil); err != nil {
 				t.Fatal(err)
 			}
 			checkDocument("DetectEncoding")
 
-			if err := session.save(doc, ""); err != nil {
+			if err := app.saveDocument(nil, doc, ""); err != nil {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != format.bytes {
@@ -426,7 +541,9 @@ func TestClosedDocumentCannotOverwriteFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	session := newDocumentSession()
+	app, _ := newTestApp(t)
+	session := app.session
+	session.reset()
 	doc, err := session.open(original)
 
 	if err != nil {
@@ -434,13 +551,12 @@ func TestClosedDocumentCannotOverwriteFile(t *testing.T) {
 	}
 	doc.Editor.Buffer.Set("draft")
 
-	if !session.layout.close(session.tabFor(doc)) {
-		t.Fatal("close failed")
-	}
-	if err := session.save(doc, ""); !errors.Is(err, errDocumentNotOpen) {
+	session.layout.close(session.tabFor(doc))
+
+	if err := app.saveDocument(nil, doc, ""); !errors.Is(err, errDocumentNotOpen) {
 		t.Errorf("Save = %v, want %v", err, errDocumentNotOpen)
 	}
-	if _, _, err := session.saveAs(doc, target, ""); !errors.Is(err, errDocumentNotOpen) {
+	if err := app.queueSave(nil, doc, target, ""); !errors.Is(err, errDocumentNotOpen) {
 		t.Errorf("SaveAs = %v, want %v", err, errDocumentNotOpen)
 	}
 	for _, path := range []string{original, target} {

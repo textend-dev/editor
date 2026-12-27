@@ -1,4 +1,4 @@
-// Package text 管理单份文档、编码转换以及原子文件读写。
+// Package text 管理单份正文、编码和磁盘基线。
 package text
 
 import (
@@ -47,7 +47,7 @@ func (stamp Stamp) SaveBOMAfter(latest Stamp, saveWithBOM bool) bool {
 	return latest.HasBOM
 }
 
-// SameTimeAndSize 报告磁盘文件的修改时间和大小是否未发生变化。
+// SameTimeAndSize 比较文件的修改时间和大小，不读取正文。
 func (stamp Stamp) SameTimeAndSize(info os.FileInfo) bool {
 	if info == nil {
 		return false
@@ -55,28 +55,29 @@ func (stamp Stamp) SameTimeAndSize(info os.FileInfo) bool {
 	return stamp.ModTime == info.ModTime().UnixNano() && stamp.Size == info.Size()
 }
 
-// matchesBuffer 流式比较包含逐行行尾的缓冲区内容与磁盘快照。
-func (stamp Stamp) matchesBuffer(buffer *editor.Buffer) bool {
+// MatchesText 流式比较快照与磁盘正文，包含逐行行尾。BOM 单独核对。
+func (stamp Stamp) MatchesText(snapshot editor.Snapshot) bool {
 	hash := sha256.New()
 	// 复用 WriteTo 写出 LF 文本块时所需的字节缓存。
 	writer := bufio.NewWriter(hash)
-	_, _ = buffer.WriteTo(writer)
+	_, _ = snapshot.WriteTo(writer)
 	_ = writer.Flush()
 	var digest [sha256.Size]byte
 	return bytes.Equal(stamp.Hash[:], hash.Sum(digest[:0]))
 }
 
-// Document 持有单份文档的文件身份与编辑器状态。
+// Document 持有一个已打开标签的文件身份与编辑器状态。
 // Editor.Buffer 是正文，切换标签时沿用同一份状态。Untitled 的 Path 为空。
 type Document struct {
-	Path        string
-	DisplayName string
-	Editor      *editor.State
-	// Encoding 是编码名，例如 "UTF-8"；BOM 表示保存时是否写回 BOM。
+	Path   string
+	Editor *editor.State
+	// Encoding 和 BOM 是保存预设。磁盘文件是否含 BOM 由 Stamp.HasBOM 记录。
 	Encoding string
 	BOM      bool
 	// Stamp 是上次从磁盘读取、保存或接受外部更改时的文件指纹。
 	Stamp Stamp
+	// ReloadVersion 仅在载入正文或接受外部修改时变化。普通编辑和保存不使排队中的快照失效。
+	ReloadVersion uint64
 	// IsMarkedDirty 记录会话草稿或外部冲突留下的未保存状态。常规编辑由 Buffer.Modified 判断。
 	IsMarkedDirty bool
 	Missing       bool
@@ -93,6 +94,9 @@ func (doc *Document) SetEncodingPreset(info EncodingInfo) {
 
 // SyncDiskStamp 接受最新的磁盘指纹并同步保存用的 BOM。
 func (doc *Document) SyncDiskStamp(stamp Stamp) {
+	if doc.Stamp.Hash != stamp.Hash {
+		doc.ReloadVersion++
+	}
 	doc.BOM = doc.Stamp.SaveBOMAfter(stamp, doc.BOM)
 	doc.Stamp = stamp
 }
@@ -106,12 +110,6 @@ func (doc *Document) setDiskBaseline(stamp Stamp, encodingID string, hasBOM bool
 	doc.Missing = false
 	doc.DiskChangePending = false
 	doc.HasPendingAccessWarning = false
-}
-
-// markSaved 记录已经成功写入磁盘的基线，并保留编辑历史。
-func (doc *Document) markSaved(stamp Stamp, encodingID string, hasBOM bool) {
-	doc.setDiskBaseline(stamp, encodingID, hasBOM)
-	doc.Editor.Buffer.MarkSaved()
 }
 
 // SetAccessLocked 切换文件的权限锁定状态，保留原有缓冲区、选区和视图。
@@ -138,7 +136,7 @@ func (doc *Document) HasFileContents() bool {
 	return doc.Stamp.Hash != ([32]byte{}) || doc.IsDirty()
 }
 
-// IsDirty 判断文档是否有未保存的修改。
+// IsDirty 检查未保存的修改。正文和逐行行尾与磁盘一致时，清除草稿或冲突留下的修改标记。
 func (doc *Document) IsDirty() bool {
 	if doc == nil || doc.Editor == nil || doc.Editor.Buffer == nil {
 		return false
@@ -146,7 +144,7 @@ func (doc *Document) IsDirty() bool {
 	buffer := doc.Editor.Buffer
 
 	if doc.IsMarkedDirty {
-		if doc.Path != "" && doc.Stamp.matchesBuffer(buffer) {
+		if doc.Path != "" && doc.Stamp.MatchesText(buffer.Snapshot()) {
 			buffer.MarkSaved()
 			doc.IsMarkedDirty = false
 			return false

@@ -14,24 +14,16 @@ func Write(path string, mode os.FileMode, write func(io.Writer) error) error {
 	return writeFile(path, &mode, write)
 }
 
-// WriteBytes 写入已解析的目标路径，保留已有文件权限，新文件使用系统创建权限。
+// WriteBytes 写入已解析的配置路径，保留已有文件权限，新文件使用系统创建权限。
 func WriteBytes(path string, data []byte) error {
-	return writeBytes(path, data, true)
-}
-
-// WriteNewFileBytes 按系统的新文件权限写入字节，原子替换目标。
-func WriteNewFileBytes(path string, data []byte) error {
-	return writeBytes(path, data, false)
-}
-
-// writeBytes 检查将被重命名覆盖的目录项本身，避免替换软链或管道。
-func writeBytes(path string, data []byte, preserveMode bool) error {
 	info, err := writeTarget(path)
+
 	if err != nil {
 		return err
 	}
 	var exactMode *os.FileMode
-	if info != nil && preserveMode {
+
+	if info != nil {
 		mode := info.Mode().Perm()
 		exactMode = &mode
 	}

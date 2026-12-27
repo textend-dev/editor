@@ -93,6 +93,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	app.session.activate(targetDoc)
 	targetDoc.Editor.Buffer.Set("local draft")
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
+
 	if err := os.WriteFile(canonicalPath, []byte("external v2"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +119,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	// 手动重载后仍能撤销到本地草稿及更早的版本。
 	targetDoc.Editor.Buffer.Set("unsaved edit")
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
+
 	if err := os.WriteFile(canonicalPath, []byte("reloaded disk"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +222,7 @@ func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
 			}
 			active := app.session.activeDoc()
 			dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
+
 			if err := os.WriteFile(path, []byte("first disk change"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -334,13 +337,13 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 		t.Fatal("permission restored before focus should unlock silently and preserve the draft")
 	}
 
-	// 下一次读取失败可通过原生提示另存，副本成功后同一标签恢复可编辑。
+	// 下一次读取失败可通过原生提示走另存；副本成功后同一标签恢复可编辑。
 	app.session.watcher.readFile = denyOriginalRead
 	dialogs.fileReadChoice = fileReadSaveAs
 	dialogs.savePath = filepath.Join(t.TempDir(), "copy.txt")
 	hub.notify(t, originalPath)
 
-	if doc.Editor.ReadOnly || doc.IsDirty() || doc.DisplayName != "copy.txt" || app.session.activeDoc() != doc || hub.unwatched[originalPath] != 1 {
+	if doc.Editor.ReadOnly || doc.IsDirty() || doc.DisplayName() != "copy.txt" || app.session.activeDoc() != doc || hub.unwatched[originalPath] != 1 {
 		t.Fatal("saving a copy should unlock the same tab and switch its watcher")
 	}
 	if data, err := os.ReadFile(doc.Path); err != nil || string(data) != "open draft\n" {

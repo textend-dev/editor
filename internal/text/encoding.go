@@ -21,7 +21,7 @@ const (
 	utf16BEBOM = "\xfe\xff"
 )
 
-// EncodingInfo 描述编码注册表中的一个编码项，按名称字母序排列供选择器使用。
+// EncodingInfo 保存编码名称、别名、编解码器和 BOM 预设。
 type EncodingInfo struct {
 	ID          string
 	Description string
@@ -33,6 +33,7 @@ type EncodingInfo struct {
 // Matches 判断查询词是否匹配该编码的 ID、描述或常见别名。
 func (info EncodingInfo) Matches(query string) bool {
 	query = strings.ToLower(strings.TrimSpace(query))
+
 	if query == "" {
 		return true
 	}
@@ -76,6 +77,7 @@ func Encodings() []EncodingInfo {
 // FindEncoding 按 ID 或别名查找编码。
 func FindEncoding(name string) (EncodingInfo, bool) {
 	name = strings.TrimSpace(name)
+
 	for _, info := range encodingRegistry {
 		if strings.EqualFold(info.ID, name) {
 			return info, true
@@ -100,8 +102,7 @@ func EncodingLabel(doc *Document) string {
 	return doc.Encoding
 }
 
-// decodeAuto 自动检测 BOM、UTF-8 或 UTF-16；其余非 UTF-8 字节按
-// ISO-8859-1 逐字节映射，保证未修改字节在普通保存时可原样写回。
+// decodeAuto 根据 BOM 和正文识别 UTF-8 或 UTF-16。无法识别时用 ISO-8859-1 逐字节映射。
 func decodeAuto(data []byte) (text, encodingID string, hasBOM bool) {
 	switch {
 	case bytes.HasPrefix(data, []byte(utf8BOM)):
@@ -114,6 +115,7 @@ func decodeAuto(data []byte) (text, encodingID string, hasBOM bool) {
 		// 合法的 UTF-8 字节也可能符合无 BOM UTF-16 的交错 NUL 模式。
 		isValidUTF8 := utf8.Valid(data)
 		encodingID = detectUTF16NoBOM(data, isValidUTF8)
+
 		if encodingID == "" && isValidUTF8 {
 			return string(data), "UTF-8", false
 		}
@@ -134,11 +136,13 @@ func detectUTF16NoBOM(data []byte, isValidUTF8 bool) string {
 		return ""
 	}
 	sample := data
+
 	if len(sample) > 4096 {
 		sample = sample[:4096]
 	}
 	pairs := len(sample) / 2
 	evenZero, oddZero := 0, 0
+
 	for offset := 0; offset < len(sample); offset += 2 {
 		if sample[offset] == 0 {
 			evenZero++
@@ -148,6 +152,7 @@ func detectUTF16NoBOM(data []byte, isValidUTF8 bool) string {
 		}
 	}
 	minimumZeros := (pairs + 1) / 2
+
 	if isValidUTF8 {
 		// 单个 NUL 无法证明字节交错，继续按 UTF-8 读取。
 		minimumZeros = max(2, minimumZeros)
@@ -164,6 +169,7 @@ func detectUTF16NoBOM(data []byte, isValidUTF8 bool) string {
 // decodeWith 按指定编码解码，只消费一个匹配的 BOM，并报告它是否存在。
 func decodeWith(info EncodingInfo, data []byte) (string, bool, error) {
 	var hasBOM bool
+
 	switch info.ID {
 	case "UTF-8", "UTF-8 BOM":
 		data, hasBOM = bytes.CutPrefix(data, []byte(utf8BOM))
@@ -174,6 +180,7 @@ func decodeWith(info EncodingInfo, data []byte) (string, bool, error) {
 		data, hasBOM = bytes.CutPrefix(data, []byte(utf16BEBOM))
 	}
 	decoded, err := info.codec.NewDecoder().Bytes(data)
+
 	if err != nil {
 		return "", false, fmt.Errorf("document: decode as %s: %w", info.ID, err)
 	}
@@ -191,6 +198,7 @@ func (info EncodingInfo) preset() (string, bool) {
 // encodeText 将保留了逐行行尾的 UTF-8 文本编码为写盘字节。
 func encodeText(text []byte, encodingID string, hasBOM bool) ([]byte, error) {
 	info, ok := FindEncoding(encodingID)
+
 	if !ok {
 		return nil, fmt.Errorf("document: unsupported encoding %q", encodingID)
 	}
@@ -202,6 +210,7 @@ func encodeText(text []byte, encodingID string, hasBOM bool) ([]byte, error) {
 		return text, nil
 	default:
 		encoded, err := info.codec.NewEncoder().Bytes(text)
+
 		if err != nil {
 			return nil, fmt.Errorf("document: encode as %s: %w", info.ID, err)
 		}
@@ -220,6 +229,7 @@ func encodeText(text []byte, encodingID string, hasBOM bool) ([]byte, error) {
 // Decode 按指定编码解码正文，并报告是否含有 BOM。
 func Decode(encodingID string, data []byte) (string, bool, error) {
 	info, ok := FindEncoding(encodingID)
+
 	if !ok {
 		return "", false, fmt.Errorf("document: unsupported encoding %q", encodingID)
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -150,6 +151,31 @@ func TestOpenFilesResolvesSenderPathsAndFileURLs(t *testing.T) {
 	}
 }
 
+// TestOpenFilesResolvesParentAfterSymlink 验证第二个进程传来的相对路径先解析软链接，再取上级目录。
+func TestOpenFilesResolvesParentAfterSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("checks Unix path resolution")
+	}
+	app, dialogs := newTestApp(t)
+	directory := t.TempDir()
+	parent := filepath.Join(directory, "real")
+	child := filepath.Join(parent, "child")
+
+	if err := os.MkdirAll(child, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(child, filepath.Join(directory, "link")); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, directory, "notes.txt")
+	target := writeTestFile(t, parent, "notes.txt")
+	app.openFiles(directory, "link/../notes.txt")
+
+	if len(dialogs.errors) != 0 || app.session.activeDoc() != app.session.byPath(target) {
+		t.Fatalf("opened %q instead of %q, errors = %v", app.session.activeDoc().Path, target, dialogs.errors)
+	}
+}
+
 // TestDropFilesOpensTabsAndPreservesDraft 验证拖入文件时复用空标签并保留已打开的草稿。
 func TestDropFilesOpensTabsAndPreservesDraft(t *testing.T) {
 	app, dialogs := newTestApp(t)
@@ -213,6 +239,7 @@ func TestDropFilesReportsOpenErrorAndContinues(t *testing.T) {
 	}
 }
 
+// TestOpeningCaseAliasReusesExistingTab 验证文件系统认可的大小写别名共用一个标签。
 func TestOpeningCaseAliasReusesExistingTab(t *testing.T) {
 	for _, operation := range []string{"Open", "Save As"} {
 		t.Run(operation, func(t *testing.T) {
@@ -290,6 +317,7 @@ func TestOpeningCaseAliasReusesExistingTab(t *testing.T) {
 	}
 }
 
+// TestSaveAsCanReplaceLockedOriginal 验证系统确认后可另存覆盖原只读文件。
 func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 	for _, testCase := range []struct {
 		name        string
@@ -348,8 +376,9 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 			dialogs.fileReadChoice = fileReadSaveAs
 			dialogs.savePath = originalPath
 			app.window.hasFocus = func() bool { return true }
-			if saved, err := app.showFileAccessWarning(nil, doc); !saved || err != nil {
-				t.Fatalf("Save As to original path = (%v, %v), want (true, nil)", saved, err)
+
+			if err := app.showFileAccessWarning(nil, doc); err != nil {
+				t.Fatal(err)
 			}
 			if doc.Editor.ReadOnly || doc.IsDirty() || app.session.activeDoc() != doc || doc.Path != originalPath || doc.Editor.Buffer != buffer || !buffer.CanUndo() || hub.unwatched[originalPath] != 0 {
 				t.Fatal("replacing the file should unlock the same saved tab and preserve its buffer and watcher")
@@ -465,12 +494,13 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 
 			if operation == "open" {
 				app.window.hasFocus = func() bool { return true }
+
 				if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				if ok, err := app.restoreSession(); !ok || err != nil {
-					t.Fatalf("restore session = (%v, %v)", ok, err)
+				if isRestored, err := app.restoreSession(); !isRestored || err != nil {
+					t.Fatalf("restore session = (%v, %v)", isRestored, err)
 				}
 				if len(dialogs.fileReadPrompts) != 0 {
 					t.Fatal("restoring the session must defer prompting until window focus")
@@ -491,6 +521,7 @@ func TestOpenOrRestoreReadableFileWithoutWritePermission(t *testing.T) {
 	}
 }
 
+// TestSaveWriteFailurePreservesDocument 验证写入失败后保留文档内容和未保存标记。
 func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 	for _, name := range []string{"Save", "Save As"} {
 		t.Run(name, func(t *testing.T) {
@@ -522,7 +553,6 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 					t.Error(err)
 				}
 			})
-
 			if file, err := os.CreateTemp(directory, "probe-"); err == nil {
 				_ = file.Close()
 				t.Skip("directory permission bits do not prevent writing")
@@ -556,6 +586,7 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 	}
 }
 
+// TestSaveWithEncodingUsesSaveAsRules 未命名文档或原文件缺失时，按编码保存也先选择路径。
 func TestSaveWithEncodingUsesSaveAsRules(t *testing.T) {
 	t.Run("failed Untitled save keeps the preset", func(t *testing.T) {
 		app, dialogs := newTestApp(t)
@@ -643,6 +674,7 @@ func removeWritePermission(t *testing.T, path string) {
 	}
 }
 
+// TestSaveMissingFilePromptsForLocation 验证原文件缺失时询问新位置，取消后保留草稿。
 func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
@@ -714,8 +746,8 @@ func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 			wasMissing := doc.Missing
 			doc.Editor.Buffer.Set(draft)
 
-			if saved, err := app.saveDocument(nil, doc, ""); saved || err != nil {
-				t.Fatalf("canceling Save As: saved=%v, err=%v", saved, err)
+			if err := app.saveDocument(nil, doc, ""); err != nil {
+				t.Fatal(err)
 			}
 			if dialogs.saveDefaultPath != originalPath {
 				t.Fatalf("Save As suggestion = %q, want original path %q", dialogs.saveDefaultPath, originalPath)

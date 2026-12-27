@@ -14,7 +14,12 @@ func resetCaretBlink(doc *text.Document) {
 
 // newFile 创建或复用空白标签，同时重置光标闪烁。
 func (app *App) newFile(*mygo.Window) error {
+	current := app.session.activeDoc()
 	doc := app.session.openUntitled()
+
+	if doc == current {
+		app.window.focusContent()
+	}
 	resetCaretBlink(doc)
 	return nil
 }
@@ -55,8 +60,10 @@ func (app *App) closeAllTabs(window *mygo.Window) error {
 
 // closeTabBatch 按传入顺序关闭。取消或保存失败时停止，已关闭的标签不再恢复。
 func (app *App) closeTabBatch(window *mygo.Window, targets []*tab) error {
+	app.session.files.flush()
 	layout := &app.session.layout
 
+	// 首次保存期间撤销到空白，仍须等保存结果确定路径后才能判断是否允许关闭。
 	if len(targets) == 1 && !app.canCloseTab(targets[0]) {
 		resetCaretBlink(targets[0].document())
 		return nil

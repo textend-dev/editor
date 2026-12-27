@@ -105,8 +105,7 @@ func (app *App) setTheme(window *mygo.Window, id string) error {
 		app.settings.ApplyTheme(id)
 		return nil
 	}
-	_, err = app.saveDocument(window, doc, "")
-	return err
+	return app.saveDocument(window, doc, "")
 }
 
 // applySettingsEdit 将 JSON 的磁盘字节范围转换为缓冲区中以 LF 计的偏移。

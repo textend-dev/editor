@@ -16,6 +16,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 	const draft = "Textend draft"
 	const external = "a newer text!"
 	modifiedAt := time.Unix(1_700_000_000, 0)
+
 	for _, testCase := range []struct {
 		name            string
 		diskText        string
@@ -38,6 +39,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			dialogs.diskChangeChoices = []diskChangeChoice{testCase.choice}
 
 			path := filepath.Join(t.TempDir(), "notes.txt")
+
 			if err := os.WriteFile(path, []byte(baseline), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -49,11 +51,13 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			}
 			doc := app.session.activeDoc()
 			doc.Editor.Buffer.Set(draft)
+
 			if testCase.isRecreated {
 				if err := os.Remove(doc.Path); err != nil {
 					t.Fatal(err)
 				}
 				watcher.notify(t, doc.Path)
+
 				if !doc.Missing {
 					t.Fatal("deleted file should mark the tab missing")
 				}
@@ -69,6 +73,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			assertDiskText := func(want string) {
 				t.Helper()
 				got, err := os.ReadFile(path)
+
 				if err != nil || string(got) != want {
 					t.Errorf("disk = (%q, %v), want (%q, nil)", got, err, want)
 				}
@@ -77,17 +82,19 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			t.Cleanup(tester.Close)
 			tester.Frame()
 			tester.Key(ui.Cmd, ui.KeyS)
+
 			if doc.Missing || dialogs.saveDefaultPath != "" {
 				t.Errorf("saving the existing file: missing = %v, Save As path = %q", doc.Missing, dialogs.saveDefaultPath)
 			}
 			assertDiskText(testCase.diskText)
+
 			if info, err := os.Stat(path); err != nil {
 				t.Error(err)
 			} else if !info.ModTime().Equal(modifiedAt) {
 				t.Errorf("first save changed disk modification time to %v", info.ModTime())
 			}
-			if actual, isDirty := doc.Editor.Buffer.String(), doc.IsDirty(); actual != testCase.wantBuffer || isDirty != testCase.isDirty {
-				t.Errorf("after first save, buffer = %q, dirty = %t, want %q and %t", actual, isDirty, testCase.wantBuffer, testCase.isDirty)
+			if text, isDirty := doc.Editor.Buffer.String(), doc.IsDirty(); text != testCase.wantBuffer || isDirty != testCase.isDirty {
+				t.Errorf("after first save, buffer = %q, dirty = %t, want %q and %t", text, isDirty, testCase.wantBuffer, testCase.isDirty)
 			}
 			if dialogs.diskChangePrompts != testCase.wantPromptCount || len(dialogs.errors) != 0 {
 				t.Errorf("first save prompts = %d, errors = %v, want %d disk prompts only", dialogs.diskChangePrompts, dialogs.errors, testCase.wantPromptCount)
@@ -96,11 +103,13 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			if testCase.isDirty {
 				tester.Key(ui.Cmd, ui.KeyS)
 				assertDiskText(draft)
+
 				if doc.IsDirty() {
 					t.Error("second save after Keep Changes left the buffer dirty")
 				}
 			}
 			watcher.notify(t, doc.Path)
+
 			if dialogs.diskChangePrompts != testCase.wantPromptCount || len(dialogs.errors) != 0 {
 				t.Errorf("after subsequent save/watch, prompts = %d, errors = %v, want %d disk prompts only", dialogs.diskChangePrompts, dialogs.errors, testCase.wantPromptCount)
 			}
@@ -118,17 +127,20 @@ func TestSaveAsChecksDiskAfterChoosingOriginalPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notes.txt")
 	write := func(text string) {
 		t.Helper()
+
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	assertDiskText := func(want string) {
 		t.Helper()
+
 		if got, err := os.ReadFile(path); err != nil || string(got) != want {
 			t.Fatalf("disk = (%q, %v), want (%q, nil)", got, err, want)
 		}
 	}
 	write("original")
+
 	if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 		t.Fatal(err)
 	}
@@ -138,19 +150,22 @@ func TestSaveAsChecksDiskAfterChoosingOriginalPath(t *testing.T) {
 	dialogs.beforeSave = func() { write(external) }
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
 
-	if isSaved, err := app.saveDocumentAs(nil, doc, ""); isSaved || err != nil {
-		t.Fatalf("first Save As = (%v, %v), want (false, nil)", isSaved, err)
+	if err := app.saveDocumentAs(nil, doc, ""); err != nil {
+		t.Fatal(err)
 	}
 	assertDiskText(external)
+
 	if dialogs.diskChangePrompts != 1 || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
 		t.Fatal("Keep Changes should accept the disk baseline and preserve the dirty draft")
 	}
 
 	dialogs.beforeSave = nil
-	if isSaved, err := app.saveDocumentAs(nil, doc, ""); !isSaved || err != nil {
-		t.Fatalf("second Save As = (%v, %v), want (true, nil)", isSaved, err)
+
+	if err := app.saveDocumentAs(nil, doc, ""); err != nil {
+		t.Fatal(err)
 	}
 	assertDiskText(draft)
+
 	if dialogs.diskChangePrompts != 1 || doc.IsDirty() {
 		t.Fatal("the next Save As should save the draft without another conflict prompt")
 	}
@@ -171,6 +186,7 @@ func TestSavePreservesOriginalBytesWhenClean(t *testing.T) {
 			app, dialogs := newTestApp(t)
 
 			path := filepath.Join(t.TempDir(), "notes.txt")
+
 			if err := os.WriteFile(path, []byte(testCase.source), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -181,6 +197,7 @@ func TestSavePreservesOriginalBytesWhenClean(t *testing.T) {
 				t.Fatal(err)
 			}
 			doc := app.session.activeDoc()
+
 			if text, isDirty := doc.Editor.Buffer.String(), doc.IsDirty(); text != testCase.wantBuffer || isDirty {
 				t.Fatalf("before save, buffer = %q, dirty = %t, want %q and clean", text, isDirty, testCase.wantBuffer)
 			}
@@ -189,21 +206,34 @@ func TestSavePreservesOriginalBytesWhenClean(t *testing.T) {
 			t.Cleanup(tester.Close)
 			tester.Frame()
 			tester.Key(ui.Cmd, ui.KeyS)
+			tester.Key(ui.Cmd, ui.KeyA)
+			tester.Key(0, ui.KeyLeft)
+			// 第一次保存正在核对磁盘，第二次仍在排队。此后的输入不属于任何一次保存。
+			app.session.files.dispatch = func(func()) {}
+			tester.Key(ui.Cmd, ui.KeyS)
+			tester.Key(ui.Cmd, ui.KeyS)
+			tester.Type("x")
+			app.session.files.flush()
 			saved, err := os.ReadFile(path)
+
 			if err != nil {
 				t.Fatal(err)
 			}
 			if string(saved) != testCase.source {
 				t.Errorf("saved bytes = %x, want unchanged %x", saved, testCase.source)
 			}
-			if doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
-				t.Errorf("after save, dirty = %t, prompts = %d, errors = %v, want clean with no dialogs", doc.IsDirty(), dialogs.diskChangePrompts, dialogs.errors)
+			if got := doc.Editor.Buffer.String(); got != "x"+testCase.wantBuffer || !doc.IsDirty() {
+				t.Fatalf("after save, buffer = %q, dirty = %t, want unsaved input", got, doc.IsDirty())
+			}
+			tester.Key(ui.Cmd, ui.KeyZ)
+
+			if got := doc.Editor.Buffer.String(); got != testCase.wantBuffer || doc.IsDirty() || dialogs.diskChangePrompts != 0 || len(dialogs.errors) != 0 {
+				t.Errorf("after undo, buffer = %q, dirty = %t, prompts = %d, errors = %v", got, doc.IsDirty(), dialogs.diskChangePrompts, dialogs.errors)
 			}
 		})
 	}
 }
 
-// diskChangeTestDialogs 在原生对话框返回选择前模拟新的外部写入。
 type diskChangeTestDialogs struct {
 	*fakeDialogs
 	beforeReply func()
@@ -237,11 +267,13 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "notes.txt")
 			write := func(text string) {
 				t.Helper()
+
 				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			write("original")
+
 			if err := app.openDocument(nil, path, "Could not Open"); err != nil {
 				t.Fatal(err)
 			}
@@ -254,6 +286,7 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 			dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
 			app.dialogs = &diskChangeTestDialogs{fakeDialogs: dialogs, beforeReply: func() {
 				write(latest)
+
 				if testCase.hasNotice {
 					watcher.notify(t, doc.Path)
 				}
@@ -267,8 +300,10 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 			tester.Frame()
 			tester.Key(ui.Cmd, ui.KeyS)
 			wantBuffer, wantErrorCount := latest, 0
+
 			if testCase.isReadFailure {
 				wantBuffer, wantErrorCount = draft, 1
+
 				if doc.Stamp != baseline {
 					t.Error("failed reread changed the saved baseline")
 				}

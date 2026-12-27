@@ -32,11 +32,13 @@ func TestReloadTextPreservesView(t *testing.T) {
 	view.Frame()
 	selection := state.Selection()
 	x, y := state.ScrollX(), state.ScrollY()
+
 	if matches, _ := state.FindMatches(); matches != 2 || x <= 0 || y <= 0 {
 		t.Fatalf("before reload: matches=%d, scroll=(%g,%g)", matches, x, y)
 	}
 	doc.ReloadText(updated)
 	view.Frame()
+
 	if matches, _ := state.FindMatches(); matches != 2 || state.Selection() != selection || state.ScrollX() != x || state.ScrollY() != y {
 		t.Errorf("after reload: matches=%d, selection=%v, scroll=(%g,%g), want 2, %v, (%g,%g)", matches, state.Selection(), state.ScrollX(), state.ScrollY(), selection, x, y)
 	}

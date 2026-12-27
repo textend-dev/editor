@@ -20,13 +20,16 @@ func WithLineEndings(buffer *editor.Buffer) string {
 	return text.String()
 }
 
-// LineEndingLabel 返回缓冲区的行尾摘要，混合行尾显示为 Mixed。
+// MixedLineEnding 表示缓冲区包含多种行尾，不能作为转换目标。
+const MixedLineEnding = "Mixed"
+
+// LineEndingLabel 返回缓冲区的行尾标识。
 func LineEndingLabel(buffer *editor.Buffer) string {
 	if buffer == nil {
 		return "LF"
 	}
 	if buffer.MixedLineEndings() {
-		return "Mixed"
+		return MixedLineEnding
 	}
 	switch buffer.LineEnding() {
 	case "\r\n":
@@ -44,6 +47,7 @@ func (doc *Document) ConvertLineEndings(ending string) bool {
 		return false
 	}
 	buffer := doc.Editor.Buffer
+
 	if buffer.LineCount() < 2 || (!buffer.MixedLineEndings() && buffer.LineEnding() == ending) {
 		return false
 	}
@@ -72,6 +76,7 @@ func (doc *Document) RestoreView(selections []editor.Selection, scrollX float32,
 	snapshot := doc.Editor.Buffer.Snapshot()
 	runeStart := func(offset int) int {
 		offset = min(max(offset, 0), snapshot.Len())
+
 		for offset > 0 && offset < snapshot.Len() && !utf8.RuneStart(snapshot.Slice(offset, offset+1)[0]) {
 			offset--
 		}
@@ -90,26 +95,32 @@ func replaceChangedLines(buffer *editor.Buffer, diskText string) {
 	// 缓冲区偏移按 LF 计算，磁盘偏移保留实际行尾。只比较完整行，避免截断 CRLF。
 	text := buffer.String()
 	start, diskStart := 0, 0
+
 	for {
 		line, _, hasBreak := strings.Cut(text[start:], "\n")
+
 		if !hasBreak || !strings.HasPrefix(diskText[diskStart:], line) {
 			break
 		}
 		next := diskStart + len(line)
+
 		if next == len(diskText) || diskText[next] != '\r' && diskText[next] != '\n' {
 			break
 		}
 		start += len(line) + 1
 		diskStart = next + 1
+
 		if strings.HasPrefix(diskText[next:], "\r\n") {
 			diskStart++
 		}
 	}
 
 	end, diskEnd := len(text), len(diskText)
+
 	for end > start && diskEnd > diskStart {
 		line, endingSize := lastLine(text[start:end])
 		diskLine, diskEndingSize := lastLine(diskText[diskStart:diskEnd])
+
 		if line != diskLine || (endingSize == 0) != (diskEndingSize == 0) {
 			break
 		}

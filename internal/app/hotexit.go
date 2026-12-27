@@ -17,13 +17,10 @@ func (app *App) hotExit() string {
 	return app.settings.Current().Files.HotExit
 }
 
-// canHotExitOnWindowClose 报告红叉能否保存和保留当前会话。
-func (app *App) canHotExitOnWindowClose() bool {
-	return app.sessionStore != nil && app.hotExit() == "onExitAndWindowClose"
-}
-
 // saveSession 写入标签索引，并流式保存草稿以及文件缺失或权限受限时的可用正文。
 func (app *App) saveSession() error {
+	app.session.files.flush()
+
 	if app.sessionStore == nil {
 		return nil
 	}
@@ -35,12 +32,12 @@ func (app *App) saveSession() error {
 	state := layout.saveGroups()
 
 	for item := range layout.all {
-		doc := item.document()
-
-		if doc == nil {
+		switch page := item.content.(type) {
+		case *textPage:
+			state.Tabs = append(state.Tabs, saveTextTab(item.id, page.doc))
+		default:
 			return fmt.Errorf("session: unsupported content for tab %q", item.id)
 		}
-		state.Tabs = append(state.Tabs, saveTextTab(item.id, doc))
 	}
 	return app.sessionStore.Save(state)
 }
@@ -61,8 +58,8 @@ func saveTextTab(id string, doc *text.Document) hotexit.Tab {
 
 	if savedText.Dirty || doc.Path == "" || (isUnavailable && doc.HasFileContents()) {
 		snapshot := doc.Editor.Buffer.Snapshot()
-		saved.WriteDraft = func(writer io.Writer) error {
-			_, err := snapshot.WriteTo(writer)
+		saved.WriteDraft = func(w io.Writer) error {
+			_, err := snapshot.WriteTo(w)
 			return err
 		}
 	}
@@ -131,9 +128,12 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 			return false, err
 		}
 	}
-	restored := session{layout: layout, newEditor: app.newEditor}
+	restored := session{layout: layout, loadDocument: app.loadDocument}
 
 	for index, saved := range state.Tabs {
+		if saved.Text == nil {
+			continue
+		}
 		content, err := app.restoreContent(saved, drafts[index])
 
 		if err != nil {
@@ -149,7 +149,6 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		}
 		restoreView(doc, saved.Text)
 	}
-
 	app.session.watcher.close()
 	app.session.layout = restored.layout
 	app.session.notify()
@@ -232,6 +231,8 @@ func (app *App) onBeforeQuit(event *mygo.QuitEvent) {
 
 // prepareQuit 处理应用退出。Windows/Linux 关窗时在窗口关闭前走同一流程。
 func (app *App) prepareQuit(isSessionEnding bool) bool {
+	app.session.files.flush()
+
 	if app.isSessionHandled {
 		return true
 	}
@@ -262,10 +263,15 @@ func (app *App) onWindowClose(event *mygo.CloseEvent, isAppQuit bool) {
 	if app.isSessionHandled {
 		return
 	}
-	if !app.prepareSessionClose(app.canHotExitOnWindowClose()) {
+	// 先接纳已提交的设置，再确定本次关窗策略。逐项确认时保存的新设置只影响下一次关窗。
+	app.session.files.flush()
+	shouldSave := app.sessionStore != nil && app.hotExit() == "onExitAndWindowClose"
+
+	if !app.prepareSessionClose(shouldSave) {
 		event.PreventDefault()
 		return
 	}
+	app.window.hasSavedSession = shouldSave
 	app.isSessionHandled = true
 }
 
@@ -292,17 +298,18 @@ func (app *App) prepareSessionClose(shouldSave bool) bool {
 	return true
 }
 
-// confirmSave 确认是否保存标签中的修改。用户取消或保存失败时中止关闭或退出。
+// confirmSave 关闭前确认是否保存文档。用户取消或保存失败时中止关闭或退出。
 func (app *App) confirmSave(window *mygo.Window, doc *text.Document) bool {
 	if doc == nil || !doc.IsDirty() {
 		return true
 	}
 	app.session.activate(doc)
+
 	// 激活标签时可能已经同步了磁盘内容并清除了未保存标记。
 	if !doc.IsDirty() {
 		return true
 	}
-	choice, err := app.dialogs.ConfirmClose(app.parentWindow(window), doc.DisplayName)
+	choice, err := app.dialogs.ConfirmClose(app.parentWindow(window), doc.DisplayName())
 
 	if err != nil {
 		_ = app.showError(window, "Could not Close", err)
@@ -312,8 +319,9 @@ func (app *App) confirmSave(window *mygo.Window, doc *text.Document) bool {
 	case closeCancel:
 		return false
 	case closeSave:
-		isSaved, err := app.saveDocument(window, doc, "")
-		return err == nil && isSaved
+		err := app.saveDocument(window, doc, "")
+		app.session.files.flush()
+		return err == nil && !doc.IsDirty()
 	}
 	return true
 }
