@@ -285,7 +285,7 @@ func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	app.window.hasFocus = func() bool { return true }
 	watcher := newFakeWatcherHub()
-	app.watchFile = watcher.watch
+	app.session.watcher.watchFile = watcher.watch
 	path := app.settings.FilePath()
 	const original = `{"editor":{"lineNumbers":"on"}}`
 	const draft = `{"editor":{"lineNumbers":"off"}}`

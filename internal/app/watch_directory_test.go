@@ -16,7 +16,7 @@ func TestDocumentWatchReentry(t *testing.T) {
 		t.Fatal(err)
 	}
 	registrations, stops := 0, 0
-	app.watchFile = func(path string, _ func()) (func(), error) {
+	app.session.watcher.watchFile = func(path string, _ func()) (func(), error) {
 		registrations++
 		if registrations == 1 {
 			// 模拟 MyGo 等待初始快照时分发的打开和关闭命令。
@@ -32,8 +32,8 @@ func TestDocumentWatchReentry(t *testing.T) {
 	if err := app.openDocument(nil, filePath, "Could not Open"); err != nil {
 		t.Fatal(err)
 	}
-	if registrations != 1 || stops != 1 || len(app.watchers) != 0 {
-		t.Fatalf("watch registrations=%d stops=%d active=%d, want 1 1 0", registrations, stops, len(app.watchers))
+	if registrations != 1 || stops != 1 || len(app.session.watcher.entries) != 0 {
+		t.Fatalf("watch registrations=%d stops=%d active=%d, want 1 1 0", registrations, stops, len(app.session.watcher.entries))
 	}
 }
 
@@ -41,7 +41,7 @@ func TestDocumentWatchReentry(t *testing.T) {
 func TestRootWatchLossReregistersDocument(t *testing.T) {
 	app, _ := newTestApp(t)
 	hub := newFakeWatcherHub()
-	app.watchFile = hub.watch
+	app.session.watcher.watchFile = hub.watch
 	directory := t.TempDir()
 	filePath := filepath.Join(directory, "notes.txt")
 	if err := os.WriteFile(filePath, []byte("original"), 0o600); err != nil {
@@ -51,15 +51,15 @@ func TestRootWatchLossReregistersDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
-	previous := app.watchers[doc]
+	previous := app.session.watcher.entries[doc]
 	watch := &directoryWatch{subscriptions: map[*watchEntry]struct{}{previous: {}}}
 	directory = filepath.Dir(doc.Path)
-	app.directoryWatches[directory] = watch
+	app.session.watcher.directoryWatches[directory] = watch
 	if err := os.Remove(doc.Path); err != nil {
 		t.Fatal(err)
 	}
-	app.endDirectoryWatch(directory, watch, filepath.Dir(directory), nil)
-	if current := app.watchers[doc]; !doc.Missing || current == nil || current == previous {
+	app.session.watcher.endDirectoryWatch(directory, watch, filepath.Dir(directory), nil)
+	if current := app.session.watcher.entries[doc]; !doc.Missing || current == nil || current == previous {
 		t.Fatal("the missing document should retain a new subscription for its original path")
 	}
 	if err := os.WriteFile(doc.Path, []byte("restored and edited"), 0o600); err != nil {
@@ -83,7 +83,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, _ := newTestApp(t)
 			hub := newFakeWatcherHub()
-			app.watchFile = hub.watch
+			app.session.watcher.watchFile = hub.watch
 			path := filepath.Join(t.TempDir(), "original.txt")
 			if err := os.WriteFile(path, []byte("baseline"), 0o600); err != nil {
 				t.Fatal(err)
@@ -127,7 +127,7 @@ func TestExternalRenameRechecksBothWatchedPaths(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	app.window.hasFocus = func() bool { return true }
 	hub := newFakeWatcherHub()
-	app.watchFile = hub.watch
+	app.session.watcher.watchFile = hub.watch
 	directory := t.TempDir()
 	for _, name := range []string{"source.txt", "target.txt"} {
 		path := filepath.Join(directory, name)

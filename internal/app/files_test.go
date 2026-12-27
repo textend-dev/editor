@@ -79,7 +79,7 @@ func TestRecentOrderDuringWatchStartup(t *testing.T) {
 		latest = filepath.Base(path)
 		return nil
 	}
-	app.watchFile = func(path string, _ func()) (func(), error) {
+	app.session.watcher.watchFile = func(path string, _ func()) (func(), error) {
 		if filepath.Base(path) == "first.txt" {
 			app.openFiles("", second)
 		}
@@ -169,7 +169,7 @@ func TestDropFilesOpensTabsAndPreservesDraft(t *testing.T) {
 	if app.session.tabCount() != 2 || app.session.byPath(first) != firstDoc || app.session.activeDoc() != app.session.byPath(second) {
 		t.Fatal("drop should reuse the blank tab and activate the last file")
 	}
-	if len(app.watchers) != 2 || app.session.activeDoc().Editor.Buffer.String() != "README" {
+	if len(app.session.watcher.entries) != 2 || app.session.activeDoc().Editor.Buffer.String() != "README" {
 		t.Fatal("dropped files should be loaded and watched")
 	}
 
@@ -301,7 +301,7 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			app.watchFile = hub.watch
+			app.session.watcher.watchFile = hub.watch
 			directory := t.TempDir()
 			path := filepath.Join(directory, "permission.txt")
 
@@ -331,7 +331,7 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 			originalPath := doc.Path
 			buffer := doc.Editor.Buffer
 			buffer.Set("open draft\n")
-			app.watchDocument(doc)
+			app.session.watcher.add(doc)
 			removeReadPermission(t, path)
 			hub.notify(t, originalPath)
 
@@ -685,7 +685,7 @@ func TestSaveMissingFilePromptsForLocation(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			app.watchFile = hub.watch
+			app.session.watcher.watchFile = hub.watch
 			const filename = "note.txt"
 			const draft = "unsaved contents"
 			directory := t.TempDir()

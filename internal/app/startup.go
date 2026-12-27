@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/settings"
-	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/internal/theme"
 )
 
@@ -46,10 +45,6 @@ type App struct {
 	isCheckingUpdates bool
 	updateWindow      *mygo.Window
 
-	watchers          map[*text.Document]*watchEntry
-	directoryWatches  map[string]*directoryWatch
-	watchFile         watchFunc
-	readFile          func(string) ([]byte, error)
 	addRecentDocument func(string) error
 }
 
@@ -60,13 +55,10 @@ func New() *App {
 		addRecentDocument: mygo.App.AddRecentDocument,
 		window:            newWindow(theme.ByID(theme.DefaultID)),
 
-		watchers:         make(map[*text.Document]*watchEntry),
-		directoryWatches: make(map[string]*directoryWatch),
-		readFile:         os.ReadFile,
-		settings:         settings.New(theme.DefaultID, theme.IDs()),
+		settings: settings.New(theme.DefaultID, theme.IDs()),
 	}
 
-	app.session = &session{newEditor: app.newEditor}
+	app.session = &session{newEditor: app.newEditor, watcher: newFileWatcher(app.handleDiskChange)}
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()
@@ -195,7 +187,7 @@ func (app *App) newEditor() *editor.State {
 
 // resetDocuments 结束现有文件监听，再清空标签。
 func (app *App) resetDocuments() {
-	app.unwatchAllDocuments()
+	app.session.watcher.close()
 	app.session.reset()
 }
 

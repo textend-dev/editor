@@ -22,13 +22,15 @@ type directoryWatch struct {
 }
 
 // watchNativeFile 为文件加入父目录监听，最后一个订阅退出时关闭监听。
-func (app *App) watchNativeFile(subscription *watchEntry, watchRoot string) (func(), error) {
+func (watcher *fileWatcher) watchNativeFile(subscription *watchEntry, watchRoot string) (func(), error) {
 	filePath := subscription.path
 	directory := filepath.Dir(filePath)
 	key := directory
-	watch := app.directoryWatches[key]
+	watch := watcher.directoryWatches[key]
+
 	if watch == nil {
 		native, err := openDirectoryWatch(directory, "", watchRoot)
+
 		if errors.Is(err, mygo.ErrWatchLimit) {
 			// 目录超出 MyGo 的快照上限时仍监听旧路径的写入和删除。
 			key = filePath
@@ -38,11 +40,12 @@ func (app *App) watchNativeFile(subscription *watchEntry, watchRoot string) (fun
 			return nil, err
 		}
 		// 等待快照期间，同目录的另一份文档可能已启动共享监听。
-		watch = app.directoryWatches[key]
+		watch = watcher.directoryWatches[key]
+
 		if watch == nil {
 			watch = &directoryWatch{native: native, subscriptions: make(map[*watchEntry]struct{})}
-			app.directoryWatches[key] = watch
-			go app.receiveDirectoryEvents(key, watch)
+			watcher.directoryWatches[key] = watch
+			go watcher.receiveDirectoryEvents(key, watch)
 		} else {
 			_ = native.Close()
 		}
@@ -50,8 +53,9 @@ func (app *App) watchNativeFile(subscription *watchEntry, watchRoot string) (fun
 	watch.subscriptions[subscription] = struct{}{}
 	return func() {
 		delete(watch.subscriptions, subscription)
-		if len(watch.subscriptions) == 0 && app.directoryWatches[key] == watch {
-			delete(app.directoryWatches, key)
+
+		if len(watch.subscriptions) == 0 && watcher.directoryWatches[key] == watch {
+			delete(watcher.directoryWatches, key)
 			_ = watch.native.Close()
 		}
 	}, nil
@@ -65,8 +69,10 @@ func openDirectoryWatch(directory, fileName, root string) (*mygo.FileWatcher, er
 	}
 	for {
 		options := mygo.FileWatchOptions{Debounce: 300 * time.Millisecond}
+
 		if root != directory {
 			relative, err := filepath.Rel(root, directory)
+
 			if err != nil {
 				return nil, err
 			}
@@ -83,6 +89,7 @@ func openDirectoryWatch(directory, fileName, root string) (*mygo.FileWatcher, er
 			options.Ignore = func(entry string, _ bool) bool { return !fileio.EqualFold(entry, fileName) }
 		}
 		watcher, err := mygo.WatchFiles(context.Background(), root, options)
+
 		if !errors.Is(err, os.ErrNotExist) || root == filepath.Dir(root) {
 			return watcher, err
 		}
@@ -91,9 +98,10 @@ func openDirectoryWatch(directory, fileName, root string) (*mygo.FileWatcher, er
 }
 
 // receiveDirectoryEvents 按原生事件顺序在主线程通知文档。
-func (app *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
+func (watcher *fileWatcher) receiveDirectoryEvents(key string, watch *directoryWatch) {
 	defer watch.native.Close()
 	root := watch.native.Root()
+
 	for {
 		events, err := watch.native.Next(context.Background())
 		// MyGo 在根目录移走后发出最后一个 FileRemove，再结束监听。
@@ -102,18 +110,20 @@ func (app *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
 		})
 		if err != nil || isRootRemoved {
 			var watchRoot string
+
 			if isRootRemoved {
 				watchRoot = filepath.Dir(root)
 			}
-			mygo.RunOnMain(func() { app.endDirectoryWatch(key, watch, watchRoot, err) })
+			mygo.RunOnMain(func() { watcher.endDirectoryWatch(key, watch, watchRoot, err) })
 			return
 		}
 		mygo.RunOnMain(func() {
 			// 处理磁盘冲突可能打开原生弹窗，只分发给本批事件到达时的订阅。
 			subscriptions := slices.Collect(maps.Keys(watch.subscriptions))
+
 			for _, subscription := range subscriptions {
 				if watchedFileChanged(root, subscription.path, events) {
-					app.handleDiskChange(subscription.document, subscription.path)
+					watcher.onChange(subscription.document, subscription.path)
 				}
 			}
 		})
@@ -121,21 +131,24 @@ func (app *App) receiveDirectoryEvents(key string, watch *directoryWatch) {
 }
 
 // endDirectoryWatch 清除终止的订阅。根目录移走后从祖先继续监听同一路径。
-func (app *App) endDirectoryWatch(key string, watch *directoryWatch, watchRoot string, err error) {
-	if app.directoryWatches[key] != watch {
+func (watcher *fileWatcher) endDirectoryWatch(key string, watch *directoryWatch, watchRoot string, err error) {
+	if watcher.directoryWatches[key] != watch {
 		return
 	}
-	delete(app.directoryWatches, key)
+	delete(watcher.directoryWatches, key)
+
 	for subscription := range watch.subscriptions {
 		doc := subscription.document
-		if app.watchers[doc] != subscription {
+
+		if watcher.entries[doc] != subscription {
 			continue
 		}
-		delete(app.watchers, doc)
+		delete(watcher.entries, doc)
+
 		// 祖先监听下的目录重建后也可能超限，重新注册会走现有的单文件回退。
 		if (watchRoot != "" || (errors.Is(err, mygo.ErrWatchLimit) && key != subscription.path)) &&
-			!app.isQuitting && doc.Path == subscription.path && app.session.contains(doc) {
-			app.registerDocumentWatch(doc, watchRoot)
+			doc.Path == subscription.path {
+			watcher.subscribe(doc, watchRoot)
 		}
 	}
 }
@@ -143,10 +156,12 @@ func (app *App) endDirectoryWatch(key string, watch *directoryWatch, watchRoot s
 // watchedFileChanged 判断事件是否影响订阅路径。外部改名会使来源和目标路径各自复查。
 func watchedFileChanged(root, filePath string, events []mygo.FileEvent) bool {
 	relative, err := filepath.Rel(root, filePath)
+
 	if err != nil {
 		return false
 	}
 	relative = filepath.ToSlash(relative)
+
 	for _, event := range events {
 		if event.Path == "." || matchesWatchPath(relative, event.Path, event.IsDir) ||
 			matchesWatchPath(relative, event.OldPath, event.IsDir) {

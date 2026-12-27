@@ -50,7 +50,7 @@ func TestSessionRestoresSplitGroups(t *testing.T) {
 	restarted, _ := newTestApp(t)
 	restarted.sessionStore = original.sessionStore
 	hub := newFakeWatcherHub()
-	restarted.watchFile = func(path string, onChange func()) (func(), error) {
+	restarted.session.watcher.watchFile = func(path string, onChange func()) (func(), error) {
 		if !reflect.DeepEqual(restarted.session.layout.saveGroups(), expected) || len(restarted.session.documents()) != len(items) {
 			t.Fatal("file watches started before the layout, focus and all documents were restored")
 		}

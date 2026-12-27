@@ -18,7 +18,7 @@ func TestWatchRegistrationReconcilesChangesSinceRead(t *testing.T) {
 	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	app.watchFile = func(path string, _ func()) (func(), error) {
+	app.session.watcher.watchFile = func(path string, _ func()) (func(), error) {
 		// 模拟初始快照只看到已经变化的版本，因此没有事件。
 		if err := os.WriteFile(path, []byte("updated before watch"), 0o600); err != nil {
 			t.Fatal(err)
@@ -35,11 +35,10 @@ func TestWatchRegistrationReconcilesChangesSinceRead(t *testing.T) {
 	}
 }
 
-// TestExternalFileChangesAndMissingState 验证外部修改、移除与重新出现时标签状态的变化。
 func TestExternalFileChangesAndMissingState(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	hub := newFakeWatcherHub()
-	app.watchFile = hub.watch
+	app.session.watcher.watchFile = hub.watch
 
 	dir := t.TempDir()
 	rawPath := filepath.Join(dir, "draft.txt")
@@ -56,7 +55,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	targetDoc := app.session.activeDoc()
 	canonicalPath := targetDoc.Path
 
-	// 1. 后台无修改的标签在磁盘仅修改行尾时静默重载且不切换活动标签。
+	// 后台文件只变了行尾，静默重载并保留焦点。
 	if err := app.newFile(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +88,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Fatal("redo must restore the clean disk version")
 	}
 
-	// 2. 磁盘和编辑器都有修改时，选择 Keep Changes 保留本地文本并把 Stamp 更新为新磁盘内容。
+	// Keep Changes 保留本地草稿，接受新的磁盘基线。
 	app.window.hasFocus = func() bool { return true }
 	app.session.activate(targetDoc)
 	targetDoc.Editor.Buffer.Set("local draft")
@@ -106,7 +105,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Errorf("after Keep Changes: text=%q dirty=%v", targetDoc.Editor.Buffer.String(), targetDoc.IsDirty())
 	}
 
-	// 3. 外部写入的内容与编辑器一致时，静默更新基线并清除未保存标记。
+	// 外部写入与草稿一致，静默清除未保存标记。
 	if err := os.WriteFile(canonicalPath, []byte("local draft"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +115,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Errorf("matching disk text should converge silently: prompts=%d dirty=%v", dialogs.diskChangePrompts, targetDoc.IsDirty())
 	}
 
-	// 4. 磁盘和编辑器都有修改时，手动重载后仍能撤销到本地草稿及更早的版本。
+	// 手动重载后仍能撤销到本地草稿及更早的版本。
 	targetDoc.Editor.Buffer.Set("unsaved edit")
 	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeReload}
 	if err := os.WriteFile(canonicalPath, []byte("reloaded disk"), 0o644); err != nil {
@@ -132,12 +131,15 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 			t.Fatalf("after undo: got %q, want unsaved %q", buffer.String(), want)
 		}
 	}
-	if !buffer.Redo() || !buffer.Redo() || buffer.String() != "reloaded disk" || targetDoc.IsDirty() {
+	if !buffer.Redo() || buffer.String() != "unsaved edit" || !targetDoc.IsDirty() {
+		t.Fatal("first redo must restore the unsaved edit")
+	}
+	if !buffer.Redo() || buffer.String() != "reloaded disk" || targetDoc.IsDirty() {
 		t.Fatal("redo must return to the reloaded disk version")
 	}
 
-	// 5. 文件仍存在但无读取权限时锁定编辑，文件名不标为缺失。
-	app.readFile = func(string) ([]byte, error) {
+	// 失去读权限时锁定编辑，不标为缺失。
+	app.session.watcher.readFile = func(string) ([]byte, error) {
 		return nil, os.ErrPermission
 	}
 	hub.notify(t, canonicalPath)
@@ -148,10 +150,10 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 	if !targetDoc.Editor.ReadOnly {
 		t.Error("read permission loss should lock the existing editor")
 	}
-	app.readFile = os.ReadFile
+	app.session.watcher.readFile = os.ReadFile
 	hub.notify(t, canonicalPath)
 
-	// 6. 切到已删除文件的标签时直接标记缺失，文件重新出现后清除标记。
+	// 激活已删除的文件时标记缺失，文件重新出现后清除标记。
 	app.session.activate(activeBlank)
 
 	if err := os.Remove(canonicalPath); err != nil {
@@ -172,7 +174,7 @@ func TestExternalFileChangesAndMissingState(t *testing.T) {
 		t.Errorf("recreated file with same baseline should clear Missing")
 	}
 
-	// 7. 关闭标签页时自动停止文件监听器。
+	// 关闭标签后停止监听。
 	if err := app.closeTab(nil, app.session.tabFor(targetDoc)); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +198,7 @@ func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			app.watchFile = hub.watch
+			app.session.watcher.watchFile = hub.watch
 			isWindowFocused := testCase.isTabInactive
 			app.window.hasFocus = func() bool { return isWindowFocused }
 			path := filepath.Join(t.TempDir(), "draft.txt")
@@ -246,11 +248,10 @@ func TestDiskConflictWaitsForFocusedActiveTab(t *testing.T) {
 	}
 }
 
-// TestReadAccessLossKeepsDraftAndCanSaveAs 验证失去读权限后保留草稿并允许另存。
 func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	hub := newFakeWatcherHub()
-	app.watchFile = hub.watch
+	app.session.watcher.watchFile = hub.watch
 	isWindowFocused := true
 	app.window.hasFocus = func() bool { return isWindowFocused }
 	path := filepath.Join(t.TempDir(), "permission.txt")
@@ -266,7 +267,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	originalPath := doc.Path
 	buffer := doc.Editor.Buffer
 	buffer.Set("open draft\n")
-	app.watchDocument(doc)
+	app.session.watcher.add(doc)
 	background := app.session.openUntitled()
 
 	// 权限错误由文件监听器提交，但打开在后台的标签不抢焦点。
@@ -276,7 +277,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 		}
 		return os.ReadFile(path)
 	}
-	app.readFile = denyOriginalRead
+	app.session.watcher.readFile = denyOriginalRead
 	hub.notify(t, originalPath)
 
 	if !doc.Editor.ReadOnly || doc.Missing || app.session.activeDoc() != background || len(dialogs.fileReadPrompts) != 0 {
@@ -314,7 +315,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	}
 
 	// 权限恢复但磁盘内容相同时，不替换缓冲区或打断撤销历史。
-	app.readFile = os.ReadFile
+	app.session.watcher.readFile = os.ReadFile
 	hub.notify(t, originalPath)
 
 	if doc.Editor.ReadOnly || doc.HasPendingAccessWarning || doc.Editor.Buffer != buffer || !buffer.CanUndo() || !doc.IsDirty() || dialogs.diskChangePrompts != 0 {
@@ -323,9 +324,9 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 
 	// 窗口重新聚焦时权限已经恢复，不补弹过期提示。
 	isWindowFocused = false
-	app.readFile = denyOriginalRead
+	app.session.watcher.readFile = denyOriginalRead
 	hub.notify(t, originalPath)
-	app.readFile = os.ReadFile
+	app.session.watcher.readFile = os.ReadFile
 	isWindowFocused = true
 	app.checkActiveFile()
 
@@ -334,7 +335,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	}
 
 	// 下一次读取失败可通过原生提示另存，副本成功后同一标签恢复可编辑。
-	app.readFile = denyOriginalRead
+	app.session.watcher.readFile = denyOriginalRead
 	dialogs.fileReadChoice = fileReadSaveAs
 	dialogs.savePath = filepath.Join(t.TempDir(), "copy.txt")
 	hub.notify(t, originalPath)

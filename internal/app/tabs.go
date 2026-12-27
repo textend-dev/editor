@@ -75,7 +75,7 @@ func (app *App) closeTabBatch(window *mygo.Window, targets []*tab) error {
 			layout.activate(previous)
 		}
 		if doc != nil {
-			app.unwatchDocument(doc)
+			app.session.watcher.remove(doc)
 		}
 		app.session.notify()
 	}

@@ -34,7 +34,7 @@ func TestSaveChecksDiskBeforeWatcherDispatch(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			app.window.hasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
-			app.watchFile = watcher.watch
+			app.session.watcher.watchFile = watcher.watch
 			dialogs.diskChangeChoices = []diskChangeChoice{testCase.choice}
 
 			path := filepath.Join(t.TempDir(), "notes.txt")
@@ -232,7 +232,7 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			app.window.hasFocus = func() bool { return true }
 			watcher := newFakeWatcherHub()
-			app.watchFile = watcher.watch
+			app.session.watcher.watchFile = watcher.watch
 
 			path := filepath.Join(t.TempDir(), "notes.txt")
 			write := func(text string) {
@@ -258,7 +258,7 @@ func TestReloadReadsDiskAgainAfterConflictConfirmation(t *testing.T) {
 					watcher.notify(t, doc.Path)
 				}
 				if testCase.isReadFailure {
-					app.readFile = func(string) ([]byte, error) { return nil, io.ErrUnexpectedEOF }
+					app.session.watcher.readFile = func(string) ([]byte, error) { return nil, io.ErrUnexpectedEOF }
 				}
 			}}
 

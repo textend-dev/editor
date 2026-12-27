@@ -103,7 +103,7 @@ func (app *App) openDocument(window *mygo.Window, path, errorTitle string) error
 	}
 	// 启动监听期间可能收到下一次打开请求，先记录当前文件以保留打开顺序。
 	app.recordRecent(doc)
-	app.watchDocument(doc)
+	app.session.watcher.add(doc)
 	return nil
 }
 
@@ -155,7 +155,7 @@ func (app *App) saveOriginal(window *mygo.Window, doc *text.Document, encodingID
 		title = "Could not Save with Encoding"
 	}
 	path := doc.Path
-	version, err := app.readDiskVersion(path, doc.Encoding)
+	version, err := app.session.watcher.readDiskVersion(path, doc.Encoding)
 
 	switch {
 	case saveAsPath != "" && (isDiskFileMissing(err) || errors.Is(err, os.ErrPermission)):
@@ -176,7 +176,7 @@ func (app *App) saveOriginal(window *mygo.Window, doc *text.Document, encodingID
 		return false, err
 	}
 	if result == diskCheckSynced && encodingID == "" {
-		app.watchDocument(doc)
+		app.session.watcher.add(doc)
 		return true, nil
 	}
 	if saveAsPath != "" {
@@ -237,7 +237,7 @@ func (app *App) finishSave(window *mygo.Window, doc *text.Document, title string
 	if err != nil {
 		return false, app.showError(window, title, err)
 	}
-	app.watchDocument(doc)
+	app.session.watcher.add(doc)
 	app.onDocumentSynced(doc)
 	return true, nil
 }

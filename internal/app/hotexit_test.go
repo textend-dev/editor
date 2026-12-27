@@ -19,7 +19,6 @@ import (
 	"github.com/textend-dev/editor/internal/hotexit"
 )
 
-// TestDiskChangeDialogFailureKeepsChangesUnresolved 验证冲突提示失败时保留尚未解决的改动。
 func TestDiskChangeDialogFailureKeepsChangesUnresolved(t *testing.T) {
 	for _, name := range []string{"watcher", "session restore"} {
 		t.Run(name, func(t *testing.T) {
@@ -305,7 +304,7 @@ func TestSessionRestoreClearsMissingTabWhenFileReappears(t *testing.T) {
 
 	restored, _ := newTestApp(t)
 	hub := newFakeWatcherHub()
-	restored.watchFile = hub.watch
+	restored.session.watcher.watchFile = hub.watch
 	restored.sessionStore = original.sessionStore
 
 	if isRestored, err := restored.restoreSession(); err != nil || !isRestored {
@@ -383,7 +382,7 @@ func TestSessionRestorePromptsOnMissingTabActivation(t *testing.T) {
 
 			restored, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			restored.watchFile = hub.watch
+			restored.session.watcher.watchFile = hub.watch
 			restored.sessionStore = original.sessionStore
 
 			if isRestored, err := restored.restoreSession(); !isRestored || err != nil {
@@ -672,7 +671,7 @@ func TestSessionRestorePreservesDraftWhenDiskReadFails(t *testing.T) {
 
 	restarted, _ := newTestApp(t)
 	restarted.sessionStore = original.sessionStore
-	restarted.readFile = func(path string) ([]byte, error) {
+	restarted.session.watcher.readFile = func(path string) ([]byte, error) {
 		if path == clean.Path {
 			return nil, io.ErrUnexpectedEOF
 		}
@@ -750,7 +749,7 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 
 			restored, dialogs := newTestApp(t)
 			hub := newFakeWatcherHub()
-			restored.watchFile = hub.watch
+			restored.session.watcher.watchFile = hub.watch
 			restored.sessionStore = original.sessionStore
 
 			if isRestored, err := restored.restoreSession(); !isRestored || err != nil {
@@ -1203,7 +1202,7 @@ func TestSessionRestoreDiskSyncAndMissing(t *testing.T) {
 
 	restartedApp, restartedDialogs := newTestApp(t)
 	hub := newFakeWatcherHub()
-	restartedApp.watchFile = hub.watch
+	restartedApp.session.watcher.watchFile = hub.watch
 	restartedApp.sessionStore = app.sessionStore
 	restartedDialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges}
 	restored, err := restartedApp.restoreSession()

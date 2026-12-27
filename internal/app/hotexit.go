@@ -150,12 +150,12 @@ func (app *App) restoreSession() (isRestored bool, err error) {
 		restoreView(doc, saved.Text)
 	}
 
-	app.unwatchAllDocuments()
+	app.session.watcher.close()
 	app.session.layout = restored.layout
 	app.session.notify()
 
 	for _, doc := range app.session.documents() {
-		app.watchDocument(doc)
+		app.session.watcher.add(doc)
 	}
 	return true, nil
 }
@@ -182,7 +182,7 @@ func (app *App) restoreContent(savedTab hotexit.Tab, draftText string) (text.Con
 	if info != nil {
 		// 外部写入可能保留大小和修改时间，恢复草稿时也要核对磁盘正文。
 		restored.AccessLocked = errors.Is(err, os.ErrPermission)
-		version, err = app.readDiskVersionWithInfo(savedText.Path, savedText.Encoding, info)
+		version, err = app.session.watcher.readDiskVersionWithInfo(savedText.Path, savedText.Encoding, info)
 	}
 	if err != nil {
 		restored.Missing = isDiskFileMissing(err)

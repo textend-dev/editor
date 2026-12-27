@@ -15,6 +15,7 @@ var errDocumentNotOpen = errors.New("document is not open")
 
 // session 的布局是标签顺序、分屏关系和当前焦点的唯一来源。
 type session struct {
+	watcher   fileWatcher
 	layout    tabLayout
 	newEditor func() *editor.State
 	changed   func()

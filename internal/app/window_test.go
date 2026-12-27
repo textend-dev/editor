@@ -135,8 +135,8 @@ func newTestApp(t *testing.T) (*App, *fakeDialogs) {
 	dialogs := &fakeDialogs{}
 	app.dialogs = dialogs
 	app.addRecentDocument = func(string) error { return nil }
-	app.watchFile = newFakeWatcherHub().watch
-	t.Cleanup(app.unwatchAllDocuments)
+	app.session.watcher.watchFile = newFakeWatcherHub().watch
+	t.Cleanup(app.session.watcher.close)
 	app.settings.SetPath(filepath.Join(t.TempDir(), "settings.json"))
 	app.sessionStore = hotexit.NewStore(filepath.Join(t.TempDir(), "session"))
 	app.ensureTab()

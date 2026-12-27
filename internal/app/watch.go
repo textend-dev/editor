@@ -9,10 +9,26 @@ import (
 	"github.com/textend-dev/editor/internal/text"
 )
 
-// watchFunc 订阅一个路径的文件变更。
+// fileWatcher 随会话释放，文件和父目录订阅共用一份记录。
+type fileWatcher struct {
+	onChange         func(*text.Document, string)
+	entries          map[*text.Document]*watchEntry
+	directoryWatches map[string]*directoryWatch
+	watchFile        watchFunc
+	readFile         func(string) ([]byte, error)
+}
+
+func newFileWatcher(onChange func(*text.Document, string)) fileWatcher {
+	return fileWatcher{
+		onChange:         onChange,
+		entries:          make(map[*text.Document]*watchEntry),
+		directoryWatches: make(map[string]*directoryWatch),
+		readFile:         os.ReadFile,
+	}
+}
+
 type watchFunc func(path string, onChange func()) (stop func(), err error)
 
-// watchEntry 记录一个打开文档的关联监听路径及其释放函数。
 type watchEntry struct {
 	document *text.Document
 	path     string
@@ -28,6 +44,7 @@ func (entry *watchEntry) close() {
 
 // diskVersion 是一次磁盘读取取得的正文和对应指纹。
 type diskVersion struct {
+	info  os.FileInfo
 	text  string
 	stamp text.Stamp
 }
@@ -41,41 +58,44 @@ const (
 	diskCheckStopSave
 )
 
-// watchDocument 监听文档路径。另存为改变路径后，先建立新监听，再释放旧监听。
-func (app *App) watchDocument(doc *text.Document) {
-	app.registerDocumentWatch(doc, "")
+// add 监听文档路径。另存为改变路径后，先建立新监听，再释放旧监听。
+func (watcher *fileWatcher) add(doc *text.Document) {
+	watcher.subscribe(doc, "")
 }
 
-// registerDocumentWatch 从指定祖先重新监听时，还会用正文补查重新注册前的改动。
-func (app *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
+// subscribe 从指定祖先重新监听时，还会用正文补查重新注册前的改动。
+func (watcher *fileWatcher) subscribe(doc *text.Document, watchRoot string) {
 	if doc == nil || doc.Path == "" {
 		return
 	}
 	path := doc.Path
-	previous := app.watchers[doc]
+	previous := watcher.entries[doc]
+
 	if previous != nil && previous.path == path {
 		return
 	}
 	if watchRoot != "" {
-		defer app.handleDiskChange(doc, path)
+		defer watcher.onChange(doc, path)
 	}
 
 	// WatchFiles 等待初始快照时会分发主线程事件。先记录订阅，避免重入时重复启动。
 	entry := &watchEntry{document: doc, path: path}
-	app.watchers[doc] = entry
+	watcher.entries[doc] = entry
 	var err error
-	if app.watchFile == nil {
-		entry.stop, err = app.watchNativeFile(entry, watchRoot)
+
+	if watcher.watchFile == nil {
+		entry.stop, err = watcher.watchNativeFile(entry, watchRoot)
 	} else {
-		entry.stop, err = app.watchFile(path, func() { app.handleDiskChange(doc, path) })
+		entry.stop, err = watcher.watchFile(path, func() { watcher.onChange(doc, path) })
 	}
 	previous.close()
-	if app.watchers[doc] != entry {
+
+	if watcher.entries[doc] != entry {
 		entry.close()
 		return
 	}
-	if err != nil || entry.stop == nil || doc.Path != path || !app.session.contains(doc) {
-		app.unwatchDocument(doc)
+	if err != nil || entry.stop == nil || doc.Path != path {
+		watcher.remove(doc)
 		return
 	}
 	if watchRoot != "" {
@@ -87,21 +107,19 @@ func (app *App) registerDocumentWatch(doc *text.Document, watchRoot string) {
 	case err == nil && (doc.Missing || !doc.Stamp.SameTimeAndSize(info)),
 		isDiskFileMissing(err) && !doc.Missing,
 		errors.Is(err, os.ErrPermission) && !doc.Editor.ReadOnly:
-		app.handleDiskChange(doc, path)
+		watcher.onChange(doc, path)
 	}
 }
 
-// unwatchDocument 停止指定文档的文件监听。
-func (app *App) unwatchDocument(doc *text.Document) {
-	entry := app.watchers[doc]
-	delete(app.watchers, doc)
+func (watcher *fileWatcher) remove(doc *text.Document) {
+	entry := watcher.entries[doc]
+	delete(watcher.entries, doc)
 	entry.close()
 }
 
-// unwatchAllDocuments 停止全部打开文档的文件监听。
-func (app *App) unwatchAllDocuments() {
-	for doc := range app.watchers {
-		app.unwatchDocument(doc)
+func (watcher *fileWatcher) close() {
+	for doc := range watcher.entries {
+		watcher.remove(doc)
 	}
 }
 
@@ -111,25 +129,28 @@ func isDiskFileMissing(err error) bool {
 }
 
 // readDiskVersion 检查原文件仍能读写，再以文档当前编码解码正文。
-func (app *App) readDiskVersion(path, encodingID string) (diskVersion, error) {
+func (watcher *fileWatcher) readDiskVersion(path, encodingID string) (diskVersion, error) {
 	info, err := fileio.CheckAccess(path)
+
 	if err != nil {
-		return diskVersion{}, err
+		return diskVersion{info: info}, err
 	}
-	return app.readDiskVersionWithInfo(path, encodingID, info)
+	return watcher.readDiskVersionWithInfo(path, encodingID, info)
 }
 
 // readDiskVersionWithInfo 读取已检查的普通文件，保留实际的编码标记和磁盘基线。
-func (app *App) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo) (diskVersion, error) {
-	data, err := app.readFile(path)
+func (watcher *fileWatcher) readDiskVersionWithInfo(path, encodingID string, info os.FileInfo) (diskVersion, error) {
+	data, err := watcher.readFile(path)
+
 	if err != nil {
-		return diskVersion{}, err
+		return diskVersion{info: info}, err
 	}
 	body, hasBOM, err := text.Decode(encodingID, data)
+
 	if err != nil {
-		return diskVersion{}, err
+		return diskVersion{info: info}, err
 	}
-	return diskVersion{text: body, stamp: text.NewStamp(info, body, hasBOM)}, nil
+	return diskVersion{info: info, text: body, stamp: text.NewStamp(info, body, hasBOM)}, nil
 }
 
 // handleDiskChange 处理监听发现的磁盘变化，区分文件缺失与权限不足。
@@ -137,7 +158,7 @@ func (app *App) handleDiskChange(doc *text.Document, path string) {
 	if doc.Path != path || !app.session.contains(doc) {
 		return
 	}
-	version, err := app.readDiskVersion(path, doc.Encoding)
+	version, err := app.session.watcher.readDiskVersion(path, doc.Encoding)
 	if err != nil {
 		app.applyDiskAccessFailure(doc, err)
 		app.showFileAccessWarning(app.window.native, doc)
@@ -199,7 +220,7 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 		}
 		if err == nil && choice == diskChangeReload {
 			// 弹窗期间文件可能已再次写入。以确认之后的读盘结果为准。
-			version, err = app.readDiskVersion(path, doc.Encoding)
+			version, err = app.session.watcher.readDiskVersion(path, doc.Encoding)
 			if errors.Is(err, os.ErrPermission) {
 				app.window.isFileDialogOpen = false
 				app.applyDiskAccessFailure(doc, err)
@@ -269,8 +290,8 @@ func (app *App) checkActiveFile() {
 		return
 	}
 	// MyGo 的 WatchFiles 不报告纯权限变化，例如单独执行 chmod。
-	// 持续聚焦时，单独改权限不会即时刷新。切回窗口、切换标签或保存时会主动检查读写权限。
-	// 等上游提供元数据事件后，在目录监听中订阅权限变化，由 handleDiskChange 确认权限。
+	// 切回窗口、激活标签或保存时重新检查权限。
+	// MyGo 提供元数据事件后，权限变化也可由目录监听触发复查。
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch.go#L21-L26
 	// https://github.com/egoist/mygo/blob/beea32641a893b65b0b4091575ce8a3039fbfae2/watch_test.go#L1412-L1430
 	if _, err := fileio.CheckAccess(doc.Path); err != nil {
