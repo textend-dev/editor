@@ -15,7 +15,7 @@ interface Build {
 
 const scannerVersion = 'v2.0.1';
 
-// 扫描器按模块保存许可原文，再补齐标准库和字符数据的声明。
+// Go 模块扫描不涵盖标准库和字符数据的全部署名。
 export async function collectLicenses(build: Build) {
   const directory = await scanDependencies(build);
   const root = build.env.GOROOT;
@@ -36,7 +36,7 @@ export async function collectLicenses(build: Build) {
   return directory;
 }
 
-// 扫描器按宿主工具链缓存，扫描时补齐 MyGo 自动追加的发布标签。
+// 扫描器在宿主机运行，依赖列表取决于目标平台和 MyGo 的构建标签。
 async function scanDependencies({ platform, env, work, output, goVersion }: Build) {
   const host = `${env.GOOS}-${env.GOARCH}-${goVersion}`;
   const tools = `${output}/tools/${host}/${scannerVersion}`;
@@ -59,7 +59,6 @@ async function scanDependencies({ platform, env, work, output, goVersion }: Buil
   return directory;
 }
 
-// 读取 go.mod 选中的模块版本和本机源码目录。
 async function moduleInfo(name: string): Promise<{ Dir: string; Version: string }> {
   return $`go list -m -json ${name}`.json();
 }
@@ -84,9 +83,8 @@ async function puregoCredits() {
   return Array.from(authors).sort().join('\n') + '\n';
 }
 
-// 按目标架构补齐标准库源码中的声明。
+// 部分标准库文件单独保留了原作者的版权声明。
 async function sourceNotices(root: string, platform: string) {
-  // 从源码注释中取出正文，保留原有段落。
   async function readNotice(source: string, pattern: RegExp) {
     const text = await file(`${root}/src/${source}`).text();
     return extract(text, pattern).replace(/^\/\/ ?/gm, '');
@@ -106,7 +104,6 @@ async function sourceNotices(root: string, platform: string) {
   return sections.join('\n\n') + '\n';
 }
 
-// 上游声明的边界变更时给出错误，避免生成残缺文件。
 function extract(text: string, pattern: RegExp) {
   const part = pattern.exec(text)?.[1];
 
@@ -116,7 +113,7 @@ function extract(text: string, pattern: RegExp) {
   return part.trim();
 }
 
-// 数据表的许可独立于 Go 模块。保留上游文件原文，避免依赖各段落的排版。
+// 字符数据有独立的许可，版本取自依赖中生成的 Unicode 表。
 async function collectCharacterData(directory: string, { output, work }: Build) {
   const typesetting = await moduleInfo('github.com/go-text/typesetting');
   const text = await moduleInfo('golang.org/x/text');
@@ -132,7 +129,7 @@ async function collectCharacterData(directory: string, { output, work }: Build) 
       'https://raw.githubusercontent.com/whatwg/encoding/45c90d7e46727d282aaf7794fbae60973831749b/LICENSE',
   };
 
-  // 各平台共享同一组缓存。只有模块版本或来源地址变化时才重新下载。
+  // 各目标平台共用同一份字符数据。
   const cache = `${output}/character-data-${typesetting.Version}-${text.Version}`;
   await $`mkdir -p ${cache}`;
 
@@ -146,7 +143,6 @@ async function collectCharacterData(directory: string, { output, work }: Build) 
   }
 }
 
-// 下载完整文件后再移入共享缓存。
 async function downloadLicense(url: string, pending: string, path: string) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
   const contents = await response.bytes();

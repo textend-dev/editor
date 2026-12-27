@@ -90,7 +90,7 @@ func TestSplitTabMenu(t *testing.T) {
 	}
 }
 
-// TestSplitBackgroundMenu 通过菜单解除后台分屏时，仍由当前标签接收输入。
+// TestSplitBackgroundMenu 中文菜单解除后台分屏时，仍由当前标签接收输入。
 func TestSplitBackgroundMenu(t *testing.T) {
 	app, _ := newTestApp(t)
 	items := openSplitTabs(t, app)
@@ -99,14 +99,17 @@ func TestSplitBackgroundMenu(t *testing.T) {
 	layout.activate(other)
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
+	installChinesePack(t)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
 
 	if err := tester.RightClick("first.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(tester.Menu(), "Remove from Split") {
-		t.Fatalf("missing Remove from Split in background menu: %q", tester.Menu())
+	if !slices.Contains(tester.Menu(), "移出分屏") {
+		t.Fatalf("中文分屏菜单中缺少移出分屏: %q", tester.Menu())
 	}
-	if err := tester.ChooseMenuItem("Unsplit"); err != nil {
+	if err := tester.ChooseMenuItem("解除分屏"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("draft ")

@@ -11,6 +11,9 @@ import (
 )
 
 type fakeDialogs struct {
+	openOptions               mygo.OpenDialogOptions
+	confirmOptions            mygo.MessageOptions
+	confirmResult             mygo.MessageResult
 	openPath                  string
 	savePath                  string
 	saveDefaultPath           string
@@ -29,8 +32,15 @@ type fakeDialogs struct {
 }
 
 // Open 返回测试预设的打开路径。
-func (dialogs *fakeDialogs) Open(*mygo.Window) (string, error) {
+func (dialogs *fakeDialogs) Open(options mygo.OpenDialogOptions) (string, error) {
+	dialogs.openOptions = options
 	return dialogs.openPath, nil
+}
+
+// Confirm 记录确认内容并返回预设选择。
+func (dialogs *fakeDialogs) Confirm(options mygo.MessageOptions) (mygo.MessageResult, error) {
+	dialogs.confirmOptions = options
+	return dialogs.confirmResult, nil
 }
 
 // Save 记录建议路径，允许测试模拟另存窗口打开期间的变化。

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 const (
@@ -16,7 +17,7 @@ const (
 // menuShortcut 定义带窗口快捷键的菜单项。空项是 File 菜单的分隔线。
 type menuShortcut struct {
 	id        string
-	label     string
+	label     func() string
 	modifiers ui.Modifiers
 	key       ui.Key
 	run       func(*mygo.Window) error
@@ -25,15 +26,15 @@ type menuShortcut struct {
 // menuShortcuts 为菜单和窗口快捷键提供同一份命令定义。
 func (app *App) menuShortcuts() []menuShortcut {
 	return []menuShortcut{
-		{"new-file", "New File", ui.Cmd, ui.KeyN, app.newFile},
-		{"new-tab", "New Tab", ui.Cmd, ui.KeyT, app.newFile},
-		{openFileMenuID, "Open File...", ui.Cmd, ui.KeyO, app.openFile},
+		{"new-file", locales.MenuNewFile, ui.Cmd, ui.KeyN, app.newFile},
+		{"new-tab", locales.MenuNewTab, ui.Cmd, ui.KeyT, app.newFile},
+		{openFileMenuID, locales.MenuOpenFile, ui.Cmd, ui.KeyO, app.openFile},
 		{},
-		{saveMenuID, "Save", ui.Cmd, ui.KeyS, app.saveActive},
-		{saveAsMenuID, "Save As...", ui.Cmd | ui.Shift, ui.KeyS, app.saveActiveAs},
+		{saveMenuID, locales.MenuSave, ui.Cmd, ui.KeyS, app.saveActive},
+		{saveAsMenuID, locales.MenuSaveAs, ui.Cmd | ui.Shift, ui.KeyS, app.saveActiveAs},
 		{},
-		{"close-tab", "Close Tab", ui.Cmd, ui.KeyW, app.closeActiveTab},
-		{"open-settings", "Settings…", ui.Cmd, ui.KeyComma, app.openSettings},
+		{"close-tab", locales.MenuCloseTab, ui.Cmd, ui.KeyW, app.closeActiveTab},
+		{"open-settings", locales.MenuSettings, ui.Cmd, ui.KeyComma, app.openSettings},
 	}
 }
 
@@ -55,7 +56,7 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 		}
 		menuItem := &mygo.MenuItem{
 			ID:    item.id,
-			Label: item.label,
+			Label: item.label(),
 			Badge: ui.ShortcutText(item.modifiers, item.key),
 			Click: func(_ *mygo.MenuItem, window *mygo.Window) {
 				app.closeOverlay()
@@ -76,12 +77,12 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 		}
 	}
 	items := []*mygo.MenuItem{
-		{Label: "File", Submenu: fileMenu},
+		{Label: locales.MenuFile(), Submenu: fileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleWindowMenu},
 	}
 	update := &mygo.MenuItem{
-		ID: "check-updates", Label: "Check for Updates…",
+		ID: "check-updates", Label: locales.MenuCheckUpdates(),
 		Click: func(_ *mygo.MenuItem, window *mygo.Window) { _ = app.checkForUpdates(window) },
 	}
 	colors := app.themeMenu()
@@ -97,8 +98,8 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 		items = append([]*mygo.MenuItem{application}, items...)
 	} else {
 		items = append(items,
-			&mygo.MenuItem{Label: "Preferences", Submenu: []*mygo.MenuItem{settings, colors}},
-			&mygo.MenuItem{Label: "Help", Submenu: []*mygo.MenuItem{update}},
+			&mygo.MenuItem{Label: locales.MenuPreferences(), Submenu: []*mygo.MenuItem{settings, colors}},
+			&mygo.MenuItem{Label: locales.MenuHelp(), Submenu: []*mygo.MenuItem{update}},
 		)
 	}
 	return mygo.NewMenu(items)
@@ -106,7 +107,7 @@ func (app *App) platformMenu(isMac bool) *mygo.Menu {
 
 // themeMenu 使用与命令面板相同的本地变体，临时预览不改变勾选项。
 func (app *App) themeMenu() *mygo.MenuItem {
-	menu := &mygo.MenuItem{ID: "theme", Label: "Theme"}
+	menu := &mygo.MenuItem{ID: "theme", Label: locales.MenuTheme()}
 	current := app.themes.ByID(app.committedThemeID())
 
 	for _, variant := range app.themes {

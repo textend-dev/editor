@@ -12,12 +12,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 // loadDocument 打开文件和恢复草稿共用同一份编辑器设置，复用空白页时保留已挂载的状态。
 func (app *App) loadDocument(doc *text.Document, content text.Content) {
 	if doc.Editor == nil {
-		doc.Editor = &editor.State{Label: "Textend editor", ScrollMargin: -1, TabSize: defaultTabSize, NoFolding: true, NoIndentGuides: true}
+		doc.Editor = &editor.State{ScrollMargin: -1, TabSize: defaultTabSize, NoFolding: true, NoIndentGuides: true}
 		app.configureEditor(doc.Editor, app.settings.Current().Editor)
 	}
 	doc.Load(content)
@@ -45,7 +46,7 @@ func (app *App) applyEncoding(window *mygo.Window, isSave bool, encodingID strin
 		}
 		return nil
 	}
-	return app.reopen(window, doc, encodingID, "Could not Reopen with Encoding")
+	return app.reopen(window, doc, encodingID, locales.ErrorReopenWithEncoding())
 }
 
 // reopen 在后台解码，只替换用户请求时的正文版本。
@@ -77,15 +78,15 @@ func (app *App) reopen(window *mygo.Window, doc *text.Document, encoding, title 
 }
 
 func (app *App) openFile(window *mygo.Window) error {
-	path, err := app.dialogs.Open(app.parentWindow(window))
+	path, err := app.dialogs.Open(mygo.OpenDialogOptions{Parent: app.parentWindow(window), Title: locales.DialogOpenFile()})
 
 	if err != nil {
-		return app.showError(window, "Could not Open", err)
+		return app.showError(window, locales.ErrorOpen(), err)
 	}
 	if path == "" {
 		return nil
 	}
-	return app.openDocument(window, path, "Could not Open")
+	return app.openDocument(window, path, locales.ErrorOpen())
 }
 
 // openFiles 按顺序打开系统或拖放传入的文件。单个文件失败时提示错误，继续处理其余文件。
@@ -99,10 +100,10 @@ func (app *App) openFiles(workingDir string, args ...string) {
 		path, err := resolveFilePath(arg, workingDir)
 
 		if err != nil {
-			_ = app.showError(app.window.native, "Could not Open", err)
+			_ = app.showError(app.window.native, locales.ErrorOpen(), err)
 			continue
 		}
-		_ = app.openDocument(app.window.native, path, "Could not Open")
+		_ = app.openDocument(app.window.native, path, locales.ErrorOpen())
 	}
 }
 
@@ -182,7 +183,7 @@ func (app *App) detectActiveEncoding(window *mygo.Window) error {
 	if doc == nil || doc.Path == "" || doc.Editor.ReadOnly {
 		return nil
 	}
-	return app.reopen(window, doc, "", "Could not Detect Encoding")
+	return app.reopen(window, doc, "", locales.ErrorDetectEncoding())
 }
 
 func (app *App) parentWindow(window *mygo.Window) *mygo.Window {

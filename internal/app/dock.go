@@ -16,7 +16,7 @@ type dockState struct {
 // watchDockTabs 让 Dock 菜单与窗口同时生效和销毁。
 func (app *App) watchDockTabs(setMenu func(*mygo.Menu)) {
 	ui.OnCleanup(func() { setMenu(nil) })
-	ui.Watch(func() dockState {
+	changes := ui.NewMemo(func() dockState {
 		state := dockState{revision: app.window.revision.Get()}
 
 		if doc := app.session.activeDoc(); doc != nil && app.session.tabCount() > 1 {
@@ -24,7 +24,10 @@ func (app *App) watchDockTabs(setMenu func(*mygo.Menu)) {
 			state.isDirty = doc.IsDirty()
 		}
 		return state
-	}, func(_, _ dockState) {
+	})
+	// 菜单同时依赖标签状态和本地化标题。让菜单自己跟随语言，避免首次读取标题时绑定整个窗口。
+	ui.Effect(func() {
+		changes.Get()
 		setMenu(app.dockMenu())
 	})
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/hotexit"
+	"github.com/textend-dev/editor/locales"
 )
 
 // TestSessionRestoresSplitGroups 验证后台和活动组合的层级、比例、焦点及监听启动顺序。
@@ -129,7 +130,7 @@ func TestSessionCloseMiddleColumn(t *testing.T) {
 					var widths []float32
 
 					for _, item := range tester.AccessAll() {
-						if item.Name == "Textend editor" {
+						if item.Name == locales.EditorLabel() {
 							widths = append(widths, item.Bounds.W)
 						}
 					}

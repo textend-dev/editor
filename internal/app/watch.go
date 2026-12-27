@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 // fileWatcher 随会话释放，文件和父目录订阅共用一份记录。
@@ -252,7 +253,7 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 		}
 		if err != nil {
 			if app.canShowFileDialog(doc) {
-				_ = app.showError(window, "Could not Resolve File Change", err)
+				_ = app.showError(window, locales.ErrorResolveFileChange(), err)
 			}
 			return result, err
 		}

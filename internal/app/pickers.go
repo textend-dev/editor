@@ -3,7 +3,9 @@ package app
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 type eolOption struct {
@@ -18,13 +20,23 @@ var eolOptions = []eolOption{
 	{Label: "CR", Description: "Classic Mac", Ending: "\r"},
 }
 
-// toggleStatusPicker 切换状态栏的编码或行尾弹窗，只允许为可编辑文档打开。
+// pickerBuffer 返回选择器可操作的正文，只有编码和行尾操作需要文档可写。
+func (app *App) pickerBuffer(kind overlayKind) *editor.Buffer {
+	doc := app.session.activeDoc()
+
+	if doc == nil || doc.Editor.ReadOnly && (kind == overlayEncoding || kind == overlayEOL) {
+		return nil
+	}
+	return doc.Editor.Buffer
+}
+
+// toggleStatusPicker 再次点击当前状态项时收起选择器。
 func (app *App) toggleStatusPicker(kind overlayKind) {
 	if app.window.overlay.Peek() == kind {
 		app.closeOverlay()
 		return
 	}
-	if doc := app.session.activeDoc(); doc != nil && !doc.Editor.ReadOnly {
+	if app.pickerBuffer(kind) != nil {
 		app.window.overlay.Set(kind)
 	}
 }
@@ -35,7 +47,7 @@ func (app *App) closeOverlay() {
 	app.applyThemeVariant(app.committedThemeID())
 }
 
-// revealOverlayRow 将键盘选中的行滚入补全栏或编码列表的视口。
+// revealOverlayRow 将键盘选中的行滚入补全栏或选择器的视口。
 func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 	ui.Watch(selected.Get, func(index, _ int) {
 		if index >= 0 && index < len(rows) {
@@ -44,10 +56,11 @@ func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 	})
 }
 
-// attachPicker 在状态项左上方按零间距打开选择器。
-func (app *App) attachPicker(anchor ui.Element, label string, width int, build func(ui.Element)) {
+// attachPicker 紧贴状态项上方打开选择器。
+func (app *App) attachPicker(anchor ui.Element, label func() string, width int, build func(ui.Element)) {
 	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: -1}, func(panel ui.Element) {
 		panel.KeepFocus().Role(ui.RoleDialog).Label(label).
+			OnFocusLeave(app.closeOverlay).
 			OnPressOutside(app.closeOverlay).
 			OverlayShortcut(0, ui.KeyEscape, app.closeOverlay).
 			Style(style.Width(width), style.Padding(0), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
@@ -55,36 +68,41 @@ func (app *App) attachPicker(anchor ui.Element, label string, width int, build f
 	})
 }
 
-// renderEOLPicker 绘制无内边距的行尾选择器。
-func (app *App) renderEOLPicker(anchor ui.Element) {
-	doc := app.session.activeDoc()
-	currentLabel := text.LineEndingLabel(doc.Editor.Buffer)
+// renderChoicePicker 行尾菜单直接使用对应命令的参数，光标移动时不执行命令。
+func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items []paletteItem) {
 	initial := 0
-	for index, option := range eolOptions {
-		if option.Label == currentLabel {
+	width := 144
+
+	for index, item := range items {
+		if item.IsActive {
 			initial = index
-			break
 		}
+		width = max(width, pickerLabelWidth(item.Label)+2*tabLabelPadding+2)
 	}
 	selected := ui.NewSignal(initial)
 	apply := func(index int) {
-		app.applyLineEnding(doc, eolOptions[index].Ending)
+		_ = items[index].Run(nil)
 		app.closeOverlay()
 	}
 
-	app.attachPicker(anchor, "Line endings", 144, func(panel ui.Element) {
+	app.attachPicker(anchor, label, width, func(panel ui.Element) {
 		// 打开时接收键盘导航，关闭时把焦点交回编辑器。
 		panel.Focusable().AutoFocus().OverlayShortcut(0, ui.KeyDown, func() {
-			advancePickerRow(selected, len(eolOptions), 1)
+			advancePickerRow(selected, len(items), 1)
 		}).OverlayShortcut(0, ui.KeyUp, func() {
-			advancePickerRow(selected, len(eolOptions), -1)
+			advancePickerRow(selected, len(items), -1)
 		}).OverlayShortcut(0, ui.KeyEnter, func() {
 			apply(selected.Peek())
 		}).Children(func() {
-			for index, option := range eolOptions {
-				pickerRow(option.Label, option.Description, option.Label == currentLabel,
-					func() bool { return selected.Get() == index }, func() { apply(index) })
-			}
+			ui.ScrollView().Scrollbars(false).Style(style.Width(style.Fill), style.MaxHeight(240), style.Padding(0)).Children(func() {
+				rows := make([]ui.Element, len(items))
+
+				for index, item := range items {
+					rows[index] = pickerRow(item.Label, item.Doc, item.IsActive,
+						func() bool { return selected.Get() == index }, func() { apply(index) })
+				}
+				revealOverlayRow(selected, rows)
+			})
 		})
 	})
 }
@@ -93,6 +111,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 	currentLabel := text.EncodingLabel(app.session.activeDoc())
 	encodings := text.Encodings()
 	initial := 0
+
 	for index, encoding := range encodings {
 		if encoding.ID == currentLabel {
 			initial = index
@@ -104,6 +123,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 	matches := ui.NewMemoFunc(func() []text.EncodingInfo {
 		filter := query.Get()
 		filtered := make([]text.EncodingInfo, 0, len(encodings))
+
 		for _, encoding := range encodings {
 			if encoding.Matches(filter) {
 				filtered = append(filtered, encoding)
@@ -117,19 +137,20 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 		app.invalidateWindow()
 	}
 
-	app.attachPicker(anchor, "Reopen as", 204, func(panel ui.Element) {
+	app.attachPicker(anchor, locales.PickerReopenAs, 204, func(panel ui.Element) {
 		panel.Children(func() {
 			ui.Row().Style(
 				style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Align(style.Center),
 				style.Background(style.Palette.Background), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
-				ui.TextInputBase(query).Placeholder("Search encodings…").OnChange(func() {
+				ui.TextInputBase(query).Placeholder(locales.PickerSearchEncodings()).OnChange(func() {
 					selected.Set(0)
 				}).OnTextKey(func(key ui.TextKey) bool {
 					if key.Mods != 0 {
 						return false
 					}
 					options := matches.Peek()
+
 					switch key.Key {
 					case ui.KeyDown:
 						advancePickerRow(selected, len(options), 1)
@@ -143,13 +164,14 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 						return false
 					}
 					return true
-				}).Label("Search encodings…").AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
+				}).Label(locales.PickerSearchEncodings()).AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
 			})
 
 			ui.ScrollView().Scrollbars(false).Style(style.Width(style.Fill), style.MaxHeight(240), style.Padding(0)).Children(func() {
 				ui.Dynamic(func() {
 					options := matches.Get()
 					rows := make([]ui.Element, len(options))
+
 					for index, encoding := range options {
 						rows[index] = pickerRow(encoding.ID, encoding.Description, encoding.ID == currentLabel,
 							func() bool { return selected.Get() == index }, func() { apply(encoding.ID) })
@@ -168,7 +190,6 @@ func advancePickerRow(selected *ui.Signal[int], count, delta int) {
 	}
 }
 
-// pickerRow 绘制编码或行尾选择器中的 30px 整行项。
 func pickerRow(name, description string, isActive bool, isSelected func() bool, onClick func()) ui.Element {
 	background := style.Background(func() style.Color {
 		switch {
@@ -195,6 +216,7 @@ func pickerRow(name, description string, isActive bool, isSelected func() bool, 
 		style.Align(style.Center), style.Cursor(style.CursorPointer), background, textColor,
 	}
 	metaColor, metaOpacity := style.Palette.TextMuted, float32(1)
+
 	if isActive {
 		metaColor, metaOpacity = style.Palette.Accent, 0.85
 	} else {
@@ -202,6 +224,7 @@ func pickerRow(name, description string, isActive bool, isSelected func() bool, 
 	}
 	return ui.Row().OnClick(onClick).Style(attrs...).Children(func() {
 		ui.Text(name).Style(style.SingleLine(true), style.Grow(1), style.FontSize(12))
+
 		if description != "" {
 			ui.Text(description).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(metaColor), style.Opacity(metaOpacity))
 		}

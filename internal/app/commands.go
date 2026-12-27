@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/internal/theme"
+	"github.com/textend-dev/editor/locales"
 )
 
 // commandSpec 描述一个命令，带参数的命令只在进入参数层时生成候选。
@@ -130,6 +130,7 @@ func (app *App) eolArgs(current string) []paletteItem {
 	for _, option := range eolOptions {
 		items = append(items, paletteItem{
 			Label:    option.Label,
+			Doc:      option.Description,
 			IsActive: option.Label == current,
 			Run: func(*mygo.Window) error {
 				app.applyLineEnding(app.session.activeDoc(), option.Ending)
@@ -145,19 +146,19 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 	return []commandSpec{
 		{
 			Name:      "check-updates",
-			Doc:       "Check GitHub Releases for a newer version of Textend.",
+			Doc:       locales.CommandCheckUpdates(),
 			IsEnabled: true,
 			Run:       app.checkForUpdates,
 		},
 		{
 			Name:      "close-all",
-			Doc:       "Close all open tabs.",
+			Doc:       locales.CommandCloseAll(),
 			IsEnabled: state.hasTab,
 			Run:       app.closeAllTabs,
 		},
 		{
 			Name:      "close-below",
-			Doc:       "Close all tabs below the active tab.",
+			Doc:       locales.CommandCloseBelow(),
 			IsEnabled: state.hasTab,
 			Run: func(window *mygo.Window) error {
 				return app.closeTabsBelow(window, app.session.layout.current())
@@ -165,7 +166,7 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 		},
 		{
 			Name:      "close-others",
-			Doc:       "Close all tabs except the active tab.",
+			Doc:       locales.CommandCloseOthers(),
 			IsEnabled: state.hasTab,
 			Run: func(window *mygo.Window) error {
 				return app.closeOtherTabs(window, app.session.layout.current())
@@ -173,49 +174,49 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 		},
 		{
 			Name:      "close-tab",
-			Doc:       fmt.Sprintf("Close the active tab (%s).", ui.ShortcutText(ui.Cmd, ui.KeyW)),
+			Doc:       locales.CommandCloseTab(ui.ShortcutText(ui.Cmd, ui.KeyW)),
 			IsEnabled: state.hasTab,
 			Run:       app.closeActiveTab,
 		},
 		{
 			Name:      "detect-encoding",
-			Doc:       "Re-detect the active file's character encoding from disk.",
+			Doc:       locales.CommandDetectEncoding(),
 			IsEnabled: state.hasEditableDocument && state.hasDiskPath,
 			Run:       app.detectActiveEncoding,
 		},
 		{
 			Name:      "find",
-			Doc:       fmt.Sprintf("Find text in the active file (%s).", ui.ShortcutText(ui.Cmd, ui.KeyF)),
+			Doc:       locales.CommandFind(ui.ShortcutText(ui.Cmd, ui.KeyF)),
 			IsEnabled: state.hasDocument,
 			Run:       app.runEditorCommand(editor.Find),
 		},
 		{
 			Name:      "line-ending",
-			Doc:       fmt.Sprintf("Convert line endings of the active buffer (current: %s).", state.lineEnding),
+			Doc:       locales.CommandLineEnding(state.lineEnding),
 			IsEnabled: state.hasEditableDocument,
 			Args:      func() []paletteItem { return app.eolArgs(state.lineEnding) },
 		},
 		{
 			Name:      "new-file",
-			Doc:       fmt.Sprintf("Create or activate a blank untitled tab (%s).", ui.ShortcutText(ui.Cmd, ui.KeyN)),
+			Doc:       locales.CommandNewFile(ui.ShortcutText(ui.Cmd, ui.KeyN)),
 			IsEnabled: true,
 			Run:       app.newFile,
 		},
 		{
 			Name:      "open-file",
-			Doc:       fmt.Sprintf("Open a file from disk (%s).", ui.ShortcutText(ui.Cmd, ui.KeyO)),
+			Doc:       locales.CommandOpenFile(ui.ShortcutText(ui.Cmd, ui.KeyO)),
 			IsEnabled: true,
 			Run:       app.openFile,
 		},
 		{
 			Name:      "open-settings",
-			Doc:       fmt.Sprintf("Open settings.json in a tab (%s).", ui.ShortcutText(ui.Cmd, ui.KeyComma)),
+			Doc:       locales.CommandOpenSettings(ui.ShortcutText(ui.Cmd, ui.KeyComma)),
 			IsEnabled: true,
 			Run:       app.openSettings,
 		},
 		{
 			Name:      "remove-from-split",
-			Doc:       "Move the active tab out of the split.",
+			Doc:       locales.CommandRemoveFromSplit(),
 			IsEnabled: state.split.hasNestedSplit(),
 			Run: func(*mygo.Window) error {
 				app.session.detach(app.session.layout.current())
@@ -224,43 +225,43 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 		},
 		{
 			Name:      "reopen-encoding",
-			Doc:       fmt.Sprintf("Reopen or set the active buffer's character encoding (current: %s).", state.encoding),
+			Doc:       locales.CommandReopenEncoding(state.encoding),
 			IsEnabled: state.hasEditableDocument,
 			Args:      func() []paletteItem { return app.encodingArgs(state.encoding, false) },
 		},
 		{
 			Name:      "replace",
-			Doc:       fmt.Sprintf("Find and replace text in the active file (%s).", ui.ShortcutText(ui.Cmd|ui.Alt, ui.KeyF)),
+			Doc:       locales.CommandReplace(ui.ShortcutText(ui.Cmd|ui.Alt, ui.KeyF)),
 			IsEnabled: state.hasEditableDocument,
 			Run:       app.runEditorCommand(editor.FindReplace),
 		},
 		{
 			Name:      "save",
-			Doc:       fmt.Sprintf("Save the active file to disk (%s).", ui.ShortcutText(ui.Cmd, ui.KeyS)),
+			Doc:       locales.CommandSave(ui.ShortcutText(ui.Cmd, ui.KeyS)),
 			IsEnabled: state.hasEditableDocument,
 			Run:       app.saveActive,
 		},
 		{
 			Name:      "save-as",
-			Doc:       fmt.Sprintf("Save the active file to a new path (%s).", ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyS)),
+			Doc:       locales.CommandSaveAs(ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyS)),
 			IsEnabled: state.isSaveAsAvailable,
 			Run:       app.saveActiveAs,
 		},
 		{
 			Name:      "save-encoding",
-			Doc:       "Save the active file with a chosen character encoding.",
+			Doc:       locales.CommandSaveEncoding(),
 			IsEnabled: state.hasEditableDocument,
 			Args:      func() []paletteItem { return app.encodingArgs(state.encoding, true) },
 		},
 		{
 			Name:      "theme",
-			Doc:       fmt.Sprintf("Change the editor color theme (current: %s).", state.theme.Name),
+			Doc:       locales.CommandTheme(state.theme.Name),
 			IsEnabled: true,
 			Args:      func() []paletteItem { return app.themeArgs(state.theme.ID) },
 		},
 		{
 			Name:      "unsplit",
-			Doc:       "Separate all tabs in the active split.",
+			Doc:       locales.CommandUnsplit(),
 			IsEnabled: state.split != nil,
 			Run: func(*mygo.Window) error {
 				app.session.unsplit(app.session.layout.current())

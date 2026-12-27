@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 // TestSplitEditorFocusAndBlankReuse 验证点击跨栏移动键盘焦点，空白页换入文件后仍编辑同一个区域。
@@ -31,7 +32,7 @@ func TestSplitEditorFocusAndBlankReuse(t *testing.T) {
 	var panes []ui.Rect
 
 	for _, item := range tester.AccessAll() {
-		if item.Name == "Textend editor" {
+		if item.Name == locales.EditorLabel() {
 			panes = append(panes, item.Bounds)
 		}
 	}

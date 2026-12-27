@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/textend-dev/editor/locales"
 )
 
 // View 挂载标签侧栏、编辑器、状态栏和浮层。
@@ -79,23 +80,27 @@ func (app *App) mountPane(root pane) ui.Size {
 
 // mount 复用文档的编辑器状态和撤销历史。
 func (page *textPage) mount() ui.Element {
-	return editor.View(page.doc.Editor)
+	return editor.View(page.doc.Editor).Label(locales.EditorLabel)
 }
 
 // mountTab 双向同步当前标签和键盘焦点。文本和界面共用同一套聚焦与拖放规则。
 func (app *App) mountTab(target *tab) {
-	area := target.content.mount().Style(style.Width(style.Fill), style.Height(style.Fill))
-	app.paneDrop(area, target)
-	ui.Watch(area.FocusWithin, func(focused, _ bool) {
-		if focused {
-			app.session.focus(target)
-		}
+	// 界面语言变化时只重挂本页。激活监听留在外层，让 MyGo 恢复页内输入框的焦点。
+	var area ui.Element
+	ui.Dynamic(func() {
+		area = target.content.mount().Style(style.Width(style.Fill), style.Height(style.Fill))
+		app.paneDrop(area, target)
+		ui.Watch(area.FocusWithin, func(isFocused, _ bool) {
+			if isFocused {
+				app.session.focus(target)
+			}
+		})
 	})
 	ui.Watch(func() bool {
 		app.window.revision.Get()
 		return app.session.layout.current() == target && app.window.overlay.Get() == overlayNone
-	}, func(active, _ bool) {
-		if active {
+	}, func(isActive, _ bool) {
+		if isActive {
 			app.window.activeContent = &area
 			app.window.focusContent()
 		}
@@ -120,7 +125,11 @@ func (app *App) selectTab(item *tab) {
 
 // handleKeys 注册窗口级快捷键；浮层打开时暂停普通文件命令。
 func (app *App) handleKeys() {
+	window := ui.Current()
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() {
+		if window.PopoverMenuOpen() {
+			return
+		}
 		if app.window.overlay.Peek() == overlayPalette {
 			app.closeOverlay()
 		} else {
@@ -132,7 +141,7 @@ func (app *App) handleKeys() {
 			continue
 		}
 		ui.Shortcut(item.modifiers, item.key, func() {
-			if app.window.overlay.Peek() == overlayNone {
+			if !window.PopoverMenuOpen() && app.window.overlay.Peek() == overlayNone {
 				_ = item.run(nil)
 			}
 		})

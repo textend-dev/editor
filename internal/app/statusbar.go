@@ -2,32 +2,42 @@ package app
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 const statusBarHeight = 30
 
 func (app *App) statusBar() {
+	// 切到界面页时文档状态项会先卸载，选择器可能收不到失焦通知。
+	ui.Watch(func() *editor.Buffer {
+		app.window.revision.Get()
+		return app.pickerBuffer(app.window.overlay.Get())
+	}, func(_, previous *editor.Buffer) {
+		if previous != nil && app.window.overlay.Peek() != overlayNone {
+			app.closeOverlay()
+		}
+	})
 	ui.Row().KeepFocus().Style(
 		style.Height(statusBarHeight), style.Width(style.Fill), style.Gap(4), style.Align(style.Center),
 		style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 	).Children(func() {
 		ui.Box().Style(style.Grow(1))
-		ui.Show(func() bool {
-			app.window.revision.Get()
-			return app.session.activeDoc() != nil
-		}, app.statusItems)
+		app.statusItems()
 	})
 }
 
-// statusItems 绑定当前标签的编辑状态，并保留编码和行尾弹窗的锚点。
+// statusItems 绑定当前标签的编辑状态，并保留各选择器的锚点。
 func (app *App) statusItems() {
 	statusStaticItem(func() string {
 		app.window.revision.Get()
 		doc := app.session.activeDoc()
+
 		if doc == nil {
 			return ""
 		}
@@ -41,6 +51,7 @@ func (app *App) statusItems() {
 	eol := ui.NewMemo(func() string {
 		app.window.revision.Get()
 		doc := app.session.activeDoc()
+
 		if doc == nil {
 			return ""
 		}
@@ -50,15 +61,22 @@ func (app *App) statusItems() {
 	encodingAnchor := statusActionItem(encoding, func() bool { return false },
 		func() bool { return app.window.overlay.Get() == overlayEncoding },
 		func() { app.toggleStatusPicker(overlayEncoding) })
-	eolAnchor := statusActionItem(eol.Get, func() bool { return eol.Get() == "Mixed" },
+	eolAnchor := statusActionItem(eol.Get, func() bool { return eol.Get() == text.MixedLineEnding },
 		func() bool { return app.window.overlay.Get() == overlayEOL },
 		func() { app.toggleStatusPicker(overlayEOL) })
 
-	ui.Show(func() bool { return app.window.overlay.Get() == overlayEOL }, func() { app.renderEOLPicker(eolAnchor) })
+	ui.Show(func() bool { return app.window.overlay.Get() == overlayEOL }, func() {
+		app.renderChoicePicker(eolAnchor, locales.PickerLineEndings, app.eolArgs(eol.Peek()))
+	})
 	ui.Show(func() bool { return app.window.overlay.Get() == overlayEncoding }, func() { app.renderEncodingPicker(encodingAnchor) })
 
 	statusStaticItem(fmt.Sprintf("Spaces: %d", defaultTabSize))
 	statusStaticItem("Plain Text")
+}
+
+// pickerLabelWidth 按实际字体测量，宽度向上取整到偶数像素。
+func pickerLabelWidth(label string) int {
+	return 2 * int(math.Ceil(float64(ui.ShapeText(label, style.FontSize(12), 0).Width)/2))
 }
 
 func statusStaticItem[V ui.StringValue](label V) {

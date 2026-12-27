@@ -1,13 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"github.com/textend-dev/editor/locales"
 )
 
-// closeChoice 表示关闭有未保存修改的标签时用户的选择。
 type closeChoice uint8
 
 const (
@@ -16,7 +15,6 @@ const (
 	closeDontSave
 )
 
-// fileReadChoice 是文件读取失败提示的操作。
 type fileReadChoice uint8
 
 const (
@@ -37,7 +35,8 @@ const (
 
 // dialogs 隔离原生对话框，测试可以注入自己的实现。
 type dialogs interface {
-	Open(parent *mygo.Window) (string, error)
+	Open(options mygo.OpenDialogOptions) (string, error)
+	Confirm(options mygo.MessageOptions) (mygo.MessageResult, error)
 	Save(parent *mygo.Window, defaultPath string) (string, error)
 	ConfirmClose(parent *mygo.Window, name string) (closeChoice, error)
 	ConfirmDiskChange(parent *mygo.Window, name string) (diskChangeChoice, error)
@@ -47,15 +46,17 @@ type dialogs interface {
 	Error(parent *mygo.Window, title string, err error) error
 }
 
-// nativeDialogs 使用 MyGo 的系统原生对话框。
 type nativeDialogs struct{}
 
-// Open 选择要打开的文件，取消时返回空路径。
-func (nativeDialogs) Open(parent *mygo.Window) (string, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: parent,
-		Title:  "Open File",
-	})
+// Confirm 显示系统确认对话框，使用调用方定义的按钮与默认选择。
+func (nativeDialogs) Confirm(options mygo.MessageOptions) (mygo.MessageResult, error) {
+	return mygo.Dialog.Message(options)
+}
+
+// Open 选择单个文件或目录，取消时返回空路径。
+func (nativeDialogs) Open(options mygo.OpenDialogOptions) (string, error) {
+	paths, err := mygo.Dialog.Open(options)
+
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
@@ -66,7 +67,7 @@ func (nativeDialogs) Open(parent *mygo.Window) (string, error) {
 func (nativeDialogs) Save(parent *mygo.Window, defaultPath string) (string, error) {
 	return mygo.Dialog.Save(mygo.SaveDialogOptions{
 		Parent:      parent,
-		Title:       "Save As",
+		Title:       locales.DialogSaveAsTitle(),
 		DefaultPath: defaultPath,
 	})
 }
@@ -76,9 +77,9 @@ func (nativeDialogs) ConfirmClose(parent *mygo.Window, name string) (closeChoice
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
 		Parent:             parent,
 		Type:               mygo.MessageWarning,
-		Title:              "Save changes?",
-		Message:            fmt.Sprintf("Do you want to save the changes you made to %s?", name),
-		Buttons:            []string{"Save", "Don't Save", "Cancel"},
+		Title:              locales.DialogSaveChangesTitle(),
+		Message:            locales.DialogSaveChanges(name),
+		Buttons:            []string{locales.DialogSave(), locales.DialogDontSave(), locales.DialogCancel()},
 		DefaultButton:      0,
 		CancelButton:       2,
 		DestructiveButtons: []int{1},
@@ -101,9 +102,9 @@ func (nativeDialogs) ConfirmDiskChange(parent *mygo.Window, name string) (diskCh
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
 		Parent:        parent,
 		Type:          mygo.MessageWarning,
-		Title:         "File Changed",
-		Message:       fmt.Sprintf("%q has changed on disk. Reload it and discard your unsaved changes?", name),
-		Buttons:       []string{"Reload", "Keep Changes"},
+		Title:         locales.DialogFileChangedTitle(),
+		Message:       locales.DialogFileChanged(name),
+		Buttons:       []string{locales.DialogReload(), locales.DialogKeepChanges()},
 		DefaultButton: 0,
 		CancelButton:  1,
 	})
@@ -118,30 +119,33 @@ func (nativeDialogs) ConfirmFileReadFailure(parent *mygo.Window, name string, is
 	options := mygo.MessageOptions{
 		Parent:  parent,
 		Type:    mygo.MessageWarning,
-		Title:   "File Is Read-Only",
-		Message: fmt.Sprintf("Textend needs read and write access to edit %q.", name),
-		Detail:  "No file contents were available when the session was restored.",
-		Buttons: []string{"Close Tab", "Keep Open"},
+		Title:   locales.DialogReadOnlyTitle(),
+		Message: locales.DialogReadOnly(name),
+		Detail:  locales.DialogNoFileContents(),
+		Buttons: []string{locales.DialogCloseTab(), locales.DialogKeepOpen()},
 	}
 	if isMissing {
-		options.Title = "File Not Found"
-		options.Message = fmt.Sprintf("Textend could not find the original file %q.", name)
+		options.Title = locales.DialogFileNotFoundTitle()
+		options.Message = locales.DialogFileNotFound(name)
 	}
 	action := fileReadCloseTab
+
 	if hasContents {
-		options.Detail = "You can keep the read-only tab open or save the contents to a file."
-		options.Buttons[0] = "Save As…"
+		options.Detail = locales.DialogSaveCopy()
+		options.Buttons[0] = locales.DialogSaveAs()
 		action = fileReadSaveAs
 	}
 	actionIndex, keepOpenIndex := 0, 1
+
 	if runtime.GOOS == "darwin" {
-		// AppKit 从右向左放置 NSAlert 按钮，右侧仍然是 Keep Open。
+		// AppKit 从右向左放置 NSAlert 按钮，让“保持打开”仍位于右侧。
 		options.Buttons[0], options.Buttons[1] = options.Buttons[1], options.Buttons[0]
 		actionIndex, keepOpenIndex = keepOpenIndex, actionIndex
 	}
 	options.DefaultButton = keepOpenIndex
 	options.CancelButton = keepOpenIndex
 	result, err := mygo.Dialog.Message(options)
+
 	if err != nil || result.Button != actionIndex {
 		return fileReadKeepOpen, err
 	}
@@ -155,15 +159,15 @@ func (nativeDialogs) ShowSettingsError(title string, settingsErr error, isRestor
 		Title:   "Textend",
 		Message: title,
 		Detail:  settingsErr.Error(),
-		Buttons: []string{"Quit Textend"},
+		Buttons: []string{locales.DialogQuit()},
 	}
 	if runtime.GOOS == "darwin" {
 		// 独立的 AppKit 警告框会显示应用图标。
 		options.Type = mygo.MessageWarning
 	}
 	if isRestoreAvailable {
-		options.Detail += "\n\nRestoring defaults will replace settings.json and discard your custom settings."
-		options.Buttons = append(options.Buttons, "Restore Defaults")
+		options.Detail += "\n\n" + locales.DialogRestoreDefaultsWarning()
+		options.Buttons = append(options.Buttons, locales.DialogRestoreDefaults())
 		options.DestructiveButtons = []int{1}
 	}
 	result, err := mygo.Dialog.Message(options)
@@ -178,14 +182,14 @@ func (nativeDialogs) ShowUpdate(parent *mygo.Window, current, latest string) (bo
 	return err == nil && len(options.Buttons) > 1 && result.Button == 0, err
 }
 
-// Error 显示错误对话框。
+// Error 只返回对话框本身的错误。
 func (nativeDialogs) Error(parent *mygo.Window, title string, err error) error {
 	_, dialogErr := mygo.Dialog.Message(mygo.MessageOptions{
 		Parent:  parent,
 		Type:    mygo.MessageError,
 		Title:   title,
 		Message: err.Error(),
-		Buttons: []string{"OK"},
+		Buttons: []string{locales.DialogOk()},
 	})
 	return dialogErr
 }

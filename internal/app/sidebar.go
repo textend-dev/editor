@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/locales"
 )
 
 const (
@@ -105,7 +106,7 @@ func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
 					return
 				}
 				changes := []settings.Change{{Path: []string{"tabs", "width"}, Value: value}}
-				app.writeSettings(nil, changes, "Could Not Save Settings")
+				app.writeSettings(nil, changes, locales.ErrorSaveSettings())
 
 				// 设置文件已在编辑器打开时，等本次保存完成再交回配置驱动布局。
 				app.session.files.submit(func() error {
@@ -262,7 +263,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		OnClick(func() { app.selectTab(item) }).
 		Tooltip(func() string {
 			if isReadOnly() {
-				return "Read-only · Permission denied"
+				return locales.TabReadOnly()
 			}
 			return ""
 		}).
@@ -310,7 +311,7 @@ func (app *App) tabClose(item *tab) {
 			}
 			return 0.35
 		}), style.Hover(style.Opacity(0.9))).
-		Label("Close tab").
+		Label(locales.MenuCloseTab).
 		OnClick(func() { _ = app.closeTab(nil, item) }).
 		Children(func() {
 			ui.Icon(iconClose).Style(style.Size(tabIconSize, tabIconSize),
@@ -326,19 +327,19 @@ func (app *App) tabClose(item *tab) {
 // tabMenu 注册右键菜单，并按打开菜单时的标签顺序禁用不可用的操作。
 func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 	count := app.session.tabCount()
-	menu.Item("Close").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { _ = app.closeTab(nil, item) })
-	menu.Item("Close Others").Disabled(count <= 1).OnClick(func() { _ = app.closeOtherTabs(nil, item) })
-	menu.Item("Close Below").Disabled(index+1 >= count).OnClick(func() { _ = app.closeTabsBelow(nil, item) })
+	menu.Item(locales.TabClose()).Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { _ = app.closeTab(nil, item) })
+	menu.Item(locales.TabCloseOthers()).Disabled(count <= 1).OnClick(func() { _ = app.closeOtherTabs(nil, item) })
+	menu.Item(locales.TabCloseBelow()).Disabled(index+1 >= count).OnClick(func() { _ = app.closeTabsBelow(nil, item) })
 	menu.Separator()
-	menu.Item("Close All").OnClick(func() { _ = app.closeAllTabs(nil) })
+	menu.Item(locales.TabCloseAll()).OnClick(func() { _ = app.closeAllTabs(nil) })
 
 	if branch := app.session.layout.groupFor(item).root.split; branch != nil {
 		menu.Separator()
 
 		if branch.hasNestedSplit() {
-			menu.Item("Remove from Split").OnClick(func() { app.session.detach(item) })
+			menu.Item(locales.TabRemoveFromSplit()).OnClick(func() { app.session.detach(item) })
 		}
-		menu.Item("Unsplit").OnClick(func() { app.session.unsplit(item) })
+		menu.Item(locales.TabUnsplit()).OnClick(func() { app.session.unsplit(item) })
 	}
 }
 
@@ -348,10 +349,10 @@ func (app *App) tabAdd() {
 		style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted),
 		style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text))).
-		Label("New Tab").
+		Label(locales.MenuNewTab).
 		OnClick(func() { _ = app.newFile(nil) }).
 		Children(func() {
 			ui.Icon(iconPlus).Style(style.Size(tabIconSize, tabIconSize))
-			ui.Text("New Tab").Style(style.FontSize(12))
+			ui.Text(locales.MenuNewTab).Style(style.FontSize(12))
 		})
 }

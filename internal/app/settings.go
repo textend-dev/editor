@@ -12,12 +12,13 @@ import (
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/internal/theme"
+	"github.com/textend-dev/editor/locales"
 )
 
 // restoreStartupSettings 只有用户选择恢复且写入成功时才允许继续启动。
 func (app *App) restoreStartupSettings(loadErr error) bool {
 	log.Printf("textend: %v", loadErr)
-	isRestoreSelected, err := app.dialogs.ShowSettingsError("Could Not Load Settings", loadErr, app.settings.CanRestoreDefaults())
+	isRestoreSelected, err := app.dialogs.ShowSettingsError(locales.ErrorLoadSettings(), loadErr, app.settings.CanRestoreDefaults())
 
 	if err != nil {
 		log.Printf("textend: show settings error: %v", err)
@@ -28,7 +29,7 @@ func (app *App) restoreStartupSettings(loadErr error) bool {
 	}
 	if err := app.settings.RestoreDefaults(); err != nil {
 		log.Printf("textend: %v", err)
-		_, _ = app.dialogs.ShowSettingsError("Could Not Restore Default Settings", err, false)
+		_, _ = app.dialogs.ShowSettingsError(locales.ErrorRestoreDefaults(), err, false)
 		return false
 	}
 	return true
@@ -85,7 +86,7 @@ func (app *App) onSettingChanged(previous, current settings.Config) {
 
 // setTheme 菜单和命令面板使用相同的配置编辑和保存流程。
 func (app *App) setTheme(window *mygo.Window, id string) error {
-	_, err := app.writeSettings(window, []settings.Change{{Path: []string{"theme"}, Value: id}}, "Could not Change Theme")
+	_, err := app.writeSettings(window, []settings.Change{{Path: []string{"theme"}, Value: id}}, locales.ErrorChangeTheme())
 	return err
 }
 
@@ -160,8 +161,8 @@ func lineNumbers(value string) editor.LineNumbers {
 func (app *App) openSettings(window *mygo.Window) error {
 	if app.session.byPath(app.settings.Path) == nil {
 		if err := app.settings.EnsureFile(); err != nil {
-			return app.showError(window, "Could not Open Settings", err)
+			return app.showError(window, locales.ErrorOpenSettings(), err)
 		}
 	}
-	return app.openDocument(window, app.settings.Path, "Could not Open Settings")
+	return app.openDocument(window, app.settings.Path, locales.ErrorOpenSettings())
 }

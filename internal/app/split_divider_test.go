@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 // newNestedSplit 在左栏旁再拆分右栏，挂载三个可编辑的文档。
@@ -40,7 +41,7 @@ func TestNestedSplitDividers(t *testing.T) {
 		var panes []ui.Rect
 
 		for _, item := range tester.AccessAll() {
-			if item.Name == "Textend editor" {
+			if item.Name == locales.EditorLabel() {
 				panes = append(panes, item.Bounds)
 			}
 		}

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 func (app *App) saveActive(window *mygo.Window) error {
@@ -58,7 +59,7 @@ func (app *App) chooseSavePath(window *mygo.Window, item *tab) (string, error) {
 	path, err := app.dialogs.Save(app.parentWindow(window), defaultPath)
 
 	if err != nil {
-		return "", app.showError(window, "Could not Save", err)
+		return "", app.showError(window, locales.ErrorSave(), err)
 	}
 	return path, nil
 }
@@ -123,14 +124,14 @@ func (request *saveRequest) selectTarget(path string) error {
 
 // queueSave 只提交请求。关闭流程等待保存完成后，按文档是否仍有改动决定能否关闭。
 func (app *App) queueSave(window *mygo.Window, doc *text.Document, saveAsPath, encodingID string) error {
-	request := saveRequest{window: window, doc: doc, title: "Could not Save", encodingID: encodingID}
+	request := saveRequest{window: window, doc: doc, title: locales.ErrorSave(), encodingID: encodingID}
 
 	if saveAsPath != "" {
 		if err := request.selectTarget(saveAsPath); err != nil {
 			return app.showError(window, request.title, err)
 		}
 	} else if encodingID != "" {
-		request.title = "Could not Save with Encoding"
+		request.title = locales.ErrorSaveWithEncoding()
 	}
 	bufferSnapshot := doc.Editor.Buffer.Snapshot()
 	version := doc.ReloadVersion

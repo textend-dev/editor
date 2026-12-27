@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 // openSettingsFile 让测试直接编辑配置文件，按用户通过 Open File 打开的流程操作。
@@ -23,10 +24,10 @@ func (app *App) openSettingsFile() error {
 
 	if app.session.byPath(path) == nil {
 		if err := app.settings.EnsureFile(); err != nil {
-			return app.showError(nil, "Could not Open Settings", err)
+			return app.showError(nil, locales.ErrorOpenSettings(), err)
 		}
 	}
-	return app.openDocument(nil, path, "Could not Open Settings")
+	return app.openDocument(nil, path, locales.ErrorOpenSettings())
 }
 
 // TestEditorFontFamily 保存字体时更新已有和新建的编辑器，清空后恢复默认字体。

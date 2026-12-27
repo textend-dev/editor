@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 // TestPreferencesMenu 验证偏好设置仅在平台指定的菜单中出现，菜单和命令面板的主题选项一致。
@@ -26,7 +27,7 @@ func TestPreferencesMenu(t *testing.T) {
 		for _, item := range menu.Items() {
 			for _, action := range item.Submenu {
 				if slices.Contains(want, action.ID) {
-					if (isMac && item.Role != mygo.RoleAppMenu) || (!isMac && item.Label != "Preferences") {
+					if (isMac && item.Role != mygo.RoleAppMenu) || (!isMac && item.Label != locales.MenuPreferences()) {
 						t.Fatalf("unexpected parent menu %q for %q", item.Label, action.ID)
 					}
 					ids = append(ids, action.ID)

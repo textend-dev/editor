@@ -1,4 +1,14 @@
-import { $, argv, file, fileURLToPath, Glob, gunzipSync, gzipSync, pathToFileURL, write } from 'bun';
+import {
+  $,
+  argv,
+  file,
+  fileURLToPath,
+  Glob,
+  gunzipSync,
+  gzipSync,
+  pathToFileURL,
+  write,
+} from 'bun';
 
 import config from '../mygo.json' with { type: 'json' };
 import { collectLicenses } from './licenses.ts';
@@ -34,31 +44,33 @@ const env = {
 };
 $.env(env);
 
-// 临时项目只包含配置和资源。即使构建中断，也不会在源码目录留下生成文件。
+// 许可扫描和编译都需要 MyGo 生成的翻译接口。
 await $`mkdir -p ${work}`;
 
 try {
-  await $`cp -R resources ${work}/resources`;
+  await $`cp -R *.go go.mod go.sum mygo.json internal locales resources ${work}/`;
+  $.cwd(work);
+  await $`go tool mygo generate`;
 
   const licenses = await collectLicenses({ platform, output, work, env, goVersion: goEnvironment.GOVERSION });
   const project = {
     ...config,
-    main: root,
     out: destination,
     resources: [...config.resources.map(path => root + path), licenses],
   };
 
   await write(`${work}/mygo.json`, JSON.stringify(project));
-  await $`go tool mygo build ${flags} -platform ${platform} ${work}`;
+  await $`go tool mygo build ${flags} -platform ${platform}`;
 
   if (platform.startsWith('linux/')) {
     await bundleLinuxInstaller(`${destination}/${platform.replace('/', '-')}`);
   }
 } finally {
+  $.cwd(root);
   await $`rm -rf ${work}`;
 }
 
-// 提前解析 -o，避免 MyGo 把相对路径解析到构建后会被清理的临时项目中。
+// 相对输出路径以仓库根目录为准，临时项目会在构建结束后删除。
 function parseOptions(args: string[]) {
   let destination = output;
   const flags: string[] = [];
@@ -81,7 +93,7 @@ function parseOptions(args: string[]) {
   return { destination, flags };
 }
 
-// MyGo 在压缩包生成后才写出 install.sh。直接追加到原始 tar，保留文件权限和目录结构。
+// MyGo 生成 Linux 压缩包后才写出 install.sh。
 async function bundleLinuxInstaller(directory: string) {
   const [archive] = new Glob('*.tar.gz').scanSync({ cwd: directory, absolute: true });
 

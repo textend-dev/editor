@@ -12,6 +12,7 @@ import (
 	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/internal/theme"
+	"github.com/textend-dev/editor/locales"
 )
 
 // defaultTabSize 是编辑器的缩进列数，与状态栏的 Spaces 显示一致。
@@ -115,6 +116,11 @@ func (app *App) onReady() {
 		mygo.App.OnQuit(app.extensions.start())
 	}
 
+	mygo.App.OnLocaleChanged(func(string) {
+		mygo.App.SetMenu(app.menu())
+		app.updateTitle()
+		app.invalidateWindow()
+	})
 	mygo.App.OnBeforeQuit(app.onBeforeQuit)
 	mygo.App.OnQuit(func() {
 		app.session.watcher.close()
@@ -135,8 +141,8 @@ func (app *App) onReady() {
 	app.createWindow()
 
 	if restoreErr != nil {
-		_ = app.showError(app.window.native, "Could not Restore Session",
-			fmt.Errorf("%w\n\n%s", restoreErr, "The previous session was kept. Save any new changes before quitting."))
+		_ = app.showError(app.window.native, locales.ErrorRestoreSession(),
+			fmt.Errorf("%w\n\n%s", restoreErr, locales.DialogSessionKept()))
 	}
 	if runtime.GOOS == "darwin" {
 		mygo.App.OnSecondInstance(func([]string, string) { app.focusWindow() })

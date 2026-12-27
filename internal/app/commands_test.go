@@ -276,6 +276,86 @@ func TestEncodingPalettePrefersDisplayNameMatches(t *testing.T) {
 	}
 }
 
+// TestStatusPickerFollowsBuffer 验证切换标签或复用空白标签时，旧文档的选择器立即关闭。
+func TestStatusPickerFollowsBuffer(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.Type("draft")
+
+	if err := tester.Click("LF"); err != nil {
+		t.Fatal(err)
+	}
+	if app.window.overlay.Peek() != overlayEOL {
+		t.Fatal("行尾选择器未打开")
+	}
+	item := app.menu().ItemByID("new-tab")
+	item.Click(item, nil)
+	tester.Frame()
+	blank := app.session.activeDoc()
+
+	if !blank.IsBlankUntitled() || app.window.overlay.Peek() != overlayNone {
+		t.Fatal("新建标签后仍显示上一份文档的行尾选择器")
+	}
+	app.session.files.dispatch = func(func()) {}
+	target := writeTestFile(t, t.TempDir(), "notes.txt")
+
+	if err := app.openDocument(nil, target, "Open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("UTF-8"); err != nil {
+		t.Fatal(err)
+	}
+	if app.window.overlay.Peek() != overlayEncoding {
+		t.Fatal("编码选择器未打开")
+	}
+	app.session.files.flush()
+	tester.Frame()
+
+	if app.session.activeDoc() != blank || blank.IsBlankUntitled() || app.window.overlay.Peek() != overlayNone {
+		t.Fatal("复用空白标签后仍显示原来的编码选择器")
+	}
+	if err := tester.Click("LF"); err != nil {
+		t.Fatal(err)
+	}
+	if app.window.overlay.Peek() != overlayEOL {
+		t.Fatal("新文档的行尾选择器未打开")
+	}
+	app.applyDiskAccessFailure(blank, os.ErrPermission)
+	tester.Frame()
+
+	if !blank.Editor.ReadOnly || app.window.overlay.Peek() != overlayNone {
+		t.Fatal("文档变为只读后仍显示可编辑的行尾选择器")
+	}
+}
+
+// TestStatusPickerTab 键盘焦点离开选择器时应收起浮层，保留正文和选区。
+func TestStatusPickerTab(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.Type("draft")
+	tester.Key(ui.Cmd, ui.KeyA)
+	state := app.session.activeDoc().Editor
+	selection := state.Selection()
+
+	for _, label := range []string{"UTF-8", "LF"} {
+		for _, mods := range []ui.Modifiers{0, ui.Shift} {
+			if err := tester.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			if state.Focused() || app.window.overlay.Peek() == overlayNone {
+				t.Fatalf("%s 选择器未取得焦点", label)
+			}
+			tester.Key(mods, ui.KeyTab)
+
+			if app.window.overlay.Peek() != overlayNone || !state.Focused() || state.Selection() != selection || state.Buffer.String() != "draft" {
+				t.Fatalf("%s 按 Tab（修饰键 %v）后浮层=%v，正文焦点=%t，选区=%v", label, mods, app.window.overlay.Peek(), state.Focused(), state.Selection())
+			}
+		}
+	}
+}
+
 // TestEOLAndEncodingPickers 验证行尾和编码选择器的键盘与鼠标操作。
 func TestEOLAndEncodingPickers(t *testing.T) {
 	app, _ := newTestApp(t)

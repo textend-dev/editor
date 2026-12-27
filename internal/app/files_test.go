@@ -53,7 +53,7 @@ func TestRecentDocuments(t *testing.T) {
 	if err := app.saveActiveAs(nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.openSettings(nil); err != nil {
+	if err := app.openSettingsFile(); err != nil {
 		t.Fatal(err)
 	}
 	app.session.activate(first)
@@ -583,6 +583,30 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 				t.Fatalf("file after failed write = (%q, %v)", data, err)
 			}
 		})
+	}
+}
+
+// TestUntitledDialogLocale 验证中文界面的关闭提示和另存为文件名都保留 Untitled。
+func TestUntitledDialogLocale(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	app.session.activeDoc().Editor.Buffer.Set("draft")
+	installChinesePack(t)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+
+	var title string
+	dialogs.beforeClose = func(name string) { title = name }
+	dialogs.closeChoices = []closeChoice{closeSave}
+
+	if err := app.closeActiveTab(nil); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Untitled"
+
+	if title != want || filepath.Base(dialogs.saveDefaultPath) != want+".txt" {
+		t.Fatalf("close title %q, save path %q, want %q and %q", title, dialogs.saveDefaultPath, want, want+".txt")
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 // dragTabs 依次打开独立标签，先让第一项显示，再从侧栏实际拖动。
@@ -49,7 +50,7 @@ func TestDragTabBetweenPanes(t *testing.T) {
 		var editors []ui.Rect
 
 		for _, node := range tester.AccessAll() {
-			if node.Name == "Textend editor" {
+			if node.Name == locales.EditorLabel() {
 				editors = append(editors, node.Bounds)
 			}
 		}

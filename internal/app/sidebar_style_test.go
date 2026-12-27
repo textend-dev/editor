@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/locales"
 )
 
 // TestSidebarResize 验证两侧整条边缘都能调宽，悬停时只改变分隔线，松手才保存。
@@ -35,7 +36,7 @@ func TestSidebarResize(t *testing.T) {
 			checkWidth := func(want int) {
 				t.Helper()
 
-				if bounds, ok := tester.Find("Textend editor"); !ok || bounds.W != float32(900-want) {
+				if bounds, ok := tester.Find(locales.EditorLabel()); !ok || bounds.W != float32(900-want) {
 					t.Fatalf("侧栏宽度应为 %d，实际编辑器范围为 %v", want, bounds)
 				}
 			}
@@ -112,7 +113,7 @@ func TestSidebarResizeOpenSettings(t *testing.T) {
 	tester.MoveTo(end)
 	tester.Release(end)
 
-	if bounds, ok := tester.Find("Textend editor"); !ok || bounds.X != 200 || queue.result == nil {
+	if bounds, ok := tester.Find(locales.EditorLabel()); !ok || bounds.X != 200 || queue.result == nil {
 		t.Fatal("等待文件写盘时应保持预览宽度")
 	}
 
@@ -192,7 +193,7 @@ func TestSplitSidebarAppearance(t *testing.T) {
 			isVisible := false
 
 			for _, node := range tester.AccessAll() {
-				if node.Name == "Close tab" && node.Bounds == button {
+				if node.Name == locales.MenuCloseTab() && node.Bounds == button {
 					isVisible = true
 				}
 			}

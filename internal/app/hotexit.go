@@ -11,6 +11,7 @@ import (
 	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/hotexit"
 	"github.com/textend-dev/editor/internal/text"
+	"github.com/textend-dev/editor/locales"
 )
 
 func (app *App) hotExit() string {
@@ -279,7 +280,7 @@ func (app *App) onWindowClose(event *mygo.CloseEvent, isAppQuit bool) {
 func (app *App) prepareSessionClose(shouldSave bool) bool {
 	if shouldSave {
 		if err := app.saveSession(); err != nil {
-			_ = app.showError(app.window.native, "Could not Save Session", err)
+			_ = app.showError(app.window.native, locales.ErrorSaveSession(), err)
 			return false
 		}
 		return true
@@ -291,7 +292,7 @@ func (app *App) prepareSessionClose(shouldSave bool) bool {
 	}
 	if app.sessionStore != nil {
 		if err := app.sessionStore.Clear(); err != nil {
-			_ = app.showError(app.window.native, "Could not Clear Session", err)
+			_ = app.showError(app.window.native, locales.ErrorClearSession(), err)
 			return false
 		}
 	}
@@ -312,7 +313,7 @@ func (app *App) confirmSave(window *mygo.Window, doc *text.Document) bool {
 	choice, err := app.dialogs.ConfirmClose(app.parentWindow(window), doc.DisplayName())
 
 	if err != nil {
-		_ = app.showError(window, "Could not Close", err)
+		_ = app.showError(window, locales.ErrorClose(), err)
 		return false
 	}
 	switch choice {

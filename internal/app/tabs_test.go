@@ -51,7 +51,7 @@ func TestLastBlankTabLifecycle(t *testing.T) {
 	}
 
 	// 最后一个空白 Untitled 点击关闭按钮不应关闭。
-	if err := tester.Click("Close tab"); err != nil {
+	if err := tester.Click("Close Tab"); err != nil {
 		t.Fatal(err)
 	}
 	if len(app.session.documents()) != 1 || !app.session.activeDoc().IsBlankUntitled() {
@@ -63,7 +63,7 @@ func TestLastBlankTabLifecycle(t *testing.T) {
 	dialogs.closeChoices = []closeChoice{closeDontSave}
 	tester.Frame()
 
-	if err := tester.Click("Close tab"); err != nil {
+	if err := tester.Click("Close Tab"); err != nil {
 		t.Fatal(err)
 	}
 	if len(app.session.documents()) != 1 || !app.session.activeDoc().IsBlankUntitled() {

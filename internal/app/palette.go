@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/textend-dev/editor/locales"
 )
 
 // paletteInset 让命令说明、候选项和输入行从同一位置开始。
@@ -119,7 +120,7 @@ func (app *App) renderPalette() {
 	// 面板空白区接收点击，防止点击穿透到正文，同时让输入框保留焦点。
 	ui.Column().TabStop(false).KeepFocus().
 		Role(ui.RoleDialog).
-		Label("Command palette").
+		Label(locales.PaletteTitle).
 		OnPressOutside(app.closeOverlay).
 		OverlayShortcut(0, ui.KeyEscape, app.closeOverlay).
 		Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)).
@@ -161,14 +162,14 @@ func (app *App) renderPalette() {
 				style.Background(style.Palette.Background), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
 				ui.Text(">").Style(style.FontSize(12), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Accent))
-				input = ui.TextInputBase(query).Placeholder("Type a command…").OnTextKey(handleKey).OnChange(func() {
+				input = ui.TextInputBase(query).Placeholder(locales.PalettePlaceholder).OnTextKey(handleKey).OnChange(func() {
 					if isReplacingQuery {
 						return
 					}
 					setFilter(query.Peek())
 					app.applyThemeVariant(app.committedThemeID())
 				})
-				input.Label("Command palette query").AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
+				input.Label(locales.PaletteQuery).AutoFocus().Style(style.Grow(1), style.FontSize(12), style.TextColor(style.Palette.Text))
 			})
 		})
 }
