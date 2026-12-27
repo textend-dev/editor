@@ -80,10 +80,13 @@ func TestExtensionSettingsLocale(t *testing.T) {
 	}
 	tester.SetLocale("zh")
 
-	for _, label := range []string{"已禁用", "外观", "宽度", "按像素设置宽度", "Max", "像素", "Position", "左侧"} {
+	for _, label := range []string{"已禁用", "外观", "宽度", "按像素设置宽度", "Max", "像素", "Position", "左侧", "missingTitle", "匹配规则"} {
 		if !tester.HasExactText(label) {
 			t.Fatalf("缺少文案 %q，实际显示 %v", label, tester.Texts())
 		}
+	}
+	if cell, ok := tester.AccessByRole(ui.RoleTextField, "匹配规则 第 1 项"); !ok || cell.Value != "t:width" {
+		t.Fatalf("表头和单元格标签应翻译，默认值应保持原文，得到 %+v", cell)
 	}
 	size := []string{"view", "size"}
 	input, ok := tester.AccessByRole(ui.RoleTextField, "宽度")

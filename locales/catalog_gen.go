@@ -1676,6 +1676,18 @@ func (msgs Messages) PickerSearchEncodings() string {
 	return Catalog.Format(msgs.locale, "pickerSearchEncodings", nil)
 }
 
+// SettingsAddItem says "Add item"
+// in the language the app shows.
+func SettingsAddItem() string {
+	return Catalog.Say("settingsAddItem", nil)
+}
+
+// SettingsAddItem says "Add item"
+// in the language of msgs.
+func (msgs Messages) SettingsAddItem() string {
+	return Catalog.Format(msgs.locale, "settingsAddItem", nil)
+}
+
 // SettingsApplication says "Application"
 // in the language the app shows.
 func SettingsApplication() string {
@@ -1698,6 +1710,18 @@ func SettingsConfirmRestore(name string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsConfirmRestore(name string) string {
 	return Catalog.Format(msgs.locale, "settingsConfirmRestore", map[string]any{"name": name})
+}
+
+// SettingsDefault says "Default"
+// in the language the app shows.
+func SettingsDefault() string {
+	return Catalog.Say("settingsDefault", nil)
+}
+
+// SettingsDefault says "Default"
+// in the language of msgs.
+func (msgs Messages) SettingsDefault() string {
+	return Catalog.Format(msgs.locale, "settingsDefault", nil)
 }
 
 // SettingsEditor says "Editor"
@@ -1772,6 +1796,18 @@ func (msgs Messages) SettingsHotExitDescription() string {
 	return Catalog.Format(msgs.locale, "settingsHotExitDescription", nil)
 }
 
+// SettingsItem says "{name} item {index}"
+// in the language the app shows.
+func SettingsItem(name string, index string) string {
+	return Catalog.Say("settingsItem", map[string]any{"name": name, "index": index})
+}
+
+// SettingsItem says "{name} item {index}"
+// in the language of msgs.
+func (msgs Messages) SettingsItem(name string, index string) string {
+	return Catalog.Format(msgs.locale, "settingsItem", map[string]any{"name": name, "index": index})
+}
+
 // SettingsLineNumbers says "Line Numbers"
 // in the language the app shows.
 func SettingsLineNumbers() string {
@@ -1782,6 +1818,30 @@ func SettingsLineNumbers() string {
 // in the language of msgs.
 func (msgs Messages) SettingsLineNumbers() string {
 	return Catalog.Format(msgs.locale, "settingsLineNumbers", nil)
+}
+
+// SettingsMoveItem says "Move item {index}"
+// in the language the app shows.
+func SettingsMoveItem(index string) string {
+	return Catalog.Say("settingsMoveItem", map[string]any{"index": index})
+}
+
+// SettingsMoveItem says "Move item {index}"
+// in the language of msgs.
+func (msgs Messages) SettingsMoveItem(index string) string {
+	return Catalog.Format(msgs.locale, "settingsMoveItem", map[string]any{"index": index})
+}
+
+// SettingsNextColumns says "Next columns"
+// in the language the app shows.
+func SettingsNextColumns() string {
+	return Catalog.Say("settingsNextColumns", nil)
+}
+
+// SettingsNextColumns says "Next columns"
+// in the language of msgs.
+func (msgs Messages) SettingsNextColumns() string {
+	return Catalog.Format(msgs.locale, "settingsNextColumns", nil)
 }
 
 // SettingsNoExtensions says "No extensions with settings"
@@ -1854,6 +1914,30 @@ func SettingsPosition() string {
 // in the language of msgs.
 func (msgs Messages) SettingsPosition() string {
 	return Catalog.Format(msgs.locale, "settingsPosition", nil)
+}
+
+// SettingsPreviousColumns says "Previous columns"
+// in the language the app shows.
+func SettingsPreviousColumns() string {
+	return Catalog.Say("settingsPreviousColumns", nil)
+}
+
+// SettingsPreviousColumns says "Previous columns"
+// in the language of msgs.
+func (msgs Messages) SettingsPreviousColumns() string {
+	return Catalog.Format(msgs.locale, "settingsPreviousColumns", nil)
+}
+
+// SettingsRemoveItem says "Remove item {index}"
+// in the language the app shows.
+func SettingsRemoveItem(index string) string {
+	return Catalog.Say("settingsRemoveItem", map[string]any{"index": index})
+}
+
+// SettingsRemoveItem says "Remove item {index}"
+// in the language of msgs.
+func (msgs Messages) SettingsRemoveItem(index string) string {
+	return Catalog.Format(msgs.locale, "settingsRemoveItem", map[string]any{"index": index})
 }
 
 // SettingsRestore says "Restore {name} to {value}"

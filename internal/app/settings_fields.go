@@ -14,6 +14,7 @@ type settingGroup struct {
 	isDisabled   bool
 	hasLoadError bool
 	config       *extensionSettings
+	arrays       func() map[string]any
 	rows         []settingRow
 	title        string
 	parent       string
@@ -152,8 +153,10 @@ func (group *settingGroup) filter(query string) {
 				visit(field.Properties, path, title, child)
 				continue
 			}
-			if field.Type == settings.Array || !isSectionMatch && !contains(strings.Join(path, ".")) && !matches(field) {
-				continue
+			if !isSectionMatch && !contains(strings.Join(path, ".")) && !matches(field) {
+				if field.Items == nil || !slices.ContainsFunc(field.Items.Properties, matches) {
+					continue
+				}
 			}
 			row := settingRow{field: field, path: path}
 

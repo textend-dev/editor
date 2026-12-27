@@ -24,6 +24,10 @@ var (
 	checkSVG []byte
 	//go:embed icons/reset-left-line.svg
 	restoreSVG []byte
+	//go:embed icons/more-line.svg
+	moreSVG []byte
+	//go:embed icons/draggable.svg
+	gripSVG []byte
 )
 
 var (
@@ -35,4 +39,6 @@ var (
 	iconExtensionDownload = ui.MustParseSVG(downloadSVG)
 	iconCheck             = ui.MustParseSVG(checkSVG)
 	iconRestore           = ui.MustParseSVG(restoreSVG)
+	iconMore              = ui.MustParseSVG(moreSVG)
+	iconGrip              = ui.MustParseSVG(gripSVG)
 )

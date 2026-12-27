@@ -2,20 +2,26 @@ package app
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/locales"
 )
 
 // settingField 在控件上绑定文案，原始声明始终用于配置校验、编辑和恢复。
 type settingField struct {
 	settings.Field
-	config *extensionSettings
+	config    *extensionSettings
+	itemTitle func() string
 }
 
-// title 显示声明的标题。
+// title 在数组中包含当前行号，其余控件直接显示声明的标题。
 func (field settingField) title() string {
+	if field.itemTitle != nil {
+		return field.itemTitle()
+	}
 	return field.config.text(field.Title)
 }
 
@@ -24,9 +30,18 @@ func (field settingField) description() string {
 	return field.config.text(field.Description)
 }
 
-// settingControl 供应用设置和扩展设置共用，读写目标和恢复范围由调用方决定。
+// itemLabel 为表格单元格和数组元素保留父项的标题与编号，语言切换后原位更新。
+func (field settingField) itemLabel(index int) func() string {
+	return func() string {
+		return locales.SettingsItem(field.title(), strconv.Itoa(index+1))
+	}
+}
+
+// settingControl 供应用设置、扩展设置和表格单元格共用，读写目标和恢复范围由调用方决定。
 func settingControl(field settingField, placeholder func() string, value func() any, commit func(any), attrs ...style.Attr) ui.Element {
 	switch field.Type {
+	case settings.Array:
+		return arrayControl(field, value, commit, attrs...)
 	case settings.Boolean:
 		checked, save := settingBinding(func() bool { return value().(bool) }, commit)
 		box := ui.CheckboxBase(checked).Label(field.title).Description(field.description)

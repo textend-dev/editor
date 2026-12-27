@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -482,6 +483,215 @@ func TestExtensionSettingsFile(t *testing.T) {
 	}
 	if doc.IsDirty() || !doc.Editor.Buffer.Undo() || text.WithLineEndings(doc.Editor.Buffer) != draft {
 		t.Fatal("撤销没有回到操作前的手动草稿")
+	}
+}
+
+// arraySettingsApp 准备同一个扩展的表格和嵌套数组，用打开文件命令编辑它的配置。
+func arraySettingsApp(t *testing.T) (*App, *extensionSettings) {
+	t.Helper()
+	app, dialogs := newTestApp(t)
+	root := t.TempDir()
+	const name = "textend-extension-tools"
+	dir := filepath.Join(root, "extensions", name)
+
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeExtensionFile(t, dir, "package.json", `{"name":"textend-extension-tools","version":"1.0.0","textend":{"id":"tools","name":"Tools"}}`)
+	writeExtensionFile(t, dir, "index.ts", "export {}")
+	writeExtensionFile(t, dir, "schema.json", `{"type":"object","properties":{
+		"tools":{"type":"array","title":"Commands","default":[{"name":"a"},{"name":"b"}],
+			"items":{"type":"object","properties":{"name":{"type":"string","title":"Name","default":""}}}},
+		"server":{"type":"object","properties":{
+			"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["a","b"]}
+		}}
+	}}`)
+	app.initExtensions(root)
+	t.Cleanup(app.extensions.stop)
+	config := app.extensions.settings[name]
+
+	if config == nil {
+		t.Fatal("未加载扩展设置")
+	}
+	dialogs.openPath = config.path
+	return app, config
+}
+
+// TestExtensionSettingsSymlink 配置改成软链接后，无论何时打开都能连续保存，移回原处后也能刷新。
+func TestExtensionSettingsSymlink(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		openBefore bool
+	}{
+		{"already open", true},
+		{"open through link", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app, config := arraySettingsApp(t)
+			tester := ui.NewTester(app.View, 1000, 740)
+			t.Cleanup(tester.Close)
+
+			if test.openBefore {
+				tester.Key(ui.Cmd, ui.KeyO)
+			}
+			target := filepath.Join(t.TempDir(), "shared")
+
+			if err := os.Rename(config.path, target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, config.path); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("无法创建软链接：%v", err)
+				}
+				t.Fatal(err)
+			}
+			if !test.openBefore {
+				tester.Key(ui.Cmd, ui.KeyO)
+			}
+			save := func(arg string) {
+				t.Helper()
+				tester.Key(ui.Cmd, ui.KeyA)
+				tester.Type(`{"server":{"arguments":["` + arg + `"]}}`)
+				tester.Key(ui.Cmd, ui.KeyS)
+
+				if got := config.value([]string{"server", "arguments"}); !reflect.DeepEqual(got, []any{arg}) {
+					t.Fatalf("保存 %q 后扩展仍使用 %q", arg, got)
+				}
+			}
+			save("first")
+			save("second")
+
+			if got, err := os.Readlink(config.path); err != nil || got != target {
+				t.Fatalf("配置软链接指向 %q，%v", got, err)
+			}
+			tester.Key(ui.Cmd, ui.KeyW)
+
+			if err := os.Remove(config.path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(target, config.path); err != nil {
+				t.Fatal(err)
+			}
+			tester.Key(ui.Cmd, ui.KeyO)
+			save("third")
+			tester.Key(ui.Cmd, ui.KeyComma)
+			clickSetting(t, tester, "Extensions")
+
+			if !tester.HasExactText("third") || !tester.HasExactText("Restore Defaults") {
+				t.Fatal(tester.Texts())
+			}
+		})
+	}
+}
+
+// TestArraySettingsDraft 表格和浮层从未保存正文取值。改第二项保存整份草稿，撤销只撤回本次编辑。
+func TestArraySettingsDraft(t *testing.T) {
+	for _, test := range []struct{ label, draft string }{
+		{"Name", `{"tools":[{"name":"draft","new":5},{"name":"b"}]}`},
+		{"Arguments", `{"server":{"arguments":["draft","b","a,b","b"]}}`},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			app, config := arraySettingsApp(t)
+			tester := ui.NewTester(app.View, 1000, 740)
+			t.Cleanup(tester.Close)
+			tester.Key(ui.Cmd, ui.KeyO)
+			doc := app.session.activeDoc()
+			tester.Key(ui.Cmd, ui.KeyA)
+			tester.Type(test.draft)
+			tester.Key(ui.Cmd, ui.KeyComma)
+			clickSetting(t, tester, "Extensions")
+
+			if test.label == "Arguments" {
+				clickSetting(t, tester, `draft, b, "a,b", b`)
+			}
+			if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" ||
+				!reflect.DeepEqual(config.value([]string{"server", "arguments"}), []any{"a", "b"}) {
+				t.Fatal("未保存的草稿提前生效")
+			}
+			clickSetting(t, tester, test.label+" item 2")
+			tester.Key(ui.Cmd, ui.KeyA)
+			tester.Type("c")
+			saved, err := os.ReadFile(config.path)
+			want := strings.Replace(test.draft, `"b"`, `"c"`, 1)
+
+			if err != nil || string(saved) != want || doc.Editor.Buffer.String() != want || doc.IsDirty() {
+				t.Fatalf("修改第二项后磁盘 %s，正文 %s，期望 %s，错误 %v", saved, doc.Editor.Buffer.String(), want, err)
+			}
+			if !doc.Editor.Buffer.Undo() || doc.Editor.Buffer.String() != test.draft {
+				t.Fatal("未能撤销到手动编辑后的正文")
+			}
+			if saved, err = os.ReadFile(config.path); err != nil || string(saved) != want {
+				t.Fatal("撤销不应自动保存")
+			}
+		})
+	}
+}
+
+// TestArraySettingsSplit 分屏里重排行、删除行和修正非法草稿时，控件应跟随同一份配置正文。
+func TestArraySettingsSplit(t *testing.T) {
+	app, config := arraySettingsApp(t)
+	layout := &app.session.layout
+
+	if err := app.openFile(nil); err != nil {
+		t.Fatal(err)
+	}
+	item := layout.current()
+
+	if err := app.openSettings(nil); err != nil || !layout.split(layout.current(), item, splitRight) {
+		t.Fatalf("打开设置分屏失败：%v", err)
+	}
+	tester := ui.NewTester(app.View, 1340, 760)
+	t.Cleanup(tester.Close)
+	clickSetting(t, tester, "Extensions")
+	buffer := item.document().Editor.Buffer
+	edit := func(source string) {
+		buffer.Set(source)
+		tester.Frame()
+	}
+	edit(`{"tools":[{"name":"b"},{"name":"a"}]}`)
+
+	if cell, ok := tester.AccessByRole(ui.RoleTextField, "Name item 1"); !ok || cell.Value != "b" {
+		t.Fatalf("调序后仍显示旧行：%+v", cell)
+	}
+	edit(`{"tools":[]}`)
+
+	if _, ok := tester.AccessNamed("Name item 1"); ok {
+		t.Fatal("删除全部行后仍显示旧表格")
+	}
+	for _, source := range []string{`{"tools":`, `{"tools":[{"name":3}],"server":false}`, ` `} {
+		edit(source)
+
+		if cell, ok := tester.AccessByRole(ui.RoleTextField, "Name item 1"); !ok || !cell.Disabled {
+			t.Fatalf("非法草稿仍可编辑表格：%s，%+v", source, cell)
+		}
+		if args, ok := tester.AccessNamed("a, b"); !ok || !args.Disabled {
+			t.Fatalf("非法草稿仍可编辑数组：%s，%+v", source, args)
+		}
+	}
+	edit(`{"tools":[{"name":1}],"server":{"arguments":["safe"]}}`)
+
+	if args, ok := tester.AccessNamed("safe"); !ok || args.Disabled {
+		t.Fatal("表格字段无效时，合法的基础类型数组仍应可编辑")
+	}
+	edit(`{"tools":[{"name":"only","extra":42}]}`)
+	clickSetting(t, tester, "Name item 1")
+	app.session.files.dispatch = func(func()) {}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("fi")
+	tester.Type("nal")
+
+	if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" {
+		t.Fatal("排队写盘期间提前使用了草稿")
+	}
+	app.session.files.flush()
+	tester.Frame()
+	saved, err := os.ReadFile(config.path)
+
+	if err != nil || string(saved) != `{"tools":[{"extra":42,"name":"final"}]}` || string(saved) != buffer.String() {
+		t.Fatalf("修正后连续输入丢失了修改：%s，%s，%v", saved, buffer.String(), err)
+	}
+	if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "final" {
+		t.Fatal("写盘成功后设置未生效")
 	}
 }
 

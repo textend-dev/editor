@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/locales"
 )
@@ -24,8 +25,15 @@ type settingsPage struct {
 	host                    *extensionHost
 	groups                  func() []settingGroup
 	current                 func() settings.Config
+	draft                   func(*extensionSettings) settingsDraft
 	commit                  func(*extensionSettings, []settings.Change)
 	confirm                 func(string) bool
+}
+
+// settingsDraft 同一版本的配置只解析一次，光标或选区变化不影响正文。
+type settingsDraft struct {
+	buffer  *editor.Buffer
+	version uint64
 }
 
 // settingsEdit 在已打开的 JSON 等待写盘时保留控件输入，实际配置仍以保存结果为准。
@@ -71,6 +79,19 @@ func (app *App) newSettingsPage() *settingsPage {
 	}
 	page.commit = func(config *extensionSettings, changes []settings.Change) {
 		app.commitSettings(page, config, changes)
+	}
+	page.draft = func(config *extensionSettings) settingsDraft {
+		app.window.revision.Get()
+		doc := app.session.byStoredPath(config.target)
+
+		if doc != nil {
+			version := doc.Editor.Version()
+
+			if doc.IsDirty() || slices.ContainsFunc(page.pending.Get(), func(edit settingsEdit) bool { return edit.config == config }) {
+				return settingsDraft{doc.Editor.Buffer, version}
+			}
+		}
+		return settingsDraft{}
 	}
 	return page
 }
@@ -220,6 +241,12 @@ func (page *settingsPage) visibleGroups(isExtensions bool, query string) []setti
 func (page *settingsPage) currentValue(group settingGroup, row settingRow) any {
 	path := row.path
 
+	if row.field.Type == settings.Array {
+		if items := settingValue(group.arrays(), path); items != nil {
+			return items
+		}
+		return group.config.value(path)
+	}
 	for _, edit := range slices.Backward(page.pending.Get()) {
 		if edit.config != group.config {
 			continue

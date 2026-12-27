@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -21,8 +22,24 @@ func (page *settingsPage) watchTarget(path string, anchor, focus ui.Element) {
 	})
 }
 
+// invalidArray 草稿尚未写完时保留已保存的显示值，禁止把它作为整项写回。
+func (group settingGroup) invalidArray(row settingRow) bool {
+	return row.field.Type == settings.Array && settingValue(group.arrays(), row.path) == nil
+}
+
 // renderGroup 恢复范围只取当前分组声明的叶子，搜索时不提供整组恢复。
 func (page *settingsPage) renderGroup(group settingGroup, width func() float32, isUnfiltered bool) {
+	// 数组按整项提交。表格和浮层必须用与写入目标相同的正文，不能从旧的配置补回其他行。
+	if slices.ContainsFunc(group.rows, func(row settingRow) bool { return row.field.Type == settings.Array }) {
+		config := group.config
+		draft := ui.NewMemo(func() settingsDraft { return page.draft(config) })
+		group.arrays = ui.NewMemoFunc(func() map[string]any {
+			if buffer := draft.Get().buffer; buffer != nil {
+				return settings.DraftValues([]byte(buffer.String()), config.fields)
+			}
+			return config.values.Get()
+		}, nil).Get
+	}
 	container := ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(16, 0, 12, 0))
 	container.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(20), style.Align(style.Center), style.Gap(8), style.MarginBottom(6)).Children(func() {
@@ -49,7 +66,9 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 					}
 					return false
 				}, func() {
-					ui.Text(locales.DialogRestoreDefaults).Focusable().OnClick(func() {
+					ui.Text(locales.DialogRestoreDefaults).Focusable().Disabled(func() bool {
+						return slices.ContainsFunc(group.rows, group.invalidArray)
+					}).OnClick(func() {
 						if !page.confirm(group.title) {
 							return
 						}
@@ -95,10 +114,14 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 	if group.config == nil && field.Key == "fontFamily" {
 		placeholder = func() string { return "System Monospace" }
 	}
+	isTable := field.Items != nil && field.Items.Type == settings.Object
 	isCheck := field.Type == settings.Boolean
 	hover := ui.NewSignal(false)
 	line := ui.Row().OnHover(hover.Set).Style(style.Width(style.Fill), style.Padding(4, 0, 4, settingsInset), style.MinHeight(36), style.NoShrink(true))
 
+	if field.Type == settings.Array {
+		line.Disabled(func() bool { return group.invalidArray(row) })
+	}
 	stack := func() bool { return !isCheck && width() < 440 }
 	var control ui.Element
 	label := func() {
@@ -107,7 +130,16 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 		box.Children(func() {
 			ui.Show(func() bool { return !field.IsDefault(value()) }, func() {
 				name := func() string {
-					defaultText := field.valueLabel(field.Default, placeholder())
+					var defaultText string
+
+					switch {
+					case isTable:
+						defaultText = locales.SettingsDefault()
+					case field.Type == settings.Array:
+						defaultText = field.arrayPreview(field.Default.([]any))
+					default:
+						defaultText = field.valueLabel(field.Default, placeholder())
+					}
 					return locales.SettingsRestore(field.title(), defaultText)
 				}
 				ui.Box().Label(name).Tooltip(name).Focusable().OnClick(func() { commit(field.Default) }).Style(
@@ -123,19 +155,27 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 			})
 			title := ui.Text(field.title).Style(style.FontSize(14), style.LineHeight(20.0/14))
 
-			title.OnClick(func() {
-				control.Focus()
+			if !isTable {
+				title.OnClick(func() {
+					control.Focus()
 
-				if isCheck {
-					commit(!value().(bool))
-				}
-			}).Style(style.Cursor(style.CursorPointer))
+					if isCheck {
+						commit(!value().(bool))
+					}
+				}).Style(style.Cursor(style.CursorPointer))
+			}
 			if field.Description != "" {
 				ui.Text(field.description).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(12), style.LineHeight(1.5))
 			}
 		})
 	}
 
+	if isTable {
+		line.Style(style.PaddingLeft(0)).Children(func() {
+			settingsTable(field, value, commit, func() float32 { return width() - 2*settingsInset }, label)
+		})
+		return line
+	}
 	line.Style(style.Gap(16), style.Align(style.Center),
 		style.When(stack, style.Direction(style.Vertical), style.Gap(6), style.Align(style.Start))).Children(func() {
 		label()
