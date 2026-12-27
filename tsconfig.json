@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true
   },
-  "include": ["scripts"]
+  "include": ["scripts", "packages/*/tests"]
 }

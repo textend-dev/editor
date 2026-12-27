@@ -3,7 +3,7 @@
   "type": "module",
   "workspaces": ["packages/*", "extensions/*"],
   "scripts": {
-    "typecheck": "tsc -p . && bun run --workspaces typecheck"
+    "typecheck": "bun run --workspaces typecheck && tsc -p ."
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"

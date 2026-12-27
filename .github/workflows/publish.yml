@@ -17,6 +17,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - run: bun ci
+      - run: bun test
       - run: |
           archive=$(bun scripts/pack.ts "$GITHUB_REF_NAME")
           npm publish "$archive" --access public
