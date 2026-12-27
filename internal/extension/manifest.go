@@ -44,7 +44,7 @@ func validPackageName(name string) bool {
 	return len(name) <= 214 && packageNamePattern.MatchString(name)
 }
 
-// ReadManifest 读取并校验本地清单。已登记的扩展在入口暂时缺失时仍有名称、ID 和设置目录。
+// ReadManifest 读取并校验本地清单。入口文件暂时缺失时仍可恢复已登记扩展的名称和 ID。
 func ReadManifest(root fs.FS, source Source) (Manifest, error) {
 	data, err := fs.ReadFile(root, "package.json")
 

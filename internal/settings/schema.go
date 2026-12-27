@@ -28,9 +28,9 @@ type schema struct {
 
 type properties []Field
 
-// ReadSchema 从扩展入口所在目录读取可选的设置声明。
-func ReadSchema(dir fs.FS) ([]Field, error) {
-	data, err := fs.ReadFile(dir, "schema.json")
+// ReadSchema 从扩展根目录读取可选的设置声明。
+func ReadSchema(root fs.FS) ([]Field, error) {
+	data, err := fs.ReadFile(root, "schema.json")
 
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

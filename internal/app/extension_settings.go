@@ -3,10 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"log"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -114,13 +112,8 @@ func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDef
 		return fmt.Errorf("%s: %w", pkg.PackageName, err)
 	}
 	defer root.Close()
-	// 入口路径使用包内的斜杠分隔符，设置和私有译文共用入口所在目录。
-	dir, err := fs.Sub(root.FS(), path.Dir(pkg.Entry))
-
-	if err != nil {
-		return fmt.Errorf("%s: %w", pkg.PackageName, err)
-	}
-	fields, err := settings.ReadSchema(dir)
+	files := root.FS()
+	fields, err := settings.ReadSchema(files)
 
 	if err != nil {
 		return fmt.Errorf("%s: %w", pkg.PackageName, err)
@@ -128,7 +121,7 @@ func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDef
 	if len(fields) == 0 {
 		return nil
 	}
-	catalog, err := extension.ReadPrivateCatalog(dir)
+	catalog, err := extension.ReadPrivateCatalog(files)
 
 	if err != nil {
 		log.Printf("textend: %s: %v", pkg.PackageName, err)

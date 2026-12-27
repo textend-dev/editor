@@ -370,8 +370,8 @@ func TestSettingValueLanguage(t *testing.T) {
 	}
 }
 
-// TestExtensionSettingsIgnoreParent 入口旁缺少声明或私有译文时不向包根目录查找。
-func TestExtensionSettingsIgnoreParent(t *testing.T) {
+// TestExtensionSettingsRoot 设置声明和私有译文只从包根目录读取。
+func TestExtensionSettingsRoot(t *testing.T) {
 	app, _ := newTestApp(t)
 	app.initExtensions(t.TempDir())
 	host := app.extensions
@@ -381,26 +381,24 @@ func TestExtensionSettingsIgnoreParent(t *testing.T) {
 		Manifest:  extension.Manifest{PackageName: "textend-extension-example", ID: "example", Entry: "src/index.ts"},
 	}
 
-	for _, dir := range []string{"src", "i18n"} {
-		if err := os.Mkdir(filepath.Join(pkg.Directory, dir), 0o700); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(filepath.Join(pkg.Directory, "src", "i18n"), 0o700); err != nil {
+		t.Fatal(err)
 	}
 	const schema = `{"type":"object","properties":{"size":{"type":"integer","title":"t:size","default":5}}}`
 	writeExtensionFile(t, pkg.Directory, pkg.Entry, "export {}")
-	writeExtensionFile(t, pkg.Directory, "schema.json", schema)
-	writeExtensionFile(t, pkg.Directory, "i18n/en.json", `{"size":"Size"}`)
+	writeExtensionFile(t, pkg.Directory, "src/schema.json", schema)
+	writeExtensionFile(t, pkg.Directory, "src/i18n/en.json", `{"size":"Size"}`)
 
 	if err := host.refreshSettings(pkg, false); err != nil || host.settings[pkg.PackageName] != nil {
-		t.Fatalf("不应加载包根目录的声明：%v", err)
+		t.Fatalf("根目录缺少 schema.json 时不应加载设置：%v", err)
 	}
-	writeExtensionFile(t, pkg.Directory, "src/schema.json", schema)
+	writeExtensionFile(t, pkg.Directory, "schema.json", schema)
 
 	if err := host.refreshSettings(pkg, false); err != nil {
 		t.Fatal(err)
 	}
 	if config := host.settings[pkg.PackageName]; config == nil || config.text("t:size") != "size" {
-		t.Fatal("入口目录缺少译文时应显示键名")
+		t.Fatal("根目录缺少私有译文时应显示键名")
 	}
 }
 

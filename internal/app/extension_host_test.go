@@ -61,16 +61,18 @@ func TestExtensionLifecycle(t *testing.T) {
 	if app.extensions.isBusy.Peek() || len(statuses) != 1 || statuses[0].Selected().PackageName != name || !statuses[0].IsEnabled || !statuses[0].IsActive || statuses[0].HasLoadError {
 		t.Fatalf("after closing the window: %+v", statuses)
 	}
-	// 保留包根目录的旧声明，重载后只读取新入口旁的声明和译文。
+	// 入口移到子目录后，重载仍读取包根目录中更新的声明和译文。
 	dir := filepath.Join(development, "lib", "background")
 
-	if err := os.MkdirAll(filepath.Join(dir, "i18n"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, folder := range []string{dir, filepath.Join(development, "i18n")} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	writeExtensionFile(t, development, "package.json", `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":{".":"./lib/background/start.ts"}}`)
 	writeExtensionFile(t, dir, "start.ts", "export {}")
-	writeExtensionFile(t, dir, "schema.json", `{"type":"object","properties":{"blame":{"type":"boolean","title":"t:blame","default":true}}}`)
-	writeExtensionFile(t, dir, "i18n/en.json", `{"blame":"Show blame"}`)
+	writeExtensionFile(t, development, "schema.json", `{"type":"object","properties":{"blame":{"type":"boolean","title":"t:blame","default":true}}}`)
+	writeExtensionFile(t, development, "i18n/en.json", `{"blame":"Show blame"}`)
 	app.extensions.run(name, reloadExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return name, loader.Reload(ctx, name)
 	}, func(err error) {
@@ -82,7 +84,7 @@ func TestExtensionLifecycle(t *testing.T) {
 	statuses = app.extensions.statuses.Peek()
 
 	if config := app.extensions.settings[name]; config == nil || config.text(config.fields[0].Title) != "Show blame" {
-		t.Fatal("重载后未使用新入口所在目录的设置和私有翻译")
+		t.Fatal("重载后未读取包根目录中更新的设置和私有译文")
 	}
 	app.extensions.stop()
 	path := filepath.Join(dataDir, "config", "extensions", "git.json")

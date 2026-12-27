@@ -17,14 +17,16 @@ func TestExtensionSettingsLocale(t *testing.T) {
 	const name = "textend-extension-minimap"
 	dir := filepath.Join(root, "extensions", name)
 
-	if err := os.MkdirAll(filepath.Join(dir, "src", "i18n"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, sub := range []string{"src", "i18n"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	for file, contents := range map[string]string{
 		"src/index.ts": "throw new Error('never run')",
 		"package.json": `{"name":"textend-extension-minimap","version":"1.0.0","textend":{"id":"minimap","name":"Minimap"},"exports":"./src/index.ts"}`,
-		"src/schema.json": `{"type":"object","properties":{
+		"schema.json": `{"type":"object","properties":{
 			"view":{"type":"object","title":"t:appearance","properties":{
 				"size":{"type":"integer","title":"t:width","description":"t:hint","x-prefix":"t:limit","x-suffix":"t:unit","default":80}
 			}},
@@ -37,12 +39,10 @@ func TestExtensionSettingsLocale(t *testing.T) {
 				}}
 			}
 		}}`,
-		"src/i18n/en.json": `{"appearance":"Appearance","width":"Width","hint":"Width in pixels","limit":"Max","unit":"px","left":"Left","right":"Right","pattern":"Pattern"}`,
-		"src/i18n/zh.json": `{"appearance":"外观","width":"宽度","hint":"按像素设置宽度","unit":"像素","left":"左侧","right":"右侧","pattern":"匹配规则"}`,
+		"i18n/en.json": `{"appearance":"Appearance","width":"Width","hint":"Width in pixels","limit":"Max","unit":"px","left":"Left","right":"Right","pattern":"Pattern"}`,
+		"i18n/zh.json": `{"appearance":"外观","width":"宽度","hint":"按像素设置宽度","unit":"像素","left":"左侧","right":"右侧","pattern":"匹配规则"}`,
 	} {
-		if err := os.WriteFile(filepath.Join(dir, file), []byte(contents), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeExtensionFile(t, dir, file, contents)
 	}
 	app.initExtensions(root)
 	t.Cleanup(app.extensions.stop)

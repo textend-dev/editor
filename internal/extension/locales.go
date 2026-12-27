@@ -90,9 +90,9 @@ func (loader *Loader) registerLocale(root *os.Root, pending *resources, tag, nam
 	return nil
 }
 
-// ReadPrivateCatalog 在入口目录关闭前保存私有译文快照，供 MyGo 按需读取。
-func ReadPrivateCatalog(dir fs.FS) (*i18n.Catalog, error) {
-	files, err := fs.ReadDir(dir, "i18n")
+// ReadPrivateCatalog 在扩展根目录关闭前保存私有译文快照，供 MyGo 按需读取。
+func ReadPrivateCatalog(root fs.FS) (*i18n.Catalog, error) {
+	files, err := fs.ReadDir(root, "i18n")
 
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -107,7 +107,7 @@ func ReadPrivateCatalog(dir fs.FS) (*i18n.Catalog, error) {
 			continue
 		}
 		name := "i18n/" + file.Name()
-		data, err := fs.ReadFile(dir, name)
+		data, err := fs.ReadFile(root, name)
 
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)

@@ -9,7 +9,7 @@ import (
 	"testing/fstest"
 )
 
-// testSchema 从模拟的入口目录读取设置声明。
+// testSchema 从模拟的扩展根目录读取设置声明。
 func testSchema(t *testing.T, source string) []Field {
 	t.Helper()
 	fields, err := ReadSchema(fstest.MapFS{"schema.json": {Data: []byte(source)}})
