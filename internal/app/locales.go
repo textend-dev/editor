@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,6 +20,51 @@ import (
 type localePacks struct {
 	catalog *i18n.Catalog
 	tags    map[string][]string
+}
+
+type localeFiles struct {
+	fs.FS
+	catalog *i18n.Catalog
+}
+
+// ReadFile 在 MyGo 首次读取该语言时转换键名，保留原始值供它逐条解析和回退。
+func (files localeFiles) ReadFile(name string) ([]byte, error) {
+	data, err := fs.ReadFile(files.FS, name)
+
+	if err != nil {
+		return nil, err
+	}
+	var messages map[string]jsontext.Value
+
+	if err := json.Unmarshal(data, &messages); err != nil {
+		return nil, err
+	}
+	mapped := make(map[string]jsontext.Value, len(messages))
+
+	for key, value := range messages {
+		if _, _, ok := files.catalog.Message(files.catalog.Source(), key); ok {
+			mapped[key] = value
+		} else if native := nativeMessageKey(key); native != "" {
+			mapped[native] = value
+		}
+	}
+	return json.Marshal(mapped)
+}
+
+// MyGo 的应用菜单键自带 menu 前缀，其他控件的键不含 Textend 的模块名。
+func nativeMessageKey(key string) string {
+	for _, module := range []string{"menu", "editor", "findBar", "text", "fileDialog", "split"} {
+		suffix, ok := strings.CutPrefix(key, module)
+
+		if !ok || suffix == "" || suffix[0] < 'A' || suffix[0] > 'Z' {
+			continue
+		}
+		if module == "menu" {
+			return "mygo." + key
+		}
+		return "mygo." + strings.ToLower(suffix[:1]) + suffix[1:]
+	}
+	return ""
 }
 
 // load 只恢复首屏使用的语言。其余语言等各自的入口主动注册。
@@ -100,7 +147,7 @@ func (packs *localePacks) replace(packageName string, languages fs.FS, previous 
 		}
 		tags[index] = tag
 	}
-	if err := packs.catalog.Set(languages); err != nil {
+	if err := packs.catalog.Set(localeFiles{languages, packs.catalog}); err != nil {
 		return previous, err
 	}
 	packs.tags[packageName] = tags

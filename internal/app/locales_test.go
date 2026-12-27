@@ -183,16 +183,15 @@ func installChinesePack(t *testing.T) {
 	if err := loader.Enable(t.Context(), name); err != nil {
 		t.Fatal(err)
 	}
-	status, _ := loader.Status(name)
+	var packs localePacks
 
-	if err := locales.Catalog.Set(status.DisplayLanguages()); err != nil {
+	if err := packs.load(locales.Catalog, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := locales.Catalog.Remove("zh"); err != nil {
-			t.Error(err)
-		}
-	})
+	if err := packs.refreshAll(loader.Statuses()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(packs.close)
 }
 
 // newDisplayCatalog 使用与应用相同的内置英语，独立验证每次加载的结果。
@@ -251,6 +250,15 @@ func TestLanguagePackRestart(t *testing.T) {
 	if status, ok := loader.Status(packageName); !ok || !status.IsEnabled || status.IsActive ||
 		startupLocale(catalog, "zh") != "zh" || catalog.Format("zh", "menuSave", nil) != "保存" {
 		t.Fatalf("执行入口前未恢复中文：%+v, %v", status, catalog.Languages())
+	}
+	for key, want := range map[string]string{
+		"editorLabel": "Textend 编辑器", "mygo.fold": "折叠", "mygo.find": "查找",
+		"mygo.menuEdit": "编辑", "mygo.copy": "复制", "mygo.divider": "分隔条",
+		"dialogOk": "确定", "mygo.ok": "好",
+	} {
+		if got := catalog.Format("zh", key, nil); got != want {
+			t.Errorf("首屏 %s = %q，期望 %q", key, got, want)
+		}
 	}
 	if err := loader.LoadEnabled(t.Context()); err != nil {
 		t.Fatal(err)
@@ -382,15 +390,51 @@ func TestPartialDisplayLanguages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		status, _ := loader.Status(name)
+	}
+	var packs localePacks
 
-		if err := catalog.Set(status.DisplayLanguages()); err != nil {
-			t.Fatal(err)
-		}
+	if err := packs.load(catalog, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := packs.refreshAll(loader.Statuses()); err != nil {
+		t.Fatal(err)
 	}
 	if !slices.Equal(catalog.Languages(), []string{"en", "zh"}) ||
 		catalog.Format("zh", "menuSave", nil) != "保存" || catalog.Format("zh", "menuFile", nil) != "File" {
 		t.Fatalf("partial language pack: %v", catalog.Languages())
+	}
+}
+
+// TestLocaleKeys 同名操作按界面语境区分。语言包不能直接覆盖框架内部键。
+func TestLocaleKeys(t *testing.T) {
+	catalog := newDisplayCatalog(t)
+	var packs localePacks
+	files := fstest.MapFS{
+		"zh.json": {Data: []byte(`{
+			"menuCopy": "复制菜单项", "textCopy": "复制文本",
+			"tabClose": "关闭标签页", "findBarClose": "关闭查找栏",
+			"menuFile": "文件", "menuSave": 123, "mygo.paste": "粘贴"
+		}`)},
+	}
+
+	if err := packs.load(catalog, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := packs.refresh("example", files); err != nil {
+		t.Fatal(err)
+	}
+
+	for key, want := range map[string]string{
+		"mygo.menuCopy": "复制菜单项", "mygo.copy": "复制文本",
+		"tabClose": "关闭标签页", "mygo.close": "关闭查找栏",
+		"menuFile": "文件", "menuSave": "Save",
+	} {
+		if got := catalog.Format("zh", key, nil); got != want {
+			t.Errorf("%s = %q，期望 %q", key, got, want)
+		}
+	}
+	if _, _, ok := catalog.Message("zh", "mygo.paste"); ok {
+		t.Error("语言包直接覆盖了框架键")
 	}
 }
 
@@ -520,7 +564,7 @@ func TestLanguagePackReload(t *testing.T) {
 		tester.Key(0, ui.KeyEscape)
 	}
 	if err := packs.refresh("chinese", fstest.MapFS{
-		"zh.json": {Data: []byte(`{"menuSave":"保存","mygo.find":"查找"}`)},
+		"zh.json": {Data: []byte(`{"menuSave":"保存","findBarFind":"查找"}`)},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -528,7 +572,7 @@ func TestLanguagePackReload(t *testing.T) {
 	check("保存", "查找")
 
 	if err := packs.refresh("chinese", fstest.MapFS{
-		"zh.json": {Data: []byte(`{"menuSave":"保存文件","mygo.find":"查找文本"}`)},
+		"zh.json": {Data: []byte(`{"menuSave":"保存文件","findBarFind":"查找文本"}`)},
 	}); err != nil {
 		t.Fatal(err)
 	}
