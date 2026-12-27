@@ -75,7 +75,6 @@ func (session *session) tabFor(doc *text.Document) *tab {
 
 func (session *session) contains(doc *text.Document) bool { return session.tabFor(doc) != nil }
 
-// byPath 按路径查找，解析后的路径直接交给 byTarget。
 func (session *session) byPath(path string) *text.Document {
 	target, _ := fileio.ResolveTarget(path)
 	return session.byTarget(target)

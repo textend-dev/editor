@@ -345,7 +345,6 @@ func TestSaveAsCanReplaceLockedOriginal(t *testing.T) {
 					}
 				}
 			}
-			// 模拟用户在系统另存窗口确认替换原文件。
 			dialogs.fileReadChoice = fileReadSaveAs
 			dialogs.savePath = originalPath
 			app.window.hasFocus = func() bool { return true }

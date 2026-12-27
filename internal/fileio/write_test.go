@@ -17,37 +17,45 @@ func TestWriteBytesPreservesSpecialFiles(t *testing.T) {
 	}
 	directory := t.TempDir()
 	pipe := filepath.Join(directory, "pipe")
+
 	if err := exec.Command("mkfifo", pipe).Run(); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(directory, "link")
+
 	if err := os.Symlink(link, link); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{pipe, link} {
-		for _, write := range []func(string, []byte) error{WriteBytes, WriteNewFileBytes} {
-			if err := write(path, []byte("draft")); !errors.Is(err, ErrNotRegularFile) {
-				t.Fatalf("writing %q: %v, want ErrNotRegularFile", path, err)
-			}
+		if err := WriteBytes(path, []byte("draft")); !errors.Is(err, ErrNotRegularFile) {
+			t.Fatalf("writing %q: %v, want ErrNotRegularFile", path, err)
+		}
+		if _, err := Save(path, []byte("draft"), true, nil); !errors.Is(err, ErrNotRegularFile) {
+			t.Fatalf("saving %q: %v, want ErrNotRegularFile", path, err)
 		}
 	}
 }
 
+// TestNewFileWritesUseSystemPermissions 验证新文件和不可读目标的另存都遵循进程 umask。
 func TestNewFileWritesUseSystemPermissions(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("checks Unix file creation permissions")
 	}
 	const childVariable = "TEXTEND_TEST_NEW_FILE_PERMISSIONS"
+
 	if os.Getenv(childVariable) != "1" {
 		executable, err := os.Executable()
+
 		if err != nil {
 			t.Fatal(err)
 		}
 		pattern := "^" + t.Name() + "$"
+
 		for _, mask := range []string{"077", "002"} {
 			t.Run(mask, func(t *testing.T) {
 				command := exec.Command("sh", "-c", `umask "$1" && exec "$2" -test.run "$3"`, "permissions-test", mask, executable, pattern)
 				command.Env = append(os.Environ(), childVariable+"=1")
+
 				if output, err := command.CombinedOutput(); err != nil {
 					t.Fatalf("file creation under umask %s: %v\n%s", mask, err, output)
 				}
@@ -58,26 +66,45 @@ func TestNewFileWritesUseSystemPermissions(t *testing.T) {
 
 	directory := t.TempDir()
 	reference := filepath.Join(directory, "reference.txt")
+
 	if err := os.WriteFile(reference, nil, 0o666); err != nil {
 		t.Fatal(err)
 	}
 	referenceInfo, err := os.Stat(reference)
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	newPath := filepath.Join(directory, "new.txt")
-	if err := WriteBytes(newPath, []byte("new")); err != nil {
+	configPath := filepath.Join(directory, "settings.json")
+
+	if err := WriteBytes(configPath, []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := Save(newPath, []byte("new"), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{newPath, configPath}
 	replacementPath := filepath.Join(directory, "replacement.txt")
+
 	if err := os.WriteFile(replacementPath, []byte("old"), 0o200); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteNewFileBytes(replacementPath, []byte("replacement")); err != nil {
+	expected, err := CheckAccess(replacementPath)
+
+	// 特权账号可能仍能读取 0200 的文件，此时只验证新建权限。
+	if errors.Is(err, os.ErrPermission) {
+		if _, err := Save(replacementPath, []byte("replacement"), true, expected); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, replacementPath)
+	} else if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{newPath, replacementPath} {
+
+	for _, path := range paths {
 		info, err := os.Stat(path)
+
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,9 +114,11 @@ func TestNewFileWritesUseSystemPermissions(t *testing.T) {
 	}
 }
 
+// TestWritePreservesTargetUntilCommit 验证应用数据写入失败不替换旧文件。
 func TestWritePreservesTargetUntilCommit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "notes.txt")
+
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +147,7 @@ func TestWritePreservesTargetUntilCommit(t *testing.T) {
 		t.Fatalf("target after WriteBytes = %q, %v", data, err)
 	}
 	info, err := os.Stat(path)
+
 	if err != nil {
 		t.Fatal(err)
 	}
