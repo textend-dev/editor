@@ -182,7 +182,7 @@
   "tabCloseAll": "Close All",
   "tabCloseBelow": "Close Below",
   "tabCloseOthers": "Close Others",
-  "tabReadOnly": "Read-only · Permission denied",
+  "tabReadOnly": "You don't have permission to edit this file.",
   "tabRemoveFromSplit": "Remove from Split",
   "tabUnsplit": "Unsplit",
   "updateAvailable": "Textend {version} is available.",

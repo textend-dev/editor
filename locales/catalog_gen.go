@@ -2228,13 +2228,13 @@ func (msgs Messages) TabCloseOthers() string {
 	return Catalog.Format(msgs.locale, "tabCloseOthers", nil)
 }
 
-// TabReadOnly says "Read-only · Permission denied"
+// TabReadOnly says "You don't have permission to edit this file."
 // in the language the app shows.
 func TabReadOnly() string {
 	return Catalog.Say("tabReadOnly", nil)
 }
 
-// TabReadOnly says "Read-only · Permission denied"
+// TabReadOnly says "You don't have permission to edit this file."
 // in the language of msgs.
 func (msgs Messages) TabReadOnly() string {
 	return Catalog.Format(msgs.locale, "tabReadOnly", nil)
