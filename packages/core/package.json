@@ -9,13 +9,13 @@
     "directory": "packages/core"
   },
   "type": "module",
-  "types": "./index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./index.d.ts"
+      "types": "./dist/index.d.ts"
     }
   },
-  "files": ["index.d.ts"],
+  "files": ["dist"],
   "scripts": {
     "typecheck": "tsc -p ."
   },

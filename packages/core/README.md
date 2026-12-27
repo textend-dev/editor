@@ -45,7 +45,7 @@ All four functions return `void`. Textend applies the definitions together once 
 
 ## Build the SDK locally
 
-Run these commands from the editor repository root. The script matches the package name and version in `packages/core/package.json`, generates `index.d.ts`, and checks the public API before packing the SDK. You don’t need to create a Git tag for a local build.
+Run these commands from the editor repository root. The script matches the package name and version in `packages/core/package.json`, generates `packages/core/dist/index.d.ts`, and checks the public API before packing the SDK. You don’t need to create a Git tag for a local build.
 
 ```sh
 bun ci
