@@ -12,7 +12,7 @@
     },
     "extensions/locale-zh": {
       "name": "@textend/extension-locale-zh",
-      "version": "1.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@textend/core": "^0.1.0",
       },

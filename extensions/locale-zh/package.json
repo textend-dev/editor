@@ -1,9 +1,11 @@
 {
   "name": "@textend/extension-locale-zh",
-  "version": "1.0.0",
+  "version": "0.1.0",
+  "description": "为 Textend 提供中文界面。",
   "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
   "type": "module",
-  "keywords": ["textend-extension"],
+  "keywords": ["textend-extension", "locale", "zh", "chinese", "中文"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/textend-dev/editor.git",
