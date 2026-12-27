@@ -30,14 +30,12 @@ func TestPaletteThemeSwitchAndDirtySettingsSync(t *testing.T) {
 	tester.Frame()
 	commandText := func() string {
 		t.Helper()
+		query, ok := tester.AccessNamed("Command palette query")
 
-		for _, node := range tester.Access().Nodes {
-			if node.Label == "Command palette query" {
-				return node.Value
-			}
+		if !ok {
+			t.Fatal("command palette input was not found")
 		}
-		t.Fatal("command palette input was not found")
-		return ""
+		return query.Value
 	}
 
 	// 从命令列表末尾进入主题选择，再用鼠标提交。
