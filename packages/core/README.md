@@ -29,12 +29,12 @@ Include the SDK in your extension’s `tsconfig.json` so TypeScript recognizes `
 
 ## Define extension features
 
-Call the functions you need at the top level of your extension’s `.ts` entry or a module it imports. Resource paths resolve relative to the module that calls `import.meta.resolve()`.
+Call the functions you need at the top level of your extension’s `.ts` entry or a module it imports. Resource paths resolve relative to the module that calls `import.meta.resolve()`. For example, `src/index.ts` can load a translation from `locales/zh.json` at the package root.
 
 ```ts
 import { defineLocale } from '@textend/core';
 
-defineLocale({ id: 'zh', src: import.meta.resolve('./locales/zh.json') });
+defineLocale({ id: 'zh', src: import.meta.resolve('../locales/zh.json') });
 ```
 
 See the [Chinese language pack](https://github.com/textend-dev/editor/tree/develop/extensions/locale-zh) for a complete example with a manifest, entry file and translations.
