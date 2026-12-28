@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.cache/tsc"
+  },
+  "include": ["scripts", "packages/*/tests/*.test.ts", "extensions/*/tests/*.test.ts", "mygo.json", "package.json"]
+}

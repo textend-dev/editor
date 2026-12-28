@@ -5,7 +5,10 @@
     "moduleDetection": "force",
     "module": "Preserve",
     "moduleResolution": "bundler",
-    "types": ["bun"],
+    "paths": {
+      "@textend/core": ["./packages/core/index.ts"]
+    },
+    "types": [],
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
@@ -13,5 +16,6 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true
   },
-  "include": ["scripts", "packages/*/tests"]
+  "include": ["packages/core/index.ts", "packages/*/tests/*.test-d.ts", "extensions/*/src"],
+  "references": [{ "path": "./tsconfig.dev.json" }]
 }

@@ -17,7 +17,7 @@
   },
   "files": ["dist"],
   "scripts": {
-    "typecheck": "tsc -p ."
+    "prepack": "tsc --ignoreConfig index.ts --lib ESNext -d --emitDeclarationOnly --noEmitOnError --outDir dist"
   },
   "peerDependencies": {
     "typescript": "^7.0.2"
