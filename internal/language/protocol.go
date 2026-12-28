@@ -64,7 +64,7 @@ func (query request) call(ctx context.Context, method string, params, result any
 	id, err := conn.Call(ctx, method, params, result)
 
 	if number, ok := id.Number(); ctx.Err() != nil && ok {
-		_ = conn.Notify(context.WithoutCancel(ctx), "$/cancelRequest", map[string]int64{"id": number})
+		_ = conn.Notify(query.source.ctx, "$/cancelRequest", map[string]int64{"id": number})
 	}
 	return err
 }

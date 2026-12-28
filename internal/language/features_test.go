@@ -3,6 +3,7 @@ package language
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -56,9 +57,9 @@ func featureRequest(t *testing.T, method, params, result string) request {
 	}
 }
 
-// TestStopDuringQuery 进程停止时，不等服务器回复就能继续查询下一台。
-func TestStopDuringQuery(t *testing.T) {
-	left, right := jsonrpc2.NewChannelStreamPair(1)
+// TestQueryCancellation 取消单个请求要通知仍在运行的服务器，停止进程时只结束本地等待。
+func TestQueryCancellation(t *testing.T) {
+	left, right := jsonrpc2.NewChannelStreamPair(2)
 	client := jsonrpc2.NewConn(left)
 	client.Go(t.Context(), nil)
 	defer client.Close()
@@ -68,15 +69,40 @@ func TestStopDuringQuery(t *testing.T) {
 	query := request{source: &process{ctx: server, conn: client}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- query.call(ctx, "textDocument/hover", nil, nil) }()
+	read := func() jsonrpc2.RequestMessage {
+		t.Helper()
+		msg, _, err := right.Read(ctx)
 
-	if _, _, err := right.Read(ctx); err != nil {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return msg.(jsonrpc2.RequestMessage)
+	}
+	cancelInFlight := func(requestCtx context.Context, cancel context.CancelFunc) int64 {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- query.call(requestCtx, "textDocument/hover", nil, nil) }()
+		id, _ := read().(*jsonrpc2.Call).ID().Number()
+		cancel()
+
+		if err := <-done; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			t.Fatalf("请求返回 %v，文档请求状态 %v", err, ctx.Err())
+		}
+		return id
+	}
+	hover, dismiss := context.WithCancel(ctx)
+	id := cancelInFlight(hover, dismiss)
+
+	if msg := read(); msg.Method() != "$/cancelRequest" || string(msg.Params()) != fmt.Sprintf(`{"id":%d}`, id) {
+		t.Fatalf("悬浮提示取消通知错误：%s %s", msg.Method(), msg.Params())
+	}
+	cancelInFlight(ctx, stop)
+
+	if err := client.Notify(ctx, "exit", nil); err != nil {
 		t.Fatal(err)
 	}
-	stop()
-	if err := <-done; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
-		t.Fatalf("请求返回 %v，文档请求状态 %v", err, ctx.Err())
+	if method := read().Method(); method != "exit" {
+		t.Fatalf("进程停止时仍发送了 %s", method)
 	}
 }
 
