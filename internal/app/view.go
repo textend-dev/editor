@@ -80,6 +80,7 @@ func (app *App) mountPane(root pane) ui.Size {
 
 // mount 复用文档的编辑器状态和撤销历史。
 func (page *textPage) mount() ui.Element {
+	page.binding.ResumeDiagnostics()
 	return editor.View(page.doc.Editor).Label(locales.EditorLabel)
 }
 

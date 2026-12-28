@@ -50,6 +50,12 @@ func TestServerProcess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if response, ok := message.(*jsonrpc2.Response); ok {
+			if response.Err() != nil {
+				t.Fatal(response.Err())
+			}
+			continue
+		}
 		request := message.(jsonrpc2.RequestMessage)
 		data, err := json.Marshal(event{os.Getpid(), request.Method(), jsontext.Value(request.Params())})
 
@@ -66,6 +72,10 @@ func TestServerProcess(t *testing.T) {
 			}
 		case "exit":
 			os.Exit(0)
+		case "textDocument/didSave":
+			if mode == "pull" {
+				write(jsonrpc2.NewCall(jsonrpc2.NewNumberID(1), "workspace/diagnostic/refresh", nil))
+			}
 		case "textDocument/didOpen":
 			switch mode {
 			case "crash":
@@ -81,6 +91,10 @@ func TestServerProcess(t *testing.T) {
 			}
 		}
 		if call, ok := message.(*jsonrpc2.Call); ok {
+			if request.Method() == "textDocument/diagnostic" {
+				write(diagnosticResponse(t, call))
+				continue
+			}
 			result, err := serverResponse(mode, request.Method())
 			write(jsonrpc2.NewResponse(call.ID(), []byte(result), err))
 		}
@@ -91,6 +105,10 @@ func TestServerProcess(t *testing.T) {
 func serverResponse(mode, method string) (string, error) {
 	switch method {
 	case "initialize":
+		if mode == "pull" || mode == "lint" {
+			return fmt.Sprintf(`{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},
+				"diagnosticProvider":{"identifier":"test","interFileDependencies":%t,"workspaceDiagnostics":false}}}`, mode == "pull"), nil
+		}
 		if mode == "outline" {
 			return `{"capabilities":{"textDocumentSync":{"openClose":true,"change":2,"save":{"includeText":true}},
 				"documentFormattingProvider":true,
@@ -365,7 +383,18 @@ func TestWorkspaceFolders(t *testing.T) {
 				}
 				var params struct {
 					Capabilities struct {
-						Workspace map[string]bool `json:"workspace"`
+						Workspace struct {
+							Folders     bool `json:"workspaceFolders"`
+							Diagnostics struct {
+								Refresh bool `json:"refreshSupport"`
+							} `json:"diagnostics"`
+						} `json:"workspace"`
+						TextDocument struct {
+							Diagnostic *struct{} `json:"diagnostic"`
+							Publish    struct {
+								Version bool `json:"versionSupport"`
+							} `json:"publishDiagnostics"`
+						} `json:"textDocument"`
 					} `json:"capabilities"`
 					Folders []map[string]string `json:"workspaceFolders"`
 				}
@@ -373,7 +402,12 @@ func TestWorkspaceFolders(t *testing.T) {
 				if err := json.Unmarshal(request.Params(), &params); err != nil {
 					return nil, err
 				}
-				if !params.Capabilities.Workspace["workspaceFolders"] || !reflect.DeepEqual(params.Folders, want) {
+				caps := params.Capabilities
+
+				if !caps.Workspace.Diagnostics.Refresh || caps.TextDocument.Diagnostic == nil || !caps.TextDocument.Publish.Version {
+					return nil, fmt.Errorf("诊断能力声明错误：%s", request.Params())
+				}
+				if !caps.Workspace.Folders || !reflect.DeepEqual(params.Folders, want) {
 					return nil, fmt.Errorf("工作区初始化参数错误：%s", request.Params())
 				}
 				return struct{}{}, nil

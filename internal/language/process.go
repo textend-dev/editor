@@ -114,6 +114,12 @@ func (connection *Connection) initialize(proc *process, trace string) (string, c
 			return folders, nil
 		case "workspace/configuration":
 			return configuration(message.Params(), proc.settings.Load().Settings)
+		case "workspace/diagnostic/refresh":
+			connection.services.Dispatch(func() {
+				if connection.process == proc {
+					connection.refreshDiagnostics(nil)
+				}
+			})
 		case "textDocument/publishDiagnostics":
 			var report publication
 

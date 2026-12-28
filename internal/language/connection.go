@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // Services 随编辑会话持有按需启动的连接。除进程和协议读写外，文档及连接状态都在主线程更新。
@@ -15,6 +17,7 @@ type Services struct {
 	Dispatch    func(func())
 	Changed     func()
 	Definition  func(Location)
+	IsVisible   func(*editor.State) bool
 	connections map[connectionKey]*Connection
 	workers     sync.WaitGroup
 }
@@ -126,6 +129,8 @@ func (connection *Connection) connected(name string, caps capabilities, initialT
 		doc.open(connection)
 		doc.refresh()
 	}
+	// 恢复会话时，跨文件诊断必须看到所有文档的未保存内容。
+	connection.refreshDiagnostics(nil)
 	connection.services.Changed()
 }
 
@@ -158,7 +163,8 @@ func (connection *Connection) disconnected(isInitialized bool, err error) {
 // withdraw 移除失效进程的结果，其他连接仍可提供服务。
 func (connection *Connection) withdraw() {
 	for _, doc := range connection.documents {
-		doc.clearDiagnostics(connection)
+		doc.removeDiagnostics(connection)
+		doc.showDiagnostics()
 		doc.refresh()
 	}
 }
@@ -205,6 +211,7 @@ func (connection *Connection) update(config Config) {
 
 	if !reflect.DeepEqual(config.Settings, old.Settings) {
 		connection.configure()
+		connection.refreshDiagnostics(nil)
 
 		for _, doc := range connection.documents {
 			if doc.tokenSource == proc {
@@ -217,6 +224,7 @@ func (connection *Connection) update(config Config) {
 	}
 	if !reflect.DeepEqual(config.Diagnostics, old.Diagnostics) {
 		for _, doc := range connection.documents {
+			doc.ResumeDiagnostics()
 			doc.showDiagnostics()
 		}
 	}

@@ -37,6 +37,18 @@ func (app *App) bindServers(page *textPage, current *editor.Language) {
 	page.binding = nil
 }
 
+// isEditorVisible 分屏中未获得焦点的编辑器也需要接收跨文件诊断。
+func (session *session) isEditorVisible(state *editor.State) bool {
+	if group := session.layout.active; group != nil {
+		for item := range group.all {
+			if doc := item.document(); doc != nil && doc.Editor == state {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // activeBinding 只读取当前焦点标签上的语言服务，不因打开命令面板切换目标。
 func (app *App) activeBinding() *language.Binding {
 	if item := app.session.layout.current(); item != nil {

@@ -21,7 +21,7 @@ type Binding struct {
 	pending                 map[string]context.CancelFunc
 	completions             []completionBatch
 	completionMenu          *editor.CompletionMenu
-	reports                 map[*Connection][]editor.Diagnostic
+	reports                 map[*Connection]*diagnosticReport
 	edited                  time.Time
 	showLater               *time.Timer
 	folding                 folding
@@ -70,7 +70,7 @@ func (services *Services) Bind(doc *Binding, state *editor.State, path, owner st
 	}
 	doc = &Binding{
 		services: services, state: state, buffer: state.Buffer, uri: uri, modeID: mode.ID,
-		pending: make(map[string]context.CancelFunc), reports: make(map[*Connection][]editor.Diagnostic),
+		pending: make(map[string]context.CancelFunc), reports: make(map[*Connection]*diagnosticReport),
 	}
 	doc.off = state.Buffer.OnEdit(doc.changed)
 	doc.attach(connections)
@@ -85,6 +85,7 @@ func (doc *Binding) attach(connections []*Connection) {
 		if connection.documents[doc.uri] != doc {
 			connection.documents[doc.uri] = doc
 			doc.open(connection)
+			connection.refreshDiagnostics(doc)
 		}
 	}
 	doc.refresh()
@@ -118,7 +119,6 @@ func (doc *Binding) detach(keepAlive []*Connection) {
 		doc.leave(connection, slices.Contains(keepAlive, connection))
 	}
 	doc.connections = nil
-	clear(doc.reports)
 	doc.showDiagnostics()
 	doc.refresh()
 	doc.folding.close(doc.state)
@@ -127,11 +127,12 @@ func (doc *Binding) detach(keepAlive []*Connection) {
 // leave 切换路径或模式时，可以继续复用同一项目的连接。
 func (doc *Binding) leave(connection *Connection, isRetained bool) {
 	delete(connection.documents, doc.uri)
-	delete(doc.reports, connection)
+	doc.removeDiagnostics(connection)
 	proc := connection.process
 
 	if proc != nil && proc.isReady && proc.sync.OpenClose {
 		proc.send("textDocument/didClose", func() any { return documentParams{TextDocument: identifier{URI: doc.uri}} })
+		connection.refreshDiagnostics(doc)
 	}
 	if len(connection.documents) == 0 && !isRetained {
 		delete(doc.services.connections, connection.key)
@@ -185,8 +186,14 @@ func (doc *Binding) changed(old, current editor.Snapshot, changes []editor.Chang
 		})
 	}
 	if len(doc.reports) > 0 {
-		clear(doc.reports)
+		for connection := range doc.reports {
+			doc.removeDiagnostics(connection)
+		}
 		doc.showDiagnostics()
+	}
+
+	for _, connection := range doc.connections {
+		connection.refreshDiagnostics(doc)
 	}
 	doc.cancelQueries()
 	doc.refreshRanges(true)
@@ -210,73 +217,6 @@ func (doc *Binding) Saved(snapshot editor.Snapshot) {
 				params["text"] = snapshot.String()
 			}
 			return params
-		})
-	}
-}
-
-type publication struct {
-	URI     string       `json:"uri"`
-	Version *uint64      `json:"version"`
-	Items   []diagnostic `json:"diagnostics"`
-}
-
-// publish 空报告只清空发送者的诊断。旧版本报告直接丢弃。
-func (connection *Connection) publish(report publication) {
-	doc := connection.documents[report.URI]
-
-	if doc == nil || !connection.key.server.Supports("diagnostics") {
-		return
-	}
-	snapshot := doc.buffer.Snapshot()
-
-	if report.Version != nil && *report.Version != snapshot.Version() {
-		return
-	}
-	doc.reports[connection] = diagnostics(snapshot, report.Items, connection.name)
-	doc.showDiagnostics()
-}
-
-// clearDiagnostics 断连时保留其他服务器的结果。
-func (doc *Binding) clearDiagnostics(connection *Connection) {
-	delete(doc.reports, connection)
-	doc.showDiagnostics()
-}
-
-// showDiagnostics 按各服务器的延迟显示诊断，只为最早到期的一批设置定时器。
-func (doc *Binding) showDiagnostics() {
-	if doc.showLater != nil {
-		doc.showLater.Stop()
-		doc.showLater = nil
-	}
-	var visible []editor.Diagnostic
-	var next time.Duration
-
-	for _, connection := range doc.connections {
-		options := connection.config.Diagnostics
-		items := doc.reports[connection]
-
-		if len(items) == 0 || options.Enabled != nil && !*options.Enabled {
-			continue
-		}
-		remaining := time.Duration(options.Delay)*time.Millisecond - time.Since(doc.edited)
-
-		if remaining > 0 {
-			if next == 0 || remaining < next {
-				next = remaining
-			}
-			continue
-		}
-		visible = append(visible, items...)
-	}
-	doc.state.SetDiagnostics(doc.buffer.Version(), visible)
-
-	if next > 0 {
-		doc.showLater = time.AfterFunc(next, func() {
-			doc.services.Dispatch(func() {
-				if doc.off != nil {
-					doc.showDiagnostics()
-				}
-			})
 		})
 	}
 }

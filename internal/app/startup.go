@@ -60,6 +60,7 @@ func New() *App {
 	app.session.services.Dispatch = mygo.App.WhenReady
 	app.session.services.Changed = app.invalidateWindow
 	app.session.services.Definition = app.goToDefinition
+	app.session.services.IsVisible = app.session.isEditorVisible
 	app.session.changed = func() {
 		app.updateTitle()
 		app.invalidateWindow()

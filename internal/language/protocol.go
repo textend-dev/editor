@@ -70,6 +70,10 @@ func (query request) call(ctx context.Context, method string, params, result any
 
 type capabilities struct {
 	Sync       jsontext.Value `json:"textDocumentSync"`
+	Diagnostic *struct {
+		Identifier            string `json:"identifier"`
+		InterFileDependencies bool   `json:"interFileDependencies"`
+	} `json:"diagnosticProvider"`
 	Completion jsontext.Value `json:"completionProvider"`
 	Hover      jsontext.Value `json:"hoverProvider"`
 	Definition jsontext.Value `json:"definitionProvider"`
@@ -133,10 +137,14 @@ func (key connectionKey) initializeParams(trace string) map[string]any {
 		"rootUri":          nil,
 		"workspaceFolders": nil,
 		"capabilities": map[string]any{
-			"workspace": map[string]bool{"configuration": true, "workspaceFolders": true},
+			"workspace": map[string]any{
+				"configuration": true, "workspaceFolders": true,
+				"diagnostics": map[string]bool{"refreshSupport": true},
+			},
 			"textDocument": map[string]any{
 				"synchronization":    map[string]bool{"didSave": true},
 				"publishDiagnostics": map[string]bool{"versionSupport": true},
+				"diagnostic":         struct{}{},
 				"completion":         map[string]any{"completionItem": map[string]bool{"snippetSupport": true}},
 				"hover":              map[string]any{"contentFormat": []string{"plaintext"}},
 				"definition":         struct{}{}, "formatting": struct{}{},
