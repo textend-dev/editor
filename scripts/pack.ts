@@ -24,8 +24,8 @@ await $`bun run typecheck 1>&2`;
 
 let license = await file('LICENSE').text();
 
-// 中文语言包包含 MyGo 的编辑器译文。
-if (name === '@textend/extension-locale-zh') {
+// 中文译文和 JavaScript、TypeScript 语法规则沿用 MyGo 的 MIT 许可。
+if (name === '@textend/extension-locale-zh' || name === '@textend/extension-language-typescript') {
   license = license.replace(/^Copyright .+$/m, '$&\nCopyright (c) 2026 MyGo contributors');
 }
 

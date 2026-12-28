@@ -1,0 +1,26 @@
+{
+  "name": "@textend/extension-language-typescript",
+  "version": "0.1.0",
+  "description": "Syntax highlighting for JavaScript, JSX, TypeScript and TSX.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "language", "javascript", "jsx", "typescript", "tsx"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/language-typescript"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "languages"],
+  "textend": {
+    "id": "language-typescript",
+    "name": "TypeScript Language Mode"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

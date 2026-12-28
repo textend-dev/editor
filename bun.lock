@@ -10,6 +10,16 @@
         "typescript": "^7.0.2",
       },
     },
+    "extensions/language-typescript": {
+      "name": "@textend/extension-language-typescript",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.1.0",
+      },
+      "peerDependencies": {
+        "typescript": "^7.0.2",
+      },
+    },
     "extensions/locale-zh": {
       "name": "@textend/extension-locale-zh",
       "version": "0.1.0",
@@ -30,6 +40,8 @@
   },
   "packages": {
     "@textend/core": ["@textend/core@workspace:packages/core"],
+
+    "@textend/extension-language-typescript": ["@textend/extension-language-typescript@workspace:extensions/language-typescript"],
 
     "@textend/extension-locale-zh": ["@textend/extension-locale-zh@workspace:extensions/locale-zh"],
 

@@ -1,0 +1,32 @@
+{
+  "extends": "./javascript.json",
+  "words": {
+    "abstract": "keyword",
+    "declare": "keyword",
+    "enum": "keyword",
+    "implements": "keyword",
+    "infer": "keyword",
+    "interface": "keyword",
+    "is": "keyword",
+    "keyof": "keyword",
+    "module": "keyword",
+    "namespace": "keyword",
+    "override": "keyword",
+    "private": "keyword",
+    "protected": "keyword",
+    "public": "keyword",
+    "readonly": "keyword",
+    "satisfies": "keyword",
+    "type": "keyword",
+    "any": "type",
+    "bigint": "type",
+    "boolean": "type",
+    "never": "type",
+    "number": "type",
+    "object": "type",
+    "string": "type",
+    "symbol": "type",
+    "unknown": "type",
+    "void": "type"
+  }
+}
