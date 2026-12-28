@@ -1,0 +1,13 @@
+{
+  "languageServer": "Language Server",
+  "languageServerEnabled": "Enable Language Server",
+  "languageServerEnabledDescription": "Start the server for JavaScript, JSX, TypeScript and TSX. The default command requires TypeScript 7.",
+  "languageServerCommand": "Command",
+  "languageServerArguments": "Arguments",
+  "languageServerArgumentsDescription": "Enter each argument separately, in order.",
+  "languageServerTrace": "Trace",
+  "diagnostics": "Diagnostics",
+  "diagnosticsEnabled": "Show Diagnostics",
+  "diagnosticsDelay": "Delay",
+  "diagnosticsDelayDescription": "How long to wait after an edit before showing diagnostics."
+}

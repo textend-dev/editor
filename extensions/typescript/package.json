@@ -1,0 +1,30 @@
+{
+  "name": "@textend/extension-typescript",
+  "version": "0.1.0",
+  "description": "Code completion, diagnostics and navigation for JavaScript, JSX, TypeScript and TSX.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "lsp", "javascript", "jsx", "typescript", "tsx"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/typescript"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "schema.json", "i18n"],
+  "textend": {
+    "id": "typescript",
+    "name": "TypeScript"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@textend/extension-language-typescript": "^0.1.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@textend/extension-language-typescript": { "optional": true }
+  }
+}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
 	"github.com/textend-dev/editor/internal/language"
 )
@@ -203,5 +204,57 @@ func TestServerExtensionLifecycle(t *testing.T) {
 
 	if first.binding != nil || pageServer(t, second, "beta") != other || app.session.activeDoc() != second.doc {
 		t.Fatal("解除开发目录关联后未撤销专属连接，或改变了其他文档")
+	}
+}
+
+// TestTypeScriptServer 服务器开关独立于扩展和诊断开关，测试时隔离用户已安装的 tsc。
+func TestTypeScriptServer(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	app, callbacks, deliver := serviceSession(t, t.TempDir())
+	defer app.extensions.stop()
+	app.openFiles("", writeTestFile(t, t.TempDir(), "demo.tsx"))
+	page := app.session.layout.current().content.(*textPage)
+	dialogs := app.dialogs.(*fakeDialogs)
+	install := func(id string) {
+		t.Helper()
+		dialogs.openPath = "../../extensions/" + id
+		app.installExtension(extension.Development)
+		receiveExtension(t, callbacks)
+		receiveExtension(t, callbacks)
+
+		if len(dialogs.errors) != 0 {
+			t.Fatal(dialogs.errors)
+		}
+	}
+	install("language-typescript")
+	mode := page.language()
+	install("typescript")
+	const name = "@textend/extension-typescript"
+	config := app.extensions.settings[name]
+	options := config.serverConfig("languageServer")
+
+	if languageName(mode) != "TSX" || page.binding != nil || options.Enabled || options.Command != "tsc" ||
+		!slices.Equal(options.Arguments, []string{"--lsp", "--stdio"}) || options.Diagnostics.Delay != 0 {
+		t.Fatalf("安装后应使用 TSX 模式并保留未启动的预设：%+v", options)
+	}
+	tester := ui.NewTester(app.View, 1000, 750)
+	defer tester.Close()
+	tester.Key(ui.Cmd, ui.KeyComma)
+	clickSetting(t, tester, "Extensions")
+	clickSetting(t, tester, "Show Diagnostics")
+	clickSetting(t, tester, "Enable Language Server")
+	deliver()
+	connections := page.binding.Connections()
+
+	if len(connections) != 1 || connections[0].ExtensionID() != "typescript" ||
+		connections[0].Section() != "languageServer" || connections[0].Failure() == nil {
+		t.Fatal("关闭诊断不应阻止启动，找不到 tsc 时应能定位服务扩展的设置")
+	}
+	clickSetting(t, tester, "Enable Language Server")
+	after := config.serverConfig("languageServer")
+
+	if page.binding != nil || page.language() != mode || after.Enabled || after.Command != options.Command ||
+		!slices.Equal(after.Arguments, options.Arguments) {
+		t.Fatal("关闭服务时应解除绑定，保留模式和启动参数")
 	}
 }

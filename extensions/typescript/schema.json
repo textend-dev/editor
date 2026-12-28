@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "properties": {
+    "languageServer": {
+      "type": "object",
+      "title": "t:languageServer",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "t:languageServerEnabled",
+          "description": "t:languageServerEnabledDescription",
+          "default": false
+        },
+        "command": {
+          "type": "string",
+          "title": "t:languageServerCommand",
+          "default": "tsc"
+        },
+        "arguments": {
+          "type": "array",
+          "title": "t:languageServerArguments",
+          "description": "t:languageServerArgumentsDescription",
+          "items": { "type": "string" },
+          "default": ["--lsp", "--stdio"]
+        },
+        "trace": {
+          "type": "string",
+          "title": "t:languageServerTrace",
+          "oneOf": [
+            { "const": "off", "title": "Off" },
+            { "const": "messages", "title": "Messages" },
+            { "const": "verbose", "title": "Verbose" }
+          ],
+          "default": "off"
+        },
+        "diagnostics": {
+          "type": "object",
+          "title": "t:diagnostics",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "title": "t:diagnosticsEnabled",
+              "default": true
+            },
+            "delay": {
+              "type": "integer",
+              "title": "t:diagnosticsDelay",
+              "description": "t:diagnosticsDelayDescription",
+              "minimum": 0,
+              "x-suffix": "ms",
+              "default": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

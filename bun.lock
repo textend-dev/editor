@@ -30,6 +30,20 @@
         "typescript": "^7.0.2",
       },
     },
+    "extensions/typescript": {
+      "name": "@textend/extension-typescript",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.1.0",
+      },
+      "peerDependencies": {
+        "@textend/extension-language-typescript": "^0.1.0",
+        "typescript": "^7.0.2",
+      },
+      "optionalPeers": [
+        "@textend/extension-language-typescript",
+      ],
+    },
     "packages/core": {
       "name": "@textend/core",
       "version": "0.1.0",
@@ -44,6 +58,8 @@
     "@textend/extension-language-typescript": ["@textend/extension-language-typescript@workspace:extensions/language-typescript"],
 
     "@textend/extension-locale-zh": ["@textend/extension-locale-zh@workspace:extensions/locale-zh"],
+
+    "@textend/extension-typescript": ["@textend/extension-typescript@workspace:extensions/typescript"],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
