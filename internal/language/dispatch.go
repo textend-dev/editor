@@ -9,14 +9,14 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// providers 按注册顺序筛选已就绪且允许使用该能力的服务器。
+// providers 按注册顺序筛选已就绪且声明了该能力的服务器。
 func (doc *Binding) providers(feature string) []*process {
 	var result []*process
 
 	for _, connection := range doc.connections {
 		proc := connection.process
 
-		if proc != nil && proc.isReady && connection.key.server.Supports(feature) && proc.caps.supports(feature) {
+		if proc != nil && proc.isReady && proc.caps.supports(feature) {
 			result = append(result, proc)
 		}
 	}

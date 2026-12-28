@@ -165,7 +165,7 @@ func newServerFixture(t *testing.T) *serverFixture {
 	return fixture
 }
 
-func (fixture *serverFixture) provider(mode string, exclude ...string) Provider {
+func (fixture *serverFixture) provider(mode string) Provider {
 	fixture.t.Helper()
 	path, err := os.Executable()
 
@@ -175,7 +175,7 @@ func (fixture *serverFixture) provider(mode string, exclude ...string) Provider 
 	options := Config{Enabled: true, Command: path, Arguments: []string{"-test.run=^TestServerProcess$", "--", fixture.logPath, mode}}
 	return Provider{
 		ExtensionID: mode,
-		Server:      &Server{Languages: []string{"demo"}, ExcludeFeatures: exclude},
+		Server:      &Server{Languages: []string{"demo"}},
 		Config:      func() Config { return options },
 	}
 }

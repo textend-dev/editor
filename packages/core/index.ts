@@ -34,15 +34,6 @@ export interface LanguageOptions {
   files?: string[];
 }
 
-export type LanguageFeature =
-  | 'diagnostics'
-  | 'completion'
-  | 'hover'
-  | 'definition'
-  | 'formatting'
-  | 'semanticTokens'
-  | 'foldingRange';
-
 export interface LanguageServerOptions {
   /** Language IDs to serve, including modes provided by other extensions. */
   languages: string[];
@@ -53,8 +44,6 @@ export interface LanguageServerOptions {
    * single-file mode.
    */
   rootMarkers?: (string | string[])[];
-  /** Features to ignore from this server, even if it supports them. */
-  excludeFeatures?: LanguageFeature[];
 }
 
 // 宿主只在 SDK 模块的 import.meta 上注入这些绑定。
@@ -88,17 +77,12 @@ export function defineLanguage({ id, name, src, files = [] }: LanguageOptions): 
  * supported language IDs. Textend reads server options from the top level of
  * the extension's settings.
  */
-export function defineLanguageServer({
-  languages,
-  rootMarkers = [],
-  excludeFeatures = [],
-}: LanguageServerOptions): void {
-  if (!Array.isArray(languages) || !Array.isArray(rootMarkers) || !Array.isArray(excludeFeatures)) {
-    throw new TypeError('defineLanguageServer requires languages, rootMarkers and excludeFeatures to be arrays');
+export function defineLanguageServer({ languages, rootMarkers = [] }: LanguageServerOptions): void {
+  if (!Array.isArray(languages) || !Array.isArray(rootMarkers)) {
+    throw new TypeError('defineLanguageServer requires languages and rootMarkers to be arrays');
   }
   host.registerLanguageServer({
     languages,
     rootMarkers: rootMarkers.map(marker => typeof marker === 'string' ? [marker] : marker),
-    excludeFeatures,
   });
 }

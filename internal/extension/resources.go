@@ -88,13 +88,6 @@ func (pending *resources) registerServer(server *language.Server) error {
 			}
 		}
 	}
-	for _, feature := range server.ExcludeFeatures {
-		switch feature {
-		case "diagnostics", "completion", "hover", "definition", "formatting", "semanticTokens", "foldingRange":
-		default:
-			return fmt.Errorf("defineLanguageServer: unknown feature %q in excludeFeatures", feature)
-		}
-	}
 	pending.server = server
 	return nil
 }

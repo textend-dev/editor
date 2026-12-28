@@ -6,7 +6,6 @@
   "languageServerArgumentsDescription": "Enter each argument separately, in order.",
   "languageServerTrace": "Trace",
   "diagnostics": "Diagnostics",
-  "diagnosticsEnabled": "Show Diagnostics",
   "diagnosticsDelay": "Delay",
   "diagnosticsDelayDescription": "How long to wait after an edit before showing diagnostics."
 }

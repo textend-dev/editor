@@ -41,7 +41,7 @@ See the [Chinese language pack](https://github.com/textend-dev/editor/tree/devel
 
 Use `defineTheme()` for each theme variant and `defineLanguage()` for each document language.
 
-Each extension can register one language server. Call `defineLanguageServer()` once with all supported language IDs in `languages`. Declare server options such as `enabled`, `command` and `arguments` as top-level properties in your extension’s `schema.json`.
+Each extension can register one language server. Call `defineLanguageServer()` once with all supported language IDs in `languages` and optional `rootMarkers`. Textend discovers the server’s capabilities over LSP. Declare server options such as `enabled`, `command` and `arguments` as top-level properties in your extension’s `schema.json`.
 
 All four functions return `void`. Textend applies the definitions together once the entry finishes successfully and removes them when the extension stops.
 

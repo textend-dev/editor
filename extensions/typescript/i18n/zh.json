@@ -6,7 +6,6 @@
   "languageServerArgumentsDescription": "按顺序逐个输入启动参数。",
   "languageServerTrace": "跟踪级别",
   "diagnostics": "诊断",
-  "diagnosticsEnabled": "显示诊断",
   "diagnosticsDelay": "延迟",
   "diagnosticsDelayDescription": "编辑后等待多长时间再显示诊断。"
 }

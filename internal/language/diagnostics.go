@@ -46,7 +46,7 @@ type publication struct {
 func (connection *Connection) publish(report publication) {
 	doc := connection.documents[report.URI]
 
-	if doc == nil || !connection.key.server.Supports("diagnostics") {
+	if doc == nil {
 		return
 	}
 	snapshot := doc.buffer.Snapshot()
@@ -65,7 +65,7 @@ const crossFileInterval = 100 * time.Millisecond
 func (connection *Connection) refreshDiagnostics(changed *Binding) {
 	proc := connection.process
 
-	if proc == nil || !proc.isReady || proc.caps.Diagnostic == nil || !connection.key.server.Supports("diagnostics") {
+	if proc == nil || !proc.isReady || proc.caps.Diagnostic == nil {
 		return
 	}
 	if changed != nil {
@@ -106,7 +106,7 @@ func (doc *Binding) scheduleDiagnostics(connection *Connection, delay time.Durat
 		report.cancel = nil
 	}
 	visible := doc.services.IsVisible
-	report.isPending = !connection.diagnosticsEnabled() || visible != nil && !visible(doc.state)
+	report.isPending = visible != nil && !visible(doc.state)
 
 	if report.isPending {
 		return
@@ -143,11 +143,6 @@ func (doc *Binding) ResumeDiagnostics() {
 			doc.scheduleDiagnostics(connection, 0)
 		}
 	}
-}
-
-func (connection *Connection) diagnosticsEnabled() bool {
-	enabled := connection.config.Diagnostics.Enabled
-	return enabled == nil || *enabled
 }
 
 type diagnosticParams struct {
@@ -227,10 +222,10 @@ func (doc *Binding) showDiagnostics() {
 	for _, connection := range doc.connections {
 		report := doc.reports[connection]
 
-		if report == nil || !connection.diagnosticsEnabled() || len(report.published)+len(report.pulled) == 0 {
+		if report == nil || len(report.published)+len(report.pulled) == 0 {
 			continue
 		}
-		at := doc.edited.Add(time.Duration(connection.config.Diagnostics.Delay) * time.Millisecond)
+		at := doc.edited.Add(connection.config.DiagnosticDelay)
 
 		if at.After(now) {
 			if next.IsZero() || at.Before(next) {

@@ -219,9 +219,8 @@ func (connection *Connection) update(config Config) {
 			}
 		}
 	}
-	if !reflect.DeepEqual(config.Diagnostics, old.Diagnostics) {
+	if config.DiagnosticDelay != old.DiagnosticDelay {
 		for _, doc := range connection.documents {
-			doc.ResumeDiagnostics()
 			doc.showDiagnostics()
 		}
 	}

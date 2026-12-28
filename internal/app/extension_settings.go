@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
@@ -67,13 +68,9 @@ func (config *extensionSettings) serverOptions(values map[string]any) language.C
 			diagnostics, _ := value.(map[string]any)
 
 			for _, option := range field.Properties {
-				switch option.Key {
-				case "enabled":
-					if isEnabled, ok := diagnostics["enabled"].(bool); ok {
-						result.Diagnostics.Enabled = &isEnabled
-					}
-				case "delay":
-					result.Diagnostics.Delay, _ = diagnostics["delay"].(int)
+				if option.Key == "delay" {
+					delay, _ := diagnostics["delay"].(int)
+					result.DiagnosticDelay = time.Duration(delay) * time.Millisecond
 				}
 			}
 		}

@@ -142,35 +142,27 @@ func TestDiagnosticThrottle(t *testing.T) {
 	fixture.await(func() bool { return len(state.Diagnostics()) == 1 })
 }
 
-func TestDiagnosticPreferences(t *testing.T) {
+func TestDiagnosticDelay(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("xyz")}
 	provider := fixture.provider("pull")
-	config := provider.Config()
-	config.Diagnostics.Enabled = new(false)
-	provider.Config = func() Config { return config }
-	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, provider, fixture.provider("lint", "diagnostics"))
+	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, provider)
 	connection := doc.connections[0]
-	fixture.await(func() bool { return !connection.Restarting() && !doc.connections[1].Restarting() })
-
-	if !doc.reports[connection].isPending || len(doc.reports) != 1 {
-		t.Fatal("禁用诊断时应延后拉取，排除能力时不应发请求")
-	}
-	config.Diagnostics.Enabled = new(true)
-	config.Diagnostics.Delay = 60000
-	connection.update(config)
 	fixture.await(func() bool { return len(state.Diagnostics()) == 1 })
+	config := provider.Config()
+	config.DiagnosticDelay = time.Minute
+	connection.update(config)
 	state.Buffer.Set("abc")
 	fixture.await(func() bool { return doc.showLater != nil })
 
 	if len(state.Diagnostics()) != 0 {
 		t.Fatal("未遵守显示延迟")
 	}
-	config.Diagnostics.Delay = 0
+	config.DiagnosticDelay = 0
 	connection.update(config)
 
-	if len(state.Diagnostics()) != 1 || len(doc.reports) != 1 {
-		t.Fatal("修改显示延迟后未更新诊断或未过滤被排除的服务器")
+	if len(state.Diagnostics()) != 1 || doc.showLater != nil {
+		t.Fatal("显示延迟改为零后应立即显示现有诊断并清除计时器")
 	}
 	doc.Close()
 	fixture.services.Wait()
@@ -183,7 +175,7 @@ func TestDiagnosticPreferences(t *testing.T) {
 	}
 
 	if pulls != 2 {
-		t.Fatalf("预期启用和编辑后各拉取一次，实际 %d 次", pulls)
+		t.Fatalf("预期打开和编辑后各拉取一次，修改显示延迟不应重新拉取，实际 %d 次", pulls)
 	}
 }
 

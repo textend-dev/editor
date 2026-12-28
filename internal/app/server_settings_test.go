@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
@@ -40,7 +41,6 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 		"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
 		"trace":{"type":"string","title":"Trace","default":"off"},
 		"diagnostics":{"type":"object","properties":{
-			"enabled":{"type":"boolean","title":"Show Diagnostics","default":true},
 			"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
 		}},
 		"settings":{"type":"object","properties":{
@@ -70,7 +70,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	host := app.extensions
 	pkg := host.statuses.Peek()[0].Selected()
 	const original = `{"enabled":true,"command":"gopls","arguments":["--stdio"],"trace":"verbose",
-		"diagnostics":{"enabled":false,"delay":125},"settings":{"gopls":{"semanticTokens":true,"extra":true}}}`
+		"diagnostics":{"delay":125},"settings":{"gopls":{"semanticTokens":true,"extra":true}}}`
 
 	if err := os.WriteFile(config.path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	config = host.settings[pkg.PackageName]
 	got := config.serverConfig()
 	want := language.Config{Enabled: true, Command: "gopls", Settings: map[string]any{"gopls": map[string]any{"semanticTokens": true, "extra": true}}}
-	want.Diagnostics.Delay = 125
+	want.DiagnosticDelay = 125 * time.Millisecond
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("声明变更后服务器配置为 %+v，期望 %+v", got, want)
@@ -116,7 +116,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	}
 	save(strings.Replace(edited, "125", "250", 1))
 
-	if len(changes) != 1 || changes[0].Diagnostics.Delay != 250 {
+	if len(changes) != 1 || changes[0].DiagnosticDelay != 250*time.Millisecond {
 		t.Fatalf("修改仍声明的设置后应只刷新一次：%+v", changes)
 	}
 }
@@ -139,8 +139,7 @@ func TestServerSettings(t *testing.T) {
 	tester.Type("pls")
 	tester.Key(0, ui.KeyEnter)
 
-	if len(changes) != 1 || changes[0].Command != "gopls" || changes[0].Trace != "off" ||
-		changes[0].Diagnostics.Delay != 500 || changes[0].Diagnostics.Enabled == nil || !*changes[0].Diagnostics.Enabled {
+	if len(changes) != 1 || changes[0].Command != "gopls" || changes[0].Trace != "off" || changes[0].DiagnosticDelay != 500*time.Millisecond {
 		t.Fatalf("提交命令未使用最终值或缺少默认值：%+v", changes)
 	}
 	tester.Type("2")
@@ -166,10 +165,13 @@ func TestServerSettings(t *testing.T) {
 	if len(changes) != 3 {
 		t.Fatalf("无关配置导致重新匹配服务器：%+v", changes)
 	}
-	clickSetting(t, tester, "Show Diagnostics")
+	clickSetting(t, tester, "Delay")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("0")
+	tester.Key(0, ui.KeyEnter)
 
-	if len(changes) != 4 || changes[3].Diagnostics.Enabled == nil || *changes[3].Diagnostics.Enabled {
-		t.Fatalf("未即时关闭诊断：%+v", changes)
+	if len(changes) != 4 || changes[3].DiagnosticDelay != 0 {
+		t.Fatalf("修改显示延迟未即时生效：%+v", changes)
 	}
 	clickSetting(t, tester, "Semantic Tokens")
 	updated := map[string]any{"gopls": map[string]any{"semanticTokens": true}}
@@ -180,7 +182,7 @@ func TestServerSettings(t *testing.T) {
 	clickSetting(t, tester, "Restore Defaults")
 
 	if len(changes) != 6 || changes[5].Command != "" || !slices.Equal(changes[5].Arguments, []string{"--stdio"}) ||
-		!reflect.DeepEqual(changes[5].Settings, changes[0].Settings) {
+		changes[5].DiagnosticDelay != changes[0].DiagnosticDelay || !reflect.DeepEqual(changes[5].Settings, changes[0].Settings) {
 		t.Fatalf("恢复默认值应一次性生效：%+v", changes)
 	}
 }
@@ -205,7 +207,7 @@ func TestServerSettingsQueue(t *testing.T) {
 	}
 	want := map[string]any{"gopls": map[string]any{"semanticTokens": true}}
 
-	if len(changes) != 1 || changes[0].Command != "first" || changes[0].Diagnostics.Delay != 125 || !reflect.DeepEqual(changes[0].Settings, want) {
+	if len(changes) != 1 || changes[0].Command != "first" || changes[0].DiagnosticDelay != 125*time.Millisecond || !reflect.DeepEqual(changes[0].Settings, want) {
 		t.Fatalf("保存 JSON 后未按层级区分宿主选项与服务器设置：%+v", changes)
 	}
 	tester := ui.NewTester(app.View, 1000, 720)

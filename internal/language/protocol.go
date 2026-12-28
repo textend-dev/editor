@@ -7,22 +7,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/go-json-experiment/json"
 	"github.com/go-json-experiment/json/jsontext"
 )
 
-// Config 只包含注册所引用的设置段。启动参数和宿主选项不作为服务器设置下发。
+// Config 从扩展配置根对象读取，只有 Settings 作为服务器设置下发。
 type Config struct {
-	Enabled     bool
-	Command     string
-	Arguments   []string
-	Trace       string
-	Diagnostics struct {
-		Enabled *bool
-		Delay   int
-	}
-	Settings map[string]any
+	Enabled         bool
+	Command         string
+	Arguments       []string
+	Trace           string
+	DiagnosticDelay time.Duration
+	Settings        map[string]any
 }
 
 type identifier struct {

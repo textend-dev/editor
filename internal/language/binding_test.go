@@ -11,13 +11,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// TestMultipleServers 用原生编辑器输入验证通知顺序、诊断合并、补全、能力排除和格式化撤销。
+// TestMultipleServers 用原生编辑器输入验证通知顺序、诊断合并、补全、悬停和格式化撤销。
 func TestMultipleServers(t *testing.T) {
 	fixture := newServerFixture(t)
 	path := filepath.Join(t.TempDir(), "demo.txt")
 	state := &editor.State{Buffer: editor.NewBuffer("x"), TabSize: 2}
 	remaining := fixture.provider("second")
-	doc := fixture.bind(path, state, fixture.provider("first", "hover"), remaining)
+	doc := fixture.bind(path, state, fixture.provider("first"), remaining)
 	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
 	defer tester.Close()
 	fixture.await(func() bool { return len(state.Diagnostics()) == 2 })
@@ -87,8 +87,8 @@ func TestMultipleServers(t *testing.T) {
 		}
 	}
 
-	if len(methods) != 2 || hover != 1 || opens != 2 || format < 2 {
-		t.Fatal("重复打开或未过滤被排除的能力", methods)
+	if len(methods) != 2 || hover != 2 || opens != 2 || format < 2 {
+		t.Fatal("两台服务器的打开、悬停或格式化请求次数异常", methods)
 	}
 	for _, events := range methods {
 		edit := slices.Index(events, "textDocument/didChange")
@@ -205,7 +205,7 @@ func (fixture *serverFixture) next() func() {
 	}
 }
 
-// TestResultSources 第一台返回空悬停和定义，第二台给出结果。只有第一台提供格式化。
+// TestResultSources 第一台返回空悬停和定义，第二台给出结果。格式化只请求第一台。
 func TestResultSources(t *testing.T) {
 	for index, test := range []struct{ restart, target, text string }{
 		{"first", "file:///second", "draft"},
@@ -216,7 +216,7 @@ func TestResultSources(t *testing.T) {
 			var target string
 			fixture.services.Definition = func(location Location) { target = location.URI }
 			state := &editor.State{Buffer: editor.NewBuffer("draft")}
-			doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("first"), fixture.provider("second", "formatting"))
+			doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("first"), fixture.provider("second"))
 			fixture.await(func() bool { return len(doc.reports) == 2 })
 			doc.connections[1].publish(publication{URI: doc.uri})
 			tester := ui.NewTester(func() { editor.View(state) }, 640, 480)

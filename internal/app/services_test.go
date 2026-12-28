@@ -205,7 +205,7 @@ func TestServerExtensionLifecycle(t *testing.T) {
 	}
 }
 
-// TestTypeScriptServer 服务器开关独立于扩展和诊断开关，测试时隔离用户已安装的 tsc。
+// TestTypeScriptServer 隔离用户已安装的 tsc，验证缺少命令时仍可启用扩展并使用语言模式。
 func TestTypeScriptServer(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app, callbacks, deliver := serviceSession(t, t.TempDir())
@@ -232,20 +232,22 @@ func TestTypeScriptServer(t *testing.T) {
 	options := config.serverConfig()
 
 	if languageName(mode) != "TSX" || page.binding != nil || options.Enabled || options.Command != "tsc" ||
-		!slices.Equal(options.Arguments, []string{"--lsp", "--stdio"}) || options.Diagnostics.Delay != 0 {
+		!slices.Equal(options.Arguments, []string{"--lsp", "--stdio"}) || options.DiagnosticDelay != 0 {
 		t.Fatalf("安装后应使用 TSX 模式并保留未启动的预设：%+v", options)
 	}
 	tester := ui.NewTester(app.View, 1000, 750)
 	defer tester.Close()
 	tester.Key(ui.Cmd, ui.KeyComma)
 	clickSetting(t, tester, "Extensions")
-	clickSetting(t, tester, "Show Diagnostics")
+	if !tester.HasExactText("Delay") || tester.HasExactText("Show Diagnostics") {
+		t.Fatal("诊断设置应只显示延迟", tester.Texts())
+	}
 	clickSetting(t, tester, "Enable Language Server")
 	deliver()
 	connections := page.binding.Connections()
 
 	if len(connections) != 1 || connections[0].ExtensionID() != "typescript" || connections[0].Failure() == nil {
-		t.Fatal("关闭诊断不应阻止启动，找不到 tsc 时应能定位服务扩展的设置")
+		t.Fatal("找不到 tsc 时应能定位服务扩展的设置")
 	}
 	clickSetting(t, tester, "Enable Language Server")
 	after := config.serverConfig()

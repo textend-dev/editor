@@ -33,11 +33,6 @@
       "type": "object",
       "title": "t:diagnostics",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "title": "t:diagnosticsEnabled",
-          "default": true
-        },
         "delay": {
           "type": "integer",
           "title": "t:diagnosticsDelay",

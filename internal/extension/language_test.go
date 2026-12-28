@@ -140,7 +140,6 @@ func TestLanguageServerRegistration(t *testing.T) {
 	const registerServer = `defineLanguageServer({
 		languages: ["javascript", "javascriptreact"],
 		rootMarkers: [["pnpm-lock.yaml", "bun.lock"], "package.json", ".git"],
-		excludeFeatures: ["hover", "foldingRange"],
 	});`
 	writeModes(t, source, serverImport+registerServer+registerJavaScript+registerJSX)
 	name := addSource(t, loader, source, Development)
@@ -155,9 +154,8 @@ func TestLanguageServerRegistration(t *testing.T) {
 	otherName := addSource(t, loader, other, Development)
 	linter := checkStatus(t, loader, otherName, Development, true, false).Server()
 
-	if server.Supports("hover") || server.Supports("foldingRange") || !server.Supports("diagnostics") ||
-		linter == nil || !linter.Supports("hover") || len(linter.RootMarkers) != 0 {
-		t.Fatalf("注册之间的功能排除或项目标记相互影响：%+v、%+v", server, linter)
+	if linter == nil || !slices.Equal(linter.Languages, []string{"javascript"}) || len(linter.RootMarkers) != 0 {
+		t.Fatalf("独立注册的语言服务器参数错误：%+v", linter)
 	}
 	writeFile(t, source, "main.ts", serverImport+registerServer)
 
@@ -193,8 +191,6 @@ func TestInvalidLanguageServer(t *testing.T) {
 		`rootMarkers: [[]]`,
 		`rootMarkers: [".git", "../package.json"]`,
 		`rootMarkers: [[".git", 1]]`,
-		`excludeFeatures: "hover"`,
-		`excludeFeatures: ["unknown"]`,
 	} {
 		script := languageImport + serverImport + registerJavaScript +
 			`defineLanguageServer({ languages: ["javascript"], ...{ ` + properties + ` } });`

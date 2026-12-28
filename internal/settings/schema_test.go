@@ -79,13 +79,13 @@ func TestOptionalSchema(t *testing.T) {
 func TestReadValues(t *testing.T) {
 	fields := testSchema(t, `{"type":"object","properties":{
 		"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
-		"diagnostics":{"type":"object","title":"Diagnostics","properties":{
+		"preview":{"type":"object","title":"Preview","properties":{
 			"enabled":{"type":"boolean","title":"Enabled","default":true},
 			"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
 		}},
 		"scales":{"type":"array","title":"Scales","items":{"type":"number"},"default":[1.5,2]}
 	}}`)
-	path := filepath.Join(t.TempDir(), "extensions", "typescript.json")
+	path := filepath.Join(t.TempDir(), "extensions", "example.json")
 	initial, changes, err := ReadValues(path, fields)
 
 	if err != nil {
@@ -104,7 +104,7 @@ func TestReadValues(t *testing.T) {
 		t.Fatalf("初次写入后值或类型发生变化：%v，%v，%v", current, missing, err)
 	}
 
-	const source = `{"hidden":"keep","arguments":[],"diagnostics":{"enabled":false,"future":true},"scales":[1,1,0.25]}`
+	const source = `{"hidden":"keep","arguments":[],"preview":{"enabled":false,"future":true},"scales":[1,1,0.25]}`
 
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
@@ -114,14 +114,14 @@ func TestReadValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Change{{Path: []string{"diagnostics", "delay"}, Value: 500}}
+	want := []Change{{Path: []string{"preview", "delay"}, Value: 500}}
 
 	if !reflect.DeepEqual(changes, want) {
 		t.Fatalf("更新补齐的键错误：%v", changes)
 	}
-	diagnostics := values["diagnostics"].(map[string]any)
+	preview := values["preview"].(map[string]any)
 
-	if values["hidden"] != "keep" || diagnostics["future"] != true || diagnostics["enabled"] != false ||
+	if values["hidden"] != "keep" || preview["future"] != true || preview["enabled"] != false ||
 		!reflect.DeepEqual(values["arguments"], []any{}) || !reflect.DeepEqual(values["scales"], []any{1.0, 1.0, 0.25}) {
 		t.Fatalf("读取时改变了已保存的值：%v", values)
 	}
