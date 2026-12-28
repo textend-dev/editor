@@ -15,6 +15,12 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+func extensionLink(label func() string) ui.Element {
+	return ui.Text(label).Role(ui.RoleButton).Focusable().FocusRing(false).Style(
+		style.NoShrink(true), style.NoWrap(true), style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer),
+		style.Hover(style.Underline(true)), style.FocusVisible(style.Underline(true)))
+}
+
 // statusButton 将箭头锚定在右端。失败只改变状态文字，不覆盖扩展简介。
 func statusButton(status extension.Status, menu func(*ui.Menu), isBusy func() bool) {
 	label := locales.ExtensionsDisabled
@@ -26,10 +32,11 @@ func statusButton(status extension.Status, menu func(*ui.Menu), isBusy func() bo
 		label, color = locales.ExtensionsEnabled, style.Palette.Text
 	}
 	isOpen := ui.NewSignal(false)
-	ui.Row().Label(label).Disabled(isBusy).PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
+	button := ui.Row().Label(label).Disabled(isBusy).FocusRing(false).PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
 		Open: isOpen, Placement: ui.Placement{Align: style.End},
-	}).Style(style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer)).Children(func() {
-		ui.Text(label).Style(style.TextColor(color), style.Underline(isOpen), style.Hover(style.Underline(true)))
+	})
+	button.Style(style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer)).Children(func() {
+		ui.Text(label).Style(style.TextColor(color), style.Underline(func() bool { return isOpen.Get() || button.FocusVisible() }), style.Hover(style.Underline(true)))
 		dropdownChevron(isOpen.Get)
 	})
 }
@@ -46,7 +53,7 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 			page.actions(menu, status)
 		}
 	}
-	container := ui.Row()
+	container := ui.Column()
 	pkg := listing.Manifest
 
 	if !isMarket {
@@ -63,37 +70,40 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 	}
 	container.Style(
 		style.Width(style.Fill), style.Height(extensionRowHeight), style.PaddingX(extensionInset),
-		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Justify(style.Center), style.Gap(4), style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.BorderWidth(1, 0, 0, 0), style.BorderColor(func() style.Color {
+			if row.Index() == 0 {
+				return style.Transparent
+			}
+			return style.Palette.Border
+		}),
 	).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.Center), style.Gap(4),
-			style.BorderWidth(1, 0, 0, 0), style.BorderColor(func() style.Color {
-				if row.Index() == 0 {
-					return style.Transparent
-				}
-				return style.Palette.Border
-			}),
-		).Children(func() {
-			page.heading(pkg, status, listing, width)
-			ui.Text(pkg.Description).TooltipTruncated().Style(style.Width(style.Fill), style.Height(18), style.SingleLine(true))
-			ui.Row().Style(style.Width(style.Fill), style.Height(18), style.Align(style.Center), style.Gap(width.measure(16, 10))).Children(func() {
-				listingMeta(listing, width)
+		page.heading(pkg, status, listing, width)
+		ui.Text(pkg.Description).TooltipTruncated().Style(style.Width(style.Fill), style.Height(18), style.SingleLine(true))
+		related := pkg.Related()
+		details := ui.Row().Style(style.Width(style.Fill), style.Height(18), style.Align(style.Center), style.Gap(width.measure(16, 10)))
+		details.Children(func() {
+			listingMeta(listing, width)
 
-				page.rowAction(pkg.PackageName, style.End, func(job *extensionJob) {
-					switch {
-					case job != nil && job.operation == enableExtension:
-						page.operationProgress(job, locales.ExtensionsEnabling)
-					case job != nil && job.operation == uninstallExtension:
-						ui.Text(locales.ExtensionsUninstalling).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
-					case !isMarket:
-						statusButton(status, menu, isBusy)
-					case status.Release.Directory != "":
-						ui.Text(locales.DialogUninstall).Disabled(job != nil || page.host == nil).OnClick(func() {
-							page.remove(status, false)
-						}).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
-					default:
-						page.downloadButton(listing, installRelease, job, width)
-					}
-				})
+			page.rowAction(pkg.PackageName, style.End, len(related) > 0, func(job *extensionJob) {
+				if job == nil && len(related) > 0 {
+					ui.Row().Style(style.Grow(1)).Children(func() {
+						page.relatedButton(related, details, width)
+					})
+				}
+
+				switch {
+				case job != nil && (job.operation == enableExtension || job.operation == uninstallExtension):
+					page.operationProgress(job)
+				case !isMarket:
+					statusButton(status, menu, isBusy)
+				case status.Release.Directory != "":
+					extensionLink(locales.DialogUninstall).Disabled(job != nil || page.host == nil).OnClick(func() {
+						page.remove(status, false)
+					}).Style(style.TextColor(style.Palette.TextMuted))
+				default:
+					page.downloadButton(listing, installRelease, job, width)
+				}
 			})
 		})
 	})
@@ -106,7 +116,7 @@ func (page *extensionsPage) isEnabling(packageName string) bool {
 }
 
 // rowAction 按当前语言预留取消和进度文字的宽度。只有该包的任务变化时才更换按钮。
-func (page *extensionsPage) rowAction(packageName string, align style.Alignment, render func(*extensionJob)) {
+func (page *extensionsPage) rowAction(packageName string, align style.Alignment, hasRelated bool, render func(*extensionJob)) {
 	current := func() *extensionJob {
 		if page.host == nil {
 			return nil
@@ -121,29 +131,46 @@ func (page *extensionsPage) rowAction(packageName string, align style.Alignment,
 		if align == style.Start {
 			return cancel + measure(locales.ExtensionsUpdating())
 		}
-		return cancel + max(measure(locales.ExtensionsInstalling()), measure(locales.ExtensionsEnabling()))
+		progress := cancel + max(measure(locales.ExtensionsInstalling()), measure(locales.ExtensionsEnabling()))
+
+		if hasRelated {
+			// 状态菜单在文字右侧留出 4px 间距和 12px 箭头。
+			status := max(measure(locales.ExtensionsFailed()), measure(locales.ExtensionsEnabled()), measure(locales.ExtensionsDisabled())) + 16
+			return max(progress, measure(locales.ExtensionsRelated())+8+status)
+		}
+		return progress
 	}
-	ui.Row().Style(style.MinWidth(width), style.NoShrink(true), style.Justify(align), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.MinWidth(width), style.NoShrink(true), style.Justify(align), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.DynamicOn(current, render)
 	})
 }
 
 // operationProgress 启用期间可随时取消。安装和更新开始写盘后隐藏取消入口，保留原位。
-func (page *extensionsPage) operationProgress(job *extensionJob, label func() string) {
+func (page *extensionsPage) operationProgress(job *extensionJob) {
+	label := locales.ExtensionsInstalling
+
+	switch job.operation {
+	case enableExtension:
+		label = locales.ExtensionsEnabling
+	case updateRelease:
+		label = locales.ExtensionsUpdating
+	case uninstallExtension:
+		ui.Text(locales.ExtensionsUninstalling).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+		return
+	}
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 		isLocked := func() bool {
 			page.host.progress.Get()
 			return job.cancel == nil
 		}
-		ui.Text(locales.DialogCancel).Disabled(isLocked).AccessHidden(isLocked).OnClick(func() {
+		extensionLink(locales.DialogCancel).Disabled(isLocked).AccessHidden(isLocked).OnClick(func() {
 			page.host.cancelJob(job)
-		}).Style(style.NoShrink(true), style.NoWrap(true), style.TextColor(style.Palette.Accent),
-			style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)), style.Opacity(func() float32 {
-				if isLocked() {
-					return 0
-				}
-				return 1
-			}))
+		}).Style(style.Opacity(func() float32 {
+			if isLocked() {
+				return 0
+			}
+			return 1
+		}))
 		ui.Text(label).Style(style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
 	})
 }
@@ -151,14 +178,9 @@ func (page *extensionsPage) operationProgress(job *extensionJob, label func() st
 // downloadButton 两个列表按同一包名显示下载和写盘进度。
 func (page *extensionsPage) downloadButton(listing marketplace.Listing, operation extensionOperation, job *extensionJob, width extensionWidth) {
 	if job != nil && job.operation == operation {
-		if operation == updateRelease {
-			page.operationProgress(job, locales.ExtensionsUpdating)
-		} else {
-			page.operationProgress(job, locales.ExtensionsInstalling)
-		}
+		page.operationProgress(job)
 		return
 	}
-	link := style.Of(style.NoShrink(true), style.NoWrap(true), style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
 	label := locales.ExtensionsInstallRelease
 
 	if operation == updateRelease {
@@ -169,9 +191,9 @@ func (page *extensionsPage) downloadButton(listing marketplace.Listing, operatio
 			return locales.ExtensionsUpdateTo(listing.Version)
 		}
 	}
-	button := ui.Text(label).Disabled(job != nil || page.host == nil).OnClick(func() {
+	button := extensionLink(label).Disabled(job != nil || page.host == nil).OnClick(func() {
 		page.host.download(page.market.client, listing, operation, page.report)
-	}).Style(link)
+	})
 
 	if operation == updateRelease {
 		button.Tooltip(locales.ExtensionsUpdateTo(listing.Version))
@@ -219,7 +241,7 @@ func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Sta
 				})
 			}
 			if hasUpdate {
-				page.rowAction(pkg.PackageName, style.Start, func(job *extensionJob) {
+				page.rowAction(pkg.PackageName, style.Start, false, func(job *extensionJob) {
 					page.downloadButton(listing, updateRelease, job, width)
 				})
 			}

@@ -15,21 +15,23 @@ import (
 
 // marketView 保留当前搜索条件、已展示的结果和滚动位置。请求只属于本次挂载。
 type marketView struct {
-	text   *ui.Signal[string]
-	query  *ui.Signal[marketplace.Query]
-	data   *ui.Signal[*marketplace.Page]
-	scroll *ui.ScrollState
-	client *http.Client
+	text    *ui.Signal[string]
+	query   *ui.Signal[marketplace.Query]
+	data    *ui.Signal[*marketplace.Page]
+	related map[string]extension.Manifest
+	scroll  *ui.ScrollState
+	client  *http.Client
 }
 
 // newMarketView 打开 Installed 时只准备本地状态，不请求市场。
 func newMarketView() marketView {
 	return marketView{
-		text:   ui.NewSignal(""),
-		query:  ui.NewSignal(marketplace.Query{}),
-		data:   ui.NewSignal[*marketplace.Page](nil),
-		scroll: ui.NewScrollState(),
-		client: http.DefaultClient,
+		text:    ui.NewSignal(""),
+		query:   ui.NewSignal(marketplace.Query{}),
+		data:    ui.NewSignal[*marketplace.Page](nil),
+		related: make(map[string]extension.Manifest),
+		scroll:  ui.NewScrollState(),
+		client:  http.DefaultClient,
 	}
 }
 

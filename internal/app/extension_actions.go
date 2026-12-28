@@ -54,6 +54,12 @@ func (app *App) installExtension(source extension.Source) {
 	}, app.showExtensionError)
 }
 
+func reloadAction(packageName string) extensionAction {
+	return func(ctx context.Context, loader *extension.Loader) (string, error) {
+		return packageName, loader.Reload(ctx, packageName)
+	}
+}
+
 // extensionMenu 状态按钮和右键共用菜单。启用选择决定重试方式，加载错误只改变操作顺序。
 func (app *App) extensionMenu(menu *ui.Menu, status extension.Status) {
 	menu.Style(style.Radius(0))
@@ -69,9 +75,7 @@ func (app *App) extensionMenu(menu *ui.Menu, status extension.Status) {
 		disable := func(_ context.Context, loader *extension.Loader) (string, error) {
 			return packageName, loader.Disable(packageName)
 		}
-		reload := func(ctx context.Context, loader *extension.Loader) (string, error) {
-			return packageName, loader.Reload(ctx, packageName)
-		}
+		reload := reloadAction(packageName)
 
 		if status.HasLoadError {
 			add(locales.DialogReload(), reloadExtension, reload)

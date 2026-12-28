@@ -1220,6 +1220,30 @@ func (msgs Messages) ExtensionsNoMatches() string {
 	return Catalog.Format(msgs.locale, "extensionsNoMatches", nil)
 }
 
+// ExtensionsRelated says "Related…"
+// in the language the app shows.
+func ExtensionsRelated() string {
+	return Catalog.Say("extensionsRelated", nil)
+}
+
+// ExtensionsRelated says "Related…"
+// in the language of msgs.
+func (msgs Messages) ExtensionsRelated() string {
+	return Catalog.Format(msgs.locale, "extensionsRelated", nil)
+}
+
+// ExtensionsRelatedTitle says "Related Extensions"
+// in the language the app shows.
+func ExtensionsRelatedTitle() string {
+	return Catalog.Say("extensionsRelatedTitle", nil)
+}
+
+// ExtensionsRelatedTitle says "Related Extensions"
+// in the language of msgs.
+func (msgs Messages) ExtensionsRelatedTitle() string {
+	return Catalog.Format(msgs.locale, "extensionsRelatedTitle", nil)
+}
+
 // ExtensionsReleaseDate says "Version {version} released {date}"
 // in the language the app shows.
 func ExtensionsReleaseDate(version string, date string) string {
@@ -1374,6 +1398,18 @@ func ExtensionsTitle() string {
 // in the language of msgs.
 func (msgs Messages) ExtensionsTitle() string {
 	return Catalog.Format(msgs.locale, "extensionsTitle", nil)
+}
+
+// ExtensionsUnavailable says "Unavailable"
+// in the language the app shows.
+func ExtensionsUnavailable() string {
+	return Catalog.Say("extensionsUnavailable", nil)
+}
+
+// ExtensionsUnavailable says "Unavailable"
+// in the language of msgs.
+func (msgs Messages) ExtensionsUnavailable() string {
+	return Catalog.Format(msgs.locale, "extensionsUnavailable", nil)
 }
 
 // ExtensionsUninstall says "Uninstall…"

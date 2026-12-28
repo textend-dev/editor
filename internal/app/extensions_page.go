@@ -29,6 +29,7 @@ type extensionsPage struct {
 	order    *ui.Signal[marketplace.Sort]
 	query    *ui.Signal[string]
 	scroll   *ui.ScrollState
+	sortLast *ui.Signal[[]string]
 	install  func(extension.Source)
 	actions  func(*ui.Menu, extension.Status)
 	visit    func(string)
@@ -47,7 +48,8 @@ func (app *App) newExtensionsPage() *extensionsPage {
 	return &extensionsPage{
 		host: app.extensions, isMarket: ui.NewSignal(false), market: newMarketView(),
 		query: ui.NewSignal(""), scroll: ui.NewScrollState(), order: ui.NewSignal(sortByName),
-		install: app.installExtension, actions: app.extensionMenu, visit: app.visitRepository,
+		sortLast: ui.NewSignalFunc[[]string](nil, slices.Equal),
+		install:  app.installExtension, actions: app.extensionMenu, visit: app.visitRepository,
 		remove: app.removeExtension, report: app.showExtensionError,
 	}
 }
@@ -105,7 +107,8 @@ func (page *extensionsPage) results() []extension.Status {
 	query := strings.ToLower(strings.TrimSpace(page.query.Get()))
 	order := page.order.Get()
 	known := page.host.listings
-	var matches []extension.Status
+	sortLast := page.sortLast.Get()
+	var matches, added []extension.Status
 
 	for _, status := range page.host.statuses.Get() {
 		status = page.displayStatus(status)
@@ -114,7 +117,11 @@ func (page *extensionsPage) results() []extension.Status {
 
 		if strings.Contains(strings.ToLower(pkg.Name), query) || strings.Contains(pkg.ID, query) || strings.Contains(pkg.PackageName, query) ||
 			strings.Contains(strings.ToLower(pkg.Description), query) || (maintainer != "" && strings.Contains("@"+strings.ToLower(maintainer), query)) {
-			matches = append(matches, status)
+			if slices.Contains(sortLast, pkg.PackageName) {
+				added = append(added, status)
+			} else {
+				matches = append(matches, status)
+			}
 		}
 	}
 	slices.SortStableFunc(matches, func(left, right extension.Status) int {
@@ -137,7 +144,7 @@ func (page *extensionsPage) results() []extension.Status {
 		}
 		return strings.Compare(strings.ToLower(extensionName(first.Manifest)), strings.ToLower(extensionName(second.Manifest)))
 	})
-	return matches
+	return append(matches, added...)
 }
 
 // extensionWidth 取当前分屏的实际宽度，调整分隔线时只更新尺寸和短文案。
