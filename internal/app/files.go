@@ -22,7 +22,7 @@ func (app *App) loadDocument(doc *text.Document, content text.Content) {
 		app.configureEditor(doc.Editor, app.settings.Current().Editor)
 	}
 	mode := app.fileLanguage(content.Path)
-	doc.Load(content, mode)
+	doc.Load(content, mode.Language)
 
 	if item := app.session.tabFor(doc); item != nil {
 		app.bindServers(item.content.(*textPage), mode)

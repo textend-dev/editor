@@ -38,7 +38,7 @@ func TestMatch(t *testing.T) {
 			"tsconfig.dev.json": jsonc, "tsconfig.prod.json": plainJSON,
 			"config.toml": preferred, "config.dev.js": jsonc,
 		} {
-			if got := Match(filename, modes); got != want {
+			if got := Match(filename, modes).Language; got != want {
 				t.Errorf("%q 匹配到 %p (%+v)，预期 %p (%+v)", filename, got, got, want, want)
 			}
 		}

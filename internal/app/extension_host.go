@@ -415,15 +415,15 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 	})
 }
 
-// publish 启动时同步全部扩展。单包操作只在该包提供或撤销语言时重新匹配文档。
+// publish 模式和服务器可以来自不同扩展，任一方变化时都要重新绑定文档。
 func (host *extensionHost) publish(packageName string, before, statuses []extension.Status) {
 	host.refreshThemes(statuses)
 	host.statuses.Set(statuses)
-	providesModes := func(status extension.Status) bool {
-		return len(status.Languages()) > 0 && (packageName == "" || status.Selected().PackageName == packageName)
+	affectsLanguages := func(status extension.Status) bool {
+		return (len(status.Languages()) > 0 || len(status.Servers()) > 0) && (packageName == "" || status.Selected().PackageName == packageName)
 	}
 
-	if slices.ContainsFunc(before, providesModes) || slices.ContainsFunc(statuses, providesModes) {
+	if slices.ContainsFunc(before, affectsLanguages) || slices.ContainsFunc(statuses, affectsLanguages) {
 		host.refreshModes()
 	}
 }

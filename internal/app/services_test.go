@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/textend-dev/editor/internal/extension"
@@ -34,7 +35,7 @@ func serviceSession(t *testing.T, dataDir string) (*App, <-chan func(), func()) 
 	return app, extensionCallbacks(app.extensions), deliver
 }
 
-// installService 两个包故意使用相同的模式 ID 和设置键，只有匹配规则和命令能区分它们。
+// installService 两个包共用设置键，分别支持自己的模式和外部的 Lua 模式。
 func installService(t *testing.T, app *App, callbacks <-chan func(), id string) string {
 	t.Helper()
 	directory := t.TempDir()
@@ -46,12 +47,13 @@ func installService(t *testing.T, app *App, callbacks <-chan func(), id string) 
 	writeExtensionFile(t, directory, "package.json", fmt.Sprintf(`{"name":%q,"textend":{"id":%q,"name":%q}}`, name, id, id))
 	writeExtensionFile(t, directory, "index.ts", fmt.Sprintf(`
 		import { defineLanguage, defineLanguageServer } from "@textend/core"
-		defineLanguage({ id: "source", name: "Source", src: import.meta.resolve("./languages/source.json"), files: ["*.%s"] })
-		defineLanguageServer({ languages: ["source"], section: "server" })
+		defineLanguage({ id: "%[1]s", name: "Source", src: import.meta.resolve("./languages/source.json"), files: ["*.%[1]s"] })
+		defineLanguageServer({ languages: ["%[1]s", "lua"], section: "server" })
 	`, id))
 	writeExtensionFile(t, directory, "languages/source.json", `{"lineComments":["//"]}`)
 	writeExtensionFile(t, directory, "schema.json", fmt.Sprintf(`{"type":"object","properties":{
 		"server":{"type":"object","properties":{
+			"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
 			"command":{"type":"string","title":"Command","default":%q}
 		}}
 	}}`, filepath.Join(directory, id+"-server")))
@@ -85,7 +87,7 @@ func TestServerDocumentLifecycle(t *testing.T) {
 	app, callbacks, deliver := serviceSession(t, dataDir)
 	installService(t, app, callbacks, "alpha")
 	first := app.session.layout.current().content.(*textPage)
-	app.selectLanguage(modeKey{extensionID: "alpha", modeID: "source"})
+	app.selectLanguage(modeKey{extensionID: "alpha", modeID: "alpha"})
 	first.doc.Editor.Insert("draft")
 
 	if first.language() == nil || first.binding != nil {
@@ -164,6 +166,14 @@ func TestServerExtensionLifecycle(t *testing.T) {
 	deliver()
 	original := pageServer(t, first, "alpha")
 	other := pageServer(t, second, "beta")
+	app.openFiles("", writeTestFile(t, directory, "shared.lua"))
+	shared := app.session.layout.current().content.(*textPage)
+	installLuaExtension(t, app, app.dialogs.(*fakeDialogs), callbacks)
+
+	if !slices.Equal(shared.binding.Connections(), []*language.Connection{original, other}) {
+		t.Fatal("后启用的语言模式未绑定两个扩展各自的服务器")
+	}
+	app.session.activate(second.doc)
 	host := app.extensions
 	host.run(name, reloadExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return name, loader.Reload(ctx, name)
@@ -180,7 +190,7 @@ func TestServerExtensionLifecycle(t *testing.T) {
 	}, app.showExtensionError)
 	receiveExtension(t, callbacks)
 
-	if first.binding != nil || pageServer(t, second, "beta") != other {
+	if first.binding != nil || pageServer(t, second, "beta") != other || pageServer(t, shared, "beta") != other {
 		t.Fatal("禁用扩展后后台文档仍绑定服务器或改变了当前文档的连接")
 	}
 	host.enable(name, app.showExtensionError)

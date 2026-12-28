@@ -36,6 +36,7 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 	writeExtensionFile(t, dir, "languages/go.json", `{"lineComments":["//"]}`)
 	writeExtensionFile(t, dir, "schema.json", `{"type":"object","properties":{
 		"server":{"type":"object","properties":{
+			"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
 			"command":{"type":"string","title":"Command","default":""},
 			"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
 			"trace":{"type":"string","title":"Trace","default":"off"},
@@ -70,7 +71,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	app, config := serverSettingsFixture(t, &changes)
 	host := app.extensions
 	pkg := host.statuses.Peek()[0].Selected()
-	const original = `{"server":{"command":"gopls","arguments":["--stdio"],"trace":"verbose",
+	const original = `{"server":{"enabled":true,"command":"gopls","arguments":["--stdio"],"trace":"verbose",
 		"diagnostics":{"enabled":false,"delay":125},"settings":{"gopls":{"semanticTokens":true,"extra":true}}}}`
 
 	if err := os.WriteFile(config.path, []byte(original), 0600); err != nil {
@@ -78,6 +79,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	}
 	writeExtensionFile(t, pkg.Directory, "schema.json", `{"type":"object","properties":{
 		"server":{"type":"object","properties":{
+			"enabled":{"type":"boolean","title":"Enable Language Server","default":false},
 			"command":{"type":"string","title":"Command","default":""},
 			"diagnostics":{"type":"object","properties":{
 				"delay":{"type":"integer","title":"Delay","default":500}
@@ -90,7 +92,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	}
 	config = host.settings[pkg.PackageName]
 	got := config.serverConfig("server")
-	want := language.Config{Command: "gopls", Settings: map[string]any{"gopls": map[string]any{"semanticTokens": true, "extra": true}}}
+	want := language.Config{Enabled: true, Command: "gopls", Settings: map[string]any{"gopls": map[string]any{"semanticTokens": true, "extra": true}}}
 	want.Diagnostics.Delay = 125
 
 	if !reflect.DeepEqual(got, want) {

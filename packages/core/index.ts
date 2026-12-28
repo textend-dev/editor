@@ -44,7 +44,7 @@ export type LanguageFeature =
   | 'foldingRange';
 
 export interface LanguageServerOptions {
-  /** One or more language IDs declared by this extension with `defineLanguage()`. */
+  /** Language IDs to serve, including modes provided by other extensions. */
   languages: string[];
   /** Key of the server configuration object in this extension's settings. */
   section: string;
@@ -85,7 +85,7 @@ export function defineLanguage({ id, name, src, files = [] }: LanguageOptions): 
   host.registerLanguage(id, name, src, ...files);
 }
 
-/** Associates a language server with this extension's languages during activation. */
+/** Registers a server for matching language modes during extension activation. */
 export function defineLanguageServer({
   languages,
   section,

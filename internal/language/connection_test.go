@@ -172,11 +172,11 @@ func (fixture *serverFixture) config(mode string) Config {
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
-	return Config{Command: path, Arguments: []string{"-test.run=^TestServerProcess$", "--", fixture.logPath, mode}}
+	return Config{Enabled: true, Command: path, Arguments: []string{"-test.run=^TestServerProcess$", "--", fixture.logPath, mode}}
 }
 
 func (fixture *serverFixture) bind(path string, state *editor.State, servers []*Server, config func(string) Config) *Binding {
-	doc := fixture.services.Bind(nil, state, path, "test", Mode{ID: "demo", Language: state.Buffer.Language()}, servers, config)
+	doc := fixture.services.Bind(nil, state, path, Mode{ID: "demo", Language: state.Buffer.Language()}, Provider{"test", servers, config})
 	fixture.t.Cleanup(doc.Close)
 	return doc
 }
@@ -232,7 +232,7 @@ func TestServerLifecycle(t *testing.T) {
 	mode := Mode{ID: "demo"}
 	setTrace := func(trace string) {
 		options.Trace = trace
-		fixture.services.Bind(doc, state, path, "test", mode, servers, config)
+		fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config})
 	}
 
 	// 就绪前改回初始值，无需再通知服务器。
@@ -250,12 +250,12 @@ func TestServerLifecycle(t *testing.T) {
 	options.Trace = "verbose"
 
 	for range 2 {
-		if fixture.services.Bind(doc, state, path, "test", mode, servers, config) != doc || server.process != process {
+		if fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config}) != doc || server.process != process {
 			t.Fatal("非启动项变化或重复写入相同配置不应替换进程或文档")
 		}
 	}
 	options.Arguments = append(options.Arguments, "--updated")
-	fixture.services.Bind(doc, state, path, "test", mode, servers, config)
+	fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config})
 
 	if server.process == process || !server.Restarting() {
 		t.Fatal("修改启动参数没有更换进程")
@@ -266,7 +266,7 @@ func TestServerLifecycle(t *testing.T) {
 	fixture.await(func() bool { return !server.Restarting() })
 	options.Command = ""
 
-	if fixture.services.Bind(doc, state, path, "test", mode, servers, config) != nil {
+	if fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config}) != nil {
 		t.Fatal("清空命令后仍有连接")
 	}
 	fixture.services.Wait()

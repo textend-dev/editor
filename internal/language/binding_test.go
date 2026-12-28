@@ -62,7 +62,7 @@ func TestMultipleServers(t *testing.T) {
 	}
 	second.publish(publication{URI: doc.uri, Items: []diagnostic{{Message: "current"}}})
 	survivor := second.process
-	fixture.services.Bind(doc, state, path, "test", Mode{ID: "demo"}, servers[1:], fixture.config)
+	fixture.services.Bind(doc, state, path, Mode{ID: "demo"}, Provider{"test", servers[1:], fixture.config})
 	doc.Format()
 	fixture.await(func() bool { return doc.pending["formatting"] == nil })
 
@@ -111,7 +111,7 @@ func TestRebindMode(t *testing.T) {
 	connection := doc.connections[0]
 	fixture.await(func() bool { return !connection.Restarting() })
 	process := connection.process
-	next := fixture.services.Bind(doc, state, filepath.Join(dir, "new.demo"), "test", Mode{ID: "other"}, servers, fixture.config)
+	next := fixture.services.Bind(doc, state, filepath.Join(dir, "new.demo"), Mode{ID: "other"}, Provider{"test", servers, fixture.config})
 
 	if next.connections[0].process != process {
 		t.Fatal("同目录切换模式不应重启共用进程")
@@ -157,12 +157,12 @@ func TestRebindLanguage(t *testing.T) {
 	fixture.await(func() bool { return doc.folding.ranges[0] == 1 })
 	process := doc.connections[0].process
 
-	if same := fixture.services.Bind(doc, state, path, "test", first, servers, fixture.config); same != doc {
+	if same := fixture.services.Bind(doc, state, path, first, Provider{"test", servers, fixture.config}); same != doc {
 		same.Close()
 		t.Fatal("启用服务器折叠后重复绑定了同一语言实例")
 	}
 	next := mode("#")
-	rebound := fixture.services.Bind(doc, state, path, "test", next, servers, fixture.config)
+	rebound := fixture.services.Bind(doc, state, path, next, Provider{"test", servers, fixture.config})
 	t.Cleanup(rebound.Close)
 	state.Buffer.SetLanguage(next.Language)
 	state.Refresh()

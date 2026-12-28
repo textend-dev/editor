@@ -169,22 +169,19 @@ func TestLanguageServerRegistration(t *testing.T) {
 	if len(current) != 2 || servers[0] == current[0] || servers[1] == current[1] {
 		t.Fatal("重载应创建新的服务器注册")
 	}
-	writeFile(t, source, "main.ts", languageImport+serverImport+registerJavaScript+registerLinter+registerServer)
+	writeFile(t, source, "main.ts", serverImport+registerServer)
 
-	if err := loader.Reload(t.Context(), name); err == nil || !strings.Contains(err.Error(), "javascriptreact") {
-		t.Fatalf("未报告本次入口缺失的模式：%v", err)
+	if err := loader.Reload(t.Context(), name); err != nil {
+		t.Fatal(err)
 	}
-	if failed := checkStatus(t, loader, name, Development, true, true); len(failed.Servers()) != 0 || len(failed.Languages()) != 0 {
-		t.Fatal("重载失败后仍有语言模式或服务器")
+	if active := checkStatus(t, loader, name, Development, true, false); len(active.Servers()) != 1 || len(active.Languages()) != 0 {
+		t.Fatal("单独注册服务器时丢失了服务或保留了上次的模式")
 	}
 }
 
 // TestInvalidLanguageServer 注册参数有误时不能发布同一入口中已注册的资源。
 func TestInvalidLanguageServer(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
-	other := extensionDir(t, "javascript", "")
-	writeModes(t, other, registerJSX)
-	addSource(t, loader, other, Development)
 	source := extensionDir(t, "typescript", "")
 	writeModes(t, source, registerJavaScript)
 	name, err := loader.Add(t.Context(), source, Development)
@@ -196,7 +193,7 @@ func TestInvalidLanguageServer(t *testing.T) {
 	for _, properties := range []string{
 		`languages: []`,
 		`languages: "javascript"`,
-		`languages: ["javascriptreact"]`,
+		`languages: ["javascript", " "]`,
 		`section: " "`,
 		`section: 1`,
 		`rootMarkers: ".git"`,

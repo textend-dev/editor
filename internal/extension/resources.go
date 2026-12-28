@@ -59,43 +59,40 @@ func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 			pending.languages = append(pending.languages, language.Mode{ID: id, Files: files, Language: grammar})
 			return nil
 		},
-		server: func(server *language.Server) {
-			pending.servers = append(pending.servers, server)
-		},
+		server: pending.registerServer,
 	}
 }
 
-// validateServers 入口执行完再核对本扩展注册的模式，允许先声明服务器再声明模式。
-func (snapshot *resources) validateServers() error {
-	for _, server := range snapshot.servers {
-		if strings.TrimSpace(server.Section) == "" || len(server.Languages) == 0 {
-			return errors.New("defineLanguageServer requires a non-empty section and languages list")
+// 模式可以由稍后启用的其他扩展提供，注册时只校验声明本身。
+func (pending *resources) registerServer(server *language.Server) error {
+	if strings.TrimSpace(server.Section) == "" || len(server.Languages) == 0 {
+		return errors.New("defineLanguageServer requires a non-empty section and languages list")
+	}
+
+	for _, id := range server.Languages {
+		if strings.TrimSpace(id) == "" {
+			return errors.New("defineLanguageServer requires non-empty language IDs")
+		}
+	}
+	for _, group := range server.RootMarkers {
+		if len(group) == 0 {
+			return errors.New("defineLanguageServer: rootMarkers groups must not be empty")
 		}
 
-		for _, id := range server.Languages {
-			if !slices.ContainsFunc(snapshot.languages, func(mode language.Mode) bool { return mode.ID == id }) {
-				return fmt.Errorf("defineLanguageServer: language %q is not registered by this extension", id)
-			}
-		}
-		for _, group := range server.RootMarkers {
-			if len(group) == 0 {
-				return errors.New("defineLanguageServer: rootMarkers groups must not be empty")
-			}
-
-			for _, marker := range group {
-				if strings.TrimSpace(marker) == "" || marker == "." || !filepath.IsLocal(marker) || strings.ContainsAny(marker, "/\\\x00") {
-					return fmt.Errorf("defineLanguageServer: expected a file or directory name in rootMarkers, got %q", marker)
-				}
-			}
-		}
-		for _, feature := range server.ExcludeFeatures {
-			switch feature {
-			case "diagnostics", "completion", "hover", "definition", "formatting", "semanticTokens", "foldingRange":
-			default:
-				return fmt.Errorf("defineLanguageServer: unknown feature %q in excludeFeatures", feature)
+		for _, marker := range group {
+			if strings.TrimSpace(marker) == "" || marker == "." || !filepath.IsLocal(marker) || strings.ContainsAny(marker, "/\\\x00") {
+				return fmt.Errorf("defineLanguageServer: expected a file or directory name in rootMarkers, got %q", marker)
 			}
 		}
 	}
+	for _, feature := range server.ExcludeFeatures {
+		switch feature {
+		case "diagnostics", "completion", "hover", "definition", "formatting", "semanticTokens", "foldingRange":
+		default:
+			return fmt.Errorf("defineLanguageServer: unknown feature %q in excludeFeatures", feature)
+		}
+	}
+	pending.servers = append(pending.servers, server)
 	return nil
 }
 

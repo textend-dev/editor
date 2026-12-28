@@ -17,8 +17,8 @@ type Mode struct {
 }
 
 // Match 按文件名选择语言。规则优先级相同时，按显示名、扩展 ID 依次比较，避免加载顺序影响结果。
-func Match(filename string, modes iter.Seq2[string, Mode]) *editor.Language {
-	var best *editor.Language
+func Match(filename string, modes iter.Seq2[string, Mode]) Mode {
+	var best Mode
 	var owner string
 	var priority int
 
@@ -28,11 +28,11 @@ func Match(filename string, modes iter.Seq2[string, Mode]) *editor.Language {
 		if score == 0 || score < priority {
 			continue
 		}
-		if score == priority && (mode.Language.Name > best.Name ||
-			mode.Language.Name == best.Name && extensionID >= owner) {
+		if score == priority && (mode.Language.Name > best.Language.Name ||
+			mode.Language.Name == best.Language.Name && extensionID >= owner) {
 			continue
 		}
-		best, owner, priority = mode.Language, extensionID, score
+		best, owner, priority = mode, extensionID, score
 	}
 	return best
 }

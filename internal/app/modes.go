@@ -103,22 +103,22 @@ func (app *App) modes(yield func(string, language.Mode) bool) {
 }
 
 // fileLanguage 只匹配实际文件名。无路径的文档不使用 Untitled 作为匹配依据。
-func (app *App) fileLanguage(path string) *editor.Language {
+func (app *App) fileLanguage(path string) language.Mode {
 	if path == "" {
-		return nil
+		return language.Mode{}
 	}
 	return language.Match(filepath.Base(path), app.modes)
 }
 
 // resolveLanguage 保留仍可用的手选模式。模式被撤销时清除选择，重新按文件名匹配。
-func (app *App) resolveLanguage(page *textPage) *editor.Language {
+func (app *App) resolveLanguage(page *textPage) language.Mode {
 	if key := page.manualMode; key != nil {
 		if *key == (modeKey{}) {
-			return nil
+			return language.Mode{}
 		}
 		for owner, mode := range app.modes {
 			if owner == key.extensionID && mode.ID == key.modeID {
-				return mode.Language
+				return mode
 			}
 		}
 		page.manualMode = nil
@@ -130,12 +130,12 @@ func (app *App) resolveLanguage(page *textPage) *editor.Language {
 func (app *App) bindLanguage(page *textPage) bool {
 	mode := app.resolveLanguage(page)
 
-	isModeChanged := page.language() != mode
+	isModeChanged := page.language() != mode.Language
 	previous := page.binding.Connections()
 	app.bindServers(page, mode)
 
 	if isModeChanged {
-		page.doc.SetLanguage(mode)
+		page.doc.SetLanguage(mode.Language)
 	}
 	return isModeChanged || !slices.Equal(previous, page.binding.Connections())
 }

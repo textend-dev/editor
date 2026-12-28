@@ -28,19 +28,26 @@ type Binding struct {
 	tokenSource, foldSource *process
 }
 
-// Bind 只关联当前模式的已配置服务器。路径或模式改变时，先找出可继续使用的进程再切换订阅。
-func (services *Services) Bind(doc *Binding, state *editor.State, path, owner string, mode Mode, servers []*Server, config func(string) Config) *Binding {
+// Provider 将一次扩展加载的服务器注册与该扩展自己的设置关联。
+type Provider struct {
+	ExtensionID string
+	Servers     []*Server
+	Config      func(section string) Config
+}
+
+// Bind 先收集当前模式可用的全部连接，再切换订阅，保留仍在使用的进程。
+func (services *Services) Bind(doc *Binding, state *editor.State, path string, mode Mode, providers ...Provider) *Binding {
 	var connections []*Connection
 
-	if path != "" {
-		for _, server := range servers {
+	for _, provider := range providers {
+		for _, server := range provider.Servers {
 			if !slices.Contains(server.Languages, mode.ID) {
 				continue
 			}
-			options := config(server.Section)
+			options := provider.Config(server.Section)
 
-			if options.Command != "" {
-				connections = append(connections, services.connection(server, owner, path, options))
+			if options.Enabled && options.Command != "" {
+				connections = append(connections, services.connection(server, provider.ExtensionID, path, options))
 			}
 		}
 	}

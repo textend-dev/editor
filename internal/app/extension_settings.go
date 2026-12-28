@@ -56,6 +56,8 @@ func (config *extensionSettings) serverOptions(section string, values map[string
 		value := options[field.Key]
 
 		switch field.Key {
+		case "enabled":
+			result.Enabled, _ = value.(bool)
 		case "command":
 			result.Command, _ = value.(string)
 		case "arguments":
@@ -203,7 +205,10 @@ func (host *extensionHost) refreshServerSettings(config *extensionSettings, prev
 		}
 
 		for _, server := range status.Servers() {
-			if !reflect.DeepEqual(config.serverOptions(server.Section, previous), config.serverConfig(server.Section)) {
+			before := config.serverOptions(server.Section, previous)
+			after := config.serverConfig(server.Section)
+
+			if (before.Enabled || after.Enabled) && !reflect.DeepEqual(before, after) {
 				host.refreshModes()
 				return
 			}

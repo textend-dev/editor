@@ -59,8 +59,12 @@ func TestServerStatus(t *testing.T) {
 	}
 	mode := language.Mode{ID: "go", Language: page.language()}
 	bind := func(selected []*language.Server) {
-		page.binding = services.Bind(page.binding, page.doc.Editor, filepath.Join(dir, "file.go"), "gopher", mode, selected,
-			func(section string) language.Config { return language.Config{Command: filepath.Join(dir, section)} })
+		page.binding = services.Bind(page.binding, page.doc.Editor, filepath.Join(dir, "file.go"), mode, language.Provider{
+			ExtensionID: "gopher", Servers: selected,
+			Config: func(section string) language.Config {
+				return language.Config{Enabled: true, Command: filepath.Join(dir, section)}
+			},
+		})
 		app.invalidateWindow()
 	}
 	tester := ui.NewTester(app.View, 900, 600)

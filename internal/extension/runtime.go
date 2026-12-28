@@ -22,7 +22,7 @@ type registrations struct {
 	locale   func(string, string) error
 	theme    func(theme.Definition) error
 	language func(id, name, source string, files []string) error
-	server   func(*language.Server)
+	server   func(*language.Server) error
 }
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
@@ -221,8 +221,7 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 		if err := runtime.Unmarshal(args[0], &server); err != nil {
 			return moejs.Undefined(), fmt.Errorf("defineLanguageServer: %w", err)
 		}
-		hooks.server(&server)
-		return moejs.Undefined(), nil
+		return moejs.Undefined(), hooks.server(&server)
 	})
 
 	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale); err != nil {
