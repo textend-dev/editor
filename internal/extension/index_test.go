@@ -326,6 +326,9 @@ func TestIndexWriteFailure(t *testing.T) {
 	if err := loader.Disable(packageName); err == nil {
 		t.Fatal("Disable succeeded without saving")
 	}
+	if err := loader.DisableAt(packageName, Release); err == nil {
+		t.Fatal("DisableAt succeeded without saving")
+	}
 	if err := loader.Switch(ctx, packageName, Release); err == nil {
 		t.Fatal("Switch succeeded without saving")
 	}

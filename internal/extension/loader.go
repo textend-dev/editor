@@ -193,13 +193,24 @@ func (loader *Loader) Enable(ctx context.Context, packageName string) error {
 
 // Disable 停止当前实例并清除本次加载失败标记，保留两个来源。
 func (loader *Loader) Disable(packageName string) error {
+	return loader.DisableAt(packageName, "")
+}
+
+// DisableAt 将排队中的来源选择和禁用状态一次写入索引，不启动目标入口。空来源保留当前选择。
+func (loader *Loader) DisableAt(packageName string, source Source) error {
 	current, err := loader.find(packageName)
 
 	if err != nil {
 		return err
 	}
-	if current.IsEnabled {
+	if source == "" {
+		source = current.Source
+	} else if err := current.checkSource(source); err != nil {
+		return err
+	}
+	if current.IsEnabled || current.Source != source {
 		next := current.Installation
+		next.Source = source
 		next.IsEnabled = false
 
 		if err := loader.saveIndex(packageName, &next); err != nil {
@@ -232,10 +243,14 @@ func (loader *Loader) Switch(ctx context.Context, packageName string, source Sou
 	if err != nil {
 		return err
 	}
-	if target := current.origin(source); target == nil || target.Directory == "" {
-		return fmt.Errorf("extension %q has no %q source", packageName, source)
+	if err := current.checkSource(source); err != nil {
+		return err
 	}
 	if current.Source == source {
+		// 启动时切换会中断原入口。切回时只恢复被中断的实例，保留仍在运行的实例。
+		if current.IsEnabled && current.state == nil && !current.hasLoadError {
+			return loader.load(ctx, current, false)
+		}
 		return nil
 	}
 	next := current.Installation
@@ -286,6 +301,13 @@ func (loader *Loader) find(packageName string) (*entry, error) {
 		return nil, fmt.Errorf("unknown extension %q", packageName)
 	}
 	return current, nil
+}
+
+func (current *entry) checkSource(source Source) error {
+	if target := current.origin(source); target == nil || target.Directory == "" {
+		return fmt.Errorf("extension %q has no %q source", current.Selected().PackageName, source)
+	}
+	return nil
 }
 
 // Selected 返回当前选用的版本，包括禁用和加载失败的扩展。

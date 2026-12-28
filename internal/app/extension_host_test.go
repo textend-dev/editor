@@ -295,6 +295,91 @@ func TestDisableQueuedReload(t *testing.T) {
 	}
 }
 
+// TestQueuedSwitch 切换尚未执行时，切回原版不重启实例，禁用则记住目标版本但不执行入口。
+func TestQueuedSwitch(t *testing.T) {
+	for _, test := range []struct {
+		name, command string
+		isStartup     bool
+		source        extension.Source
+		isEnabled     bool
+	}{
+		{"reverse", "Switch to Development", false, extension.Development, true},
+		{"reverse during startup", "Switch to Development", true, extension.Development, true},
+		{"disable", "Disable", false, extension.Release, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app, dialogs := newTestApp(t)
+			dir := t.TempDir()
+			app.initExtensions(dir)
+			callbacks := extensionCallbacks(app.extensions)
+			const name = "textend-extension-demo"
+			dialogs.openPath = releaseArchive(t, extension.Manifest{PackageName: name, ID: "demo", Version: "1.0.0"})
+			app.installExtension(extension.Release)
+			receiveExtension(t, callbacks)
+			receiveExtension(t, callbacks)
+			dev := t.TempDir()
+			writeExtensionFile(t, dev, "package.json", `{"name":"textend-extension-demo","textend":{"id":"demo","name":"Local demo"}}`)
+			writeExtensionFile(t, dev, "index.ts", "export {}")
+			dialogs.openPath = dev
+			app.installExtension(extension.Development)
+			receiveExtension(t, callbacks)
+
+			if test.isStartup {
+				app.extensions.stop()
+				app.initExtensions(dir)
+				callbacks = extensionCallbacks(app.extensions)
+			} else {
+				writeExtensionFile(t, dev, "index.ts", `throw new Error("unexpected restart")`)
+			}
+			host := app.extensions
+			defer host.stop()
+			writeExtensionFile(t, filepath.Join(dir, "extensions", name), "index.ts", `throw new Error("unexpected switch")`)
+			app.openExtensions(nil)
+			tester := ui.NewTester(app.View, 920, 560)
+			defer tester.Close()
+
+			// 暂不交付队首结果，两次点击都发生在切换取得加载器之前。
+			host.run("", manageExtension, func(context.Context, *extension.Loader) (string, error) {
+				return "", nil
+			}, app.showExtensionError)
+
+			if test.isStartup {
+				host.start()
+			}
+			clickExtension(t, tester, "Enabled")
+			clickExtension(t, tester, "Switch to Release")
+
+			if err := tester.RightClick("Sample"); err != nil {
+				t.Fatal(err)
+			}
+			clickExtension(t, tester, test.command)
+
+			if tester.HasExactText("Development") != (test.source == extension.Development) {
+				t.Errorf("排队期间的选择错误：%v", tester.Texts())
+			}
+			for host.isBusy.Peek() {
+				receiveExtension(t, callbacks)
+			}
+			status, _ := host.loader.Status(name)
+
+			if status.Source != test.source || status.IsEnabled != test.isEnabled || status.IsActive != test.isEnabled ||
+				status.HasLoadError || len(dialogs.errors) != 0 || len(host.progress.Peek()) != 0 {
+				t.Fatalf("切换结果：%s，启用 %t，运行 %t，错误 %v", status.Source, status.IsEnabled, status.IsActive, dialogs.errors)
+			}
+			restored, err := extension.Open(filepath.Join(dir, "extensions"))
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restored.Close()
+
+			if saved, ok := restored.Status(name); !ok || saved.Source != test.source || saved.IsEnabled != test.isEnabled {
+				t.Fatalf("重启后的选择错误：%+v", saved)
+			}
+		})
+	}
+}
+
 // TestQueuedEnable 取消排队的首次启用后，保留安装记录，下一次手动启用可以立即排队。
 func TestQueuedEnable(t *testing.T) {
 	app, dialogs := newTestApp(t)

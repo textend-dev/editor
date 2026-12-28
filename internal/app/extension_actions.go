@@ -79,9 +79,9 @@ func (app *App) extensionMenu(menu *ui.Menu, status extension.Status) {
 
 		if status.HasLoadError {
 			add(locales.DialogReload(), reloadExtension, reload)
-			add(locales.ExtensionsDisable(), manageExtension, disable)
+			add(locales.ExtensionsDisable(), disableExtension, disable)
 		} else {
-			add(locales.ExtensionsDisable(), manageExtension, disable)
+			add(locales.ExtensionsDisable(), disableExtension, disable)
 			add(locales.DialogReload(), reloadExtension, reload)
 		}
 	} else {

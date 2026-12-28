@@ -338,6 +338,7 @@ func TestUnavailableSource(t *testing.T) {
 
 	for _, err := range []error{
 		loader.Switch(ctx, packageName, Development), loader.Switch(ctx, packageName, "unknown"),
+		loader.DisableAt(packageName, Development), loader.DisableAt(packageName, "unknown"),
 		loader.Enable(ctx, packageName),
 		loader.Enable(ctx, "other"), loader.Reload(ctx, "other"),
 		loader.Disable("other"), loader.Switch(ctx, "other", Release),

@@ -118,6 +118,7 @@ type extensionOperation int
 const (
 	manageExtension extensionOperation = iota
 	enableExtension
+	disableExtension
 	reloadExtension
 	switchToDevelopment
 	switchToRelease
@@ -142,12 +143,16 @@ func (operation extensionOperation) switchTarget() extension.Source {
 type extensionJob struct {
 	packageName string
 	operation   extensionOperation
+	isDisabling bool
 	cancel      context.CancelFunc
 	turn        chan []extension.Status
 }
 
 // canInterrupt 启动和重载期间保留状态菜单，解除未选中的开发目录也不阻止用户中断正式版。
 func (job *extensionJob) canInterrupt() bool {
+	if job.isDisabling {
+		return false
+	}
 	return job.operation == manageExtension || job.operation == reloadExtension || job.operation.switchTarget() != "" ||
 		job.operation == unlinkInactive || job.operation == updateRelease && job.cancel == nil
 }
@@ -220,7 +225,13 @@ func (host *extensionHost) run(packageName string, operation extensionOperation,
 		switch {
 		case previous == nil:
 			host.loader.Interrupt(packageName)
-		case previous.operation == reloadExtension && operation != reloadExtension && host.dequeue(previous):
+		case previous.operation.switchTarget() != "" && operation == disableExtension && slices.Contains(host.queue, previous):
+			// 原位禁用，保留列表已显示的目标来源和其他包的排队顺序。
+			previous.isDisabling = true
+			host.progress.Notify()
+			return
+		case previous.operation != operation && (previous.operation == reloadExtension ||
+			previous.operation.switchTarget() != "" && operation.switchTarget() != "") && host.dequeue(previous):
 			close(previous.turn)
 			host.forget(previous)
 		case previous.canInterrupt() && host.loader.Interrupt(packageName):
@@ -346,7 +357,15 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 			return
 		}
 	}
-	packageName, err := action(ctx, host.loader)
+	var packageName string
+	var err error
+
+	if job.isDisabling {
+		packageName = job.packageName
+		err = host.loader.DisableAt(packageName, job.operation.switchTarget())
+	} else {
+		packageName, err = action(ctx, host.loader)
+	}
 	statuses := host.loader.Statuses()
 	isNew := len(statuses) > len(before)
 	// 连续重载失败时，扩展状态相同，磁盘上的设置声明和译文仍可能变化。
