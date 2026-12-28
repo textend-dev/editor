@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/mod/semver"
@@ -34,6 +35,12 @@ type Manifest struct {
 	Description string
 	Repository  string
 	Entry       string
+	related     string
+}
+
+// Related 返回当前版本声明的可选配套扩展，按完整包名排序。
+func (manifest Manifest) Related() []string {
+	return strings.Fields(manifest.related)
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
@@ -79,6 +86,10 @@ func ParseManifest(data []byte, source Source) (Manifest, error) {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"textend"`
+		PeerDependencies     map[string]string `json:"peerDependencies"`
+		PeerDependenciesMeta map[string]struct {
+			Optional bool `json:"optional"`
+		} `json:"peerDependenciesMeta"`
 	}
 
 	if err := json.Unmarshal(data, &fields); err != nil {
@@ -106,6 +117,17 @@ func ParseManifest(data []byte, source Source) (Manifest, error) {
 	if strings.TrimSpace(manifest.Name) == "" {
 		return Manifest{}, errors.New("package.json: textend.name must be a non-empty string")
 	}
+	var related []string
+
+	for name, version := range fields.PeerDependencies {
+		if fields.PeerDependenciesMeta[name].Optional && name != fields.Name && validPackageName(name) && strings.TrimSpace(version) != "" {
+			related = append(related, name)
+		}
+	}
+	// 包名不含空格。排序后合并，保持清单和列表快照可按值比较。
+	slices.Sort(related)
+	manifest.related = strings.Join(related, " ")
+
 	switch source {
 	case Development:
 		return manifest, nil

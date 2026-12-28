@@ -166,6 +166,34 @@ func TestListings(t *testing.T) {
 	}
 }
 
+func TestRelated(t *testing.T) {
+	const combined = `
+		{"name":"textend-extension-html","version":"1.3.1","textend":{"id":"html","name":"HTML"}}
+		{"name":"@textend/extension-other","version":"1.0.0","textend":{"id":"other","name":"Other"}}
+		{"name":"textend-extension-invalid","version":"1.0.0"}
+		{"name":"@textend/extension-css","version":"0.1.0","textend":{"id":"css","name":"CSS"}}`
+	names := []string{"@textend/extension-css", "textend-extension-html", "textend-extension-invalid"}
+	calls := 0
+	client := &http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
+		calls++
+		const want = "https://cdn.jsdelivr.net/combine/npm/@textend/extension-css@latest/package.json,npm/textend-extension-html@latest/package.json,npm/textend-extension-invalid@latest/package.json"
+
+		if request.URL.String() != want {
+			t.Fatalf("Combine URL = %s, want %s", request.URL, want)
+		}
+		return reply(200, combined)
+	})}
+
+	if _, err := Related(t.Context(), client, nil); err != nil || calls != 0 {
+		t.Fatalf("empty request: %d calls, err = %v", calls, err)
+	}
+	manifests, err := Related(t.Context(), client, names)
+
+	if err != nil || calls != 1 || len(manifests) != 2 || manifests[names[0]].Version != "0.1.0" || manifests[names[1]].Name != "HTML" {
+		t.Fatalf("related = %+v, %d calls, err = %v", manifests, calls, err)
+	}
+}
+
 // TestFetchErrors HTTP 失败、响应截断和请求取消均交给调用方处理，不发起逐包请求。
 func TestFetchErrors(t *testing.T) {
 	const registry = `{"total":1,"objects":[{"package":{"name":"textend-extension-git","version":"1.0.0"}}]}`

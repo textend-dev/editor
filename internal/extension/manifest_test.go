@@ -3,6 +3,7 @@ package extension
 import (
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -51,6 +52,43 @@ func TestPackageManifest(t *testing.T) {
 
 	if got, err := ParseManifest(data, Release); err != nil || got != want {
 		t.Fatalf("ParseManifest = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func TestRelatedExtensions(t *testing.T) {
+	data := []byte(`{
+		"name":"@textend/extension-emmet",
+		"textend":{"id":"emmet","name":"Emmet"},
+		"version":"0.1.0",
+		"peerDependencies":{
+			"textend-extension-language-html":"*",
+			"@textend/extension-language-css":"^0.1.0",
+			"@textend/extension-emmet":"*",
+			"@textend/extension-invalid/path":"*",
+			"textend-extension-empty":" ",
+			"textend-extension-required":"*",
+			"textend-extension-unmarked":"*",
+			"typescript":"^7.0.0"
+		},
+		"peerDependenciesMeta":{
+			"textend-extension-language-html":{"optional":true},
+			"@textend/extension-language-css":{"optional":true},
+			"@textend/extension-emmet":{"optional":true},
+			"@textend/extension-invalid/path":{"optional":true},
+			"textend-extension-empty":{"optional":true},
+			"textend-extension-required":{"optional":false},
+			"textend-extension-missing":{"optional":true},
+			"typescript":{"optional":true}
+		}
+	}`)
+	want := []string{"@textend/extension-language-css", "textend-extension-language-html"}
+
+	for _, source := range []Source{Release, Development} {
+		manifest, err := ParseManifest(data, source)
+
+		if err != nil || !slices.Equal(manifest.Related(), want) {
+			t.Errorf("%s: related = %v, %v, want %v", source, manifest.Related(), err, want)
+		}
 	}
 }
 
