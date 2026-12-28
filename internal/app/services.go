@@ -46,18 +46,15 @@ func (session *session) isEditorVisible(state *editor.State) bool {
 	return false
 }
 
-// activeBinding 只读取当前焦点标签上的语言服务，不因打开命令面板切换目标。
-func (app *App) activeBinding() *language.Binding {
+// documentServers 状态栏与命令面板共用焦点文档的连接。打开浮层不切换目标。
+func (app *App) documentServers() []*language.Connection {
 	if item := app.session.layout.current(); item != nil {
 		if page, ok := item.content.(*textPage); ok {
-			return page.binding
+			return page.binding.Connections()
 		}
 	}
 	return nil
 }
-
-// documentServers 状态栏和命令面板共用当前文档的有序连接。
-func (app *App) documentServers() []*language.Connection { return app.activeBinding().Connections() }
 
 // goToDefinition 复用应用打开文件的路径解析、标签选择和文件监听。
 func (app *App) goToDefinition(target language.Location) {

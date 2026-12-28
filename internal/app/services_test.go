@@ -239,6 +239,7 @@ func TestTypeScriptServer(t *testing.T) {
 	defer tester.Close()
 	tester.Key(ui.Cmd, ui.KeyComma)
 	clickSetting(t, tester, "Extensions")
+
 	if !tester.HasExactText("Delay") || tester.HasExactText("Show Diagnostics") {
 		t.Fatal("诊断设置应只显示延迟", tester.Texts())
 	}

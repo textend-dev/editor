@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/internal/theme"
 	"github.com/textend-dev/editor/locales"
@@ -66,7 +67,8 @@ type paletteContext struct {
 	split               *split
 	hasDocument         bool
 	hasEditableDocument bool
-	isFormatAvailable   bool
+	binding             *language.Binding
+	formatterCount      int
 	serverCount         int
 	hasDiskPath         bool
 	isSaveAsAvailable   bool
@@ -89,12 +91,14 @@ func (app *App) paletteContext() paletteContext {
 		theme:       app.themes.ByID(app.committedThemeID()),
 	}
 	if doc != nil {
+		page := item.content.(*textPage)
 		state.hasEditableDocument = !doc.Editor.ReadOnly
-		state.isFormatAvailable = app.activeBinding().CanFormat()
-		state.serverCount = len(app.documentServers())
+		state.binding = page.binding
+		state.formatterCount = len(state.binding.Formatters())
+		state.serverCount = len(state.binding.Connections())
 		state.isSaveAsAvailable = doc.CanSaveAs()
 		state.lineEnding = text.LineEndingLabel(doc.Editor.Buffer)
-		state.language = item.content.(*textPage).language()
+		state.language = page.language()
 	}
 	return state
 }
@@ -180,30 +184,27 @@ func (app *App) eolArgs(current string) []paletteItem {
 	return items
 }
 
-// restartServerCommand 只有多个连接才需要选择，重名的服务器用设置项区分。
-func (app *App) restartServerCommand(count int) commandSpec {
-	command := commandSpec{
-		Name:      "restart-language-server",
-		Doc:       locales.CommandRestartLanguageServer(),
-		IsEnabled: count > 0,
-	}
+// serverCommand 只有多个可选连接时才进入参数层。连接数相同也可能有服务器被替换。
+func (app *App) serverCommand(name, description string, count int, list func() []*language.Connection, run func(*language.Connection)) commandSpec {
+	command := commandSpec{Name: name, Doc: description, IsEnabled: count > 0}
 
 	if count == 1 {
 		command.Run = func(*mygo.Window) error {
-			app.documentServers()[0].Restart()
+			run(list()[0])
 			return nil
 		}
 	} else if count > 1 {
 		command.Args = func() []paletteItem {
 			app.window.revision.Get()
-			servers := app.documentServers()
+			servers := list()
 			items := make([]paletteItem, 0, len(servers))
 
 			for _, server := range servers {
 				items = append(items, paletteItem{
+					ID:    server.ExtensionID(),
 					Label: serverLabel(server, servers),
 					Run: func(*mygo.Window) error {
-						server.Restart()
+						run(server)
 						return nil
 					},
 				})
@@ -269,15 +270,8 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			IsEnabled: state.hasDocument,
 			Run:       app.runEditorCommand(editor.Find),
 		},
-		{
-			Name:      "format-document",
-			Doc:       locales.CommandFormatDocument(),
-			IsEnabled: state.isFormatAvailable,
-			Run: func(*mygo.Window) error {
-				app.activeBinding().Format()
-				return nil
-			},
-		},
+		app.serverCommand("format-document", locales.CommandFormatDocument(),
+			state.formatterCount, state.binding.Formatters, state.binding.Format),
 		{
 			Name:      "language",
 			Doc:       locales.CommandLanguage(languageName(state.language)),
@@ -335,7 +329,8 @@ func (app *App) commandSpecs(state paletteContext) []commandSpec {
 			IsEnabled: state.hasEditableDocument,
 			Run:       app.runEditorCommand(editor.FindReplace),
 		},
-		app.restartServerCommand(state.serverCount),
+		app.serverCommand("restart-language-server", locales.CommandRestartLanguageServer(),
+			state.serverCount, state.binding.Connections, (*language.Connection).Restart),
 		{
 			Name:      "save",
 			Doc:       locales.CommandSave(ui.ShortcutText(ui.Cmd, ui.KeyS)),

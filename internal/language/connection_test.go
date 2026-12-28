@@ -129,6 +129,9 @@ func serverResponse(mode, method string) (string, error) {
 		}
 		return fmt.Sprintf(`[{"label":%q}]`, mode), nil
 	case "textDocument/formatting":
+		if mode == "unchanged" {
+			return "[]", nil
+		}
 		return fmt.Sprintf(`[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":%q}]`, mode), nil
 	case "textDocument/hover":
 		if mode == "second" {

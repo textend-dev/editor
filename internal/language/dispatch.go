@@ -9,15 +9,18 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
+func (connection *Connection) supports(feature string) bool {
+	proc := connection.process
+	return proc != nil && proc.isReady && proc.caps.supports(feature)
+}
+
 // providers 按注册顺序筛选已就绪且声明了该能力的服务器。
 func (doc *Binding) providers(feature string) []*process {
 	var result []*process
 
 	for _, connection := range doc.connections {
-		proc := connection.process
-
-		if proc != nil && proc.isReady && proc.caps.supports(feature) {
-			result = append(result, proc)
+		if connection.supports(feature) {
+			result = append(result, connection.process)
 		}
 	}
 	return result
@@ -247,18 +250,28 @@ func (doc *Binding) definition(offset int) {
 	})
 }
 
-// CanFormat 只对可编辑且已有格式化提供方的文档开放命令。
-func (doc *Binding) CanFormat() bool {
-	return doc != nil && !doc.state.ReadOnly && doc.first("formatting") != nil
+// Formatters 返回当前可为整份文档执行格式化的连接。
+func (doc *Binding) Formatters() []*Connection {
+	if doc == nil || doc.state.ReadOnly {
+		return nil
+	}
+	var servers []*Connection
+
+	for _, connection := range doc.connections {
+		if connection.supports("formatting") {
+			servers = append(servers, connection)
+		}
+	}
+	return servers
 }
 
-// Format 将格式化结果作为同一次编辑应用，不自动保存。
-func (doc *Binding) Format() {
-	if !doc.CanFormat() {
+// Format 只请求选中的服务器，将全部修改作为一次可撤销的编辑应用。
+func (doc *Binding) Format(server *Connection) {
+	if !slices.Contains(doc.Formatters(), server) {
 		return
 	}
 	size, insertSpaces := doc.state.TabSize, doc.state.Indent != editor.IndentTabs
-	doc.query("formatting", []*process{doc.first("formatting")}, func(ctx context.Context, queries []request) func() {
+	doc.query("formatting", []*process{server.process}, func(ctx context.Context, queries []request) func() {
 		edits, err := queries[0].format(ctx, size, insertSpaces)
 
 		if err != nil || len(edits) == 0 {

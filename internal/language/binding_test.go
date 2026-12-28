@@ -47,13 +47,13 @@ func TestMultipleServers(t *testing.T) {
 		return tester.HasExactText("first") && tester.HasExactText("second")
 	})
 	tester.Key(0, ui.KeyEscape)
-	doc.Format()
+	doc.Format(second)
 	fixture.await(func() bool { return doc.pending["formatting"] == nil })
 
-	if state.Buffer.String() != "firsts" || !state.Buffer.Undo() || state.Buffer.String() != "s" {
-		t.Fatal("格式化没有选用第一个服务器或无法完整撤销", state.Buffer.String())
+	if state.Buffer.String() != "seconds" || !state.Buffer.Undo() || state.Buffer.String() != "s" {
+		t.Fatal("格式化没有使用选中的第二台服务器或无法完整撤销", state.Buffer.String())
 	}
-	doc.Format()
+	doc.Format(first)
 	state.Buffer.Set("new draft")
 	second.publish(publication{URI: doc.uri, Version: new(uint64), Items: []diagnostic{{Message: "old"}}})
 
@@ -63,7 +63,12 @@ func TestMultipleServers(t *testing.T) {
 	second.publish(publication{URI: doc.uri, Items: []diagnostic{{Message: "current"}}})
 	survivor := second.process
 	fixture.services.Bind(doc, state, path, Mode{ID: "demo"}, remaining)
-	doc.Format()
+	doc.Format(first)
+
+	if doc.pending["formatting"] != nil {
+		t.Fatal("所选服务器已移除，不应转交其他服务器格式化")
+	}
+	doc.Format(second)
 	fixture.await(func() bool { return doc.pending["formatting"] == nil })
 
 	if second.process != survivor || state.Buffer.String() != "secondnew draft" {
@@ -97,6 +102,45 @@ func TestMultipleServers(t *testing.T) {
 		if edit < 0 || complete <= edit {
 			t.Fatal("补全没有使用最新编辑", events)
 		}
+	}
+}
+
+// TestFormatters 只有就绪的整篇格式化服务可选，所选服务无修改时直接结束。
+func TestFormatters(t *testing.T) {
+	fixture := newServerFixture(t)
+	state := &editor.State{Buffer: editor.NewBuffer("draft")}
+	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("first"), fixture.provider("lint"), fixture.provider("unchanged"))
+	first, lint, last := doc.connections[0], doc.connections[1], doc.connections[2]
+
+	if len(doc.Formatters()) != 0 {
+		t.Fatal("尚未初始化的服务器不应参与格式化")
+	}
+	fixture.await(func() bool { return !first.Restarting() && !lint.Restarting() && !last.Restarting() })
+
+	if !slices.Equal(doc.Formatters(), []*Connection{first, last}) {
+		t.Fatal("格式化候选应排除只提供诊断的服务器")
+	}
+	state.ReadOnly = true
+	doc.Format(first)
+
+	if len(doc.Formatters()) != 0 || doc.pending["formatting"] != nil {
+		t.Fatal("只读文档不应提供或执行格式化")
+	}
+	state.ReadOnly = false
+	doc.Format(last)
+	fixture.await(func() bool { return doc.pending["formatting"] == nil })
+	doc.Close()
+	fixture.services.Wait()
+	var requests int
+
+	for _, event := range fixture.log() {
+		if event.Method == "textDocument/formatting" {
+			requests++
+		}
+	}
+
+	if requests != 1 || state.Buffer.String() != "draft" {
+		t.Fatalf("空结果后不应请求其他服务器，发送了 %d 次请求，正文为 %q", requests, state.Buffer.String())
 	}
 }
 
@@ -225,7 +269,7 @@ func TestResultSources(t *testing.T) {
 			hover := fixture.next()
 			state.OnDefinition(0)
 			definition := fixture.next()
-			doc.Format()
+			doc.Format(doc.connections[0])
 			format := fixture.next()
 
 			doc.connections[index].Restart()
@@ -339,8 +383,8 @@ func TestStaleResults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "demo")
 	doc := fixture.bind(path, state, fixture.provider("outline"))
 	server := doc.connections[0]
-	fixture.await(func() bool { return doc.CanFormat() })
-	doc.Format()
+	fixture.await(func() bool { return len(doc.Formatters()) == 1 })
+	doc.Format(server)
 	late := []func(){fixture.next(), fixture.next(), fixture.next()}
 	state.Buffer.Edit(editor.Edit{Start: 0, End: 1, Text: "demo"}, editor.Edit{Start: 5, End: 6, Text: "test"})
 	doc.Saved(state.Buffer.Snapshot())
@@ -358,7 +402,7 @@ func TestStaleResults(t *testing.T) {
 		t.Fatal("当前版本的结果没有生效")
 	}
 
-	doc.Format()
+	doc.Format(server)
 	stale := fixture.next()
 	server.Restart()
 	stale()
@@ -372,7 +416,7 @@ func TestStaleResults(t *testing.T) {
 		t.Fatal("重新连接后未恢复高亮和折叠")
 	}
 
-	doc.Format()
+	doc.Format(server)
 	stale = fixture.next()
 	doc.Close()
 	stale()
@@ -402,7 +446,7 @@ func TestStalledShutdown(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("draft")}
 	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("unresponsive"))
-	fixture.await(func() bool { return doc.CanFormat() })
+	fixture.await(func() bool { return !doc.connections[0].Restarting() })
 	doc.Close()
 	done := make(chan struct{})
 	go func() {
