@@ -16,16 +16,17 @@ import (
 	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/internal/text"
 )
 
 // extensionSettings 随所选版本替换，界面只订阅当前值。包名用于安装，ID 用于配置文件。
 type extensionSettings struct {
-	path       string
-	target     string
-	fields     []settings.Field
-	catalog    *i18n.Catalog
-	values     *ui.Signal[map[string]any]
-	beforeEdit map[string]any
+	path         string
+	documentPath string // 标签持有的路径。打开后移走配置并留下软链接时，标签仍保留原路径。
+	fields       []settings.Field
+	catalog      *i18n.Catalog
+	values       *ui.Signal[map[string]any]
+	beforeEdit   map[string]any
 }
 
 // serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
@@ -93,6 +94,7 @@ func (config *extensionSettings) text(label string) string {
 
 // refreshSettings 安装和更新时补齐缺项。切换版本时沿用已有文件，不改写其内容。
 func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDefaults bool) error {
+	previous := host.settings[pkg.PackageName]
 	delete(host.settings, pkg.PackageName)
 
 	if pkg.ID == "" || pkg.Directory == "" {
@@ -135,7 +137,13 @@ func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDef
 			err = settings.Write(configPath, missing)
 		}
 	}
-	config.target, _ = fileio.ResolveTarget(configPath)
+	config.documentPath, _ = fileio.ResolveTarget(configPath)
+
+	// 重载扩展不会重新打开配置标签。原路径仍指向同一目标时保留草稿关联。
+	if previous != nil && previous.documentPath != "" && previous.documentPath != config.documentPath &&
+		fileio.ResolvesTo(previous.documentPath, config.documentPath) {
+		config.documentPath = previous.documentPath
+	}
 	return err
 }
 
@@ -144,31 +152,32 @@ func (host *extensionHost) settingsPath(id string) string {
 	return filepath.Join(host.settingsDir, id+".json")
 }
 
-// reloadSettings 直接编辑配置文件时，也让设置页显示同一份已保存的值。
-func (host *extensionHost) reloadSettings(path string) {
-	saved, err := os.Stat(path)
+// bindSettings 打开文档时只关联草稿，保存或接受磁盘修改后才更新生效值。
+func (host *extensionHost) bindSettings(doc *text.Document, target string, isSynced bool) {
+	if host == nil || len(host.settings) == 0 || target == "" {
+		return
+	}
+	file, err := os.Stat(target)
 
 	if err != nil {
 		return
 	}
 	for _, config := range host.settings {
-		// 先筛选可能匹配的配置，避免逐一解析软链接。
 		info, err := os.Stat(config.path)
 
-		if err == nil && os.SameFile(info, saved) {
-			config.reload(host, path)
+		// 仅解析指向同一文件的候选路径，排除独立的硬链接。
+		if err != nil || !os.SameFile(info, file) || !fileio.ResolvesTo(config.path, target) {
+			continue
+		}
+		config.documentPath = doc.Path
+
+		if isSynced {
+			config.reload(host)
 		}
 	}
 }
 
-// reload 从文档同步时核对实际路径，区分指向同一文件的硬链接。设置页直接写回时传空路径。
-func (config *extensionSettings) reload(host *extensionHost, syncedPath string) {
-	target, err := fileio.ResolveTarget(config.path)
-
-	if err != nil || syncedPath != "" && !fileio.SameTarget(target, syncedPath) {
-		return
-	}
-	config.target = target
+func (config *extensionSettings) reload(host *extensionHost) {
 	values, _, err := settings.ReadValues(config.path, config.fields)
 
 	if err != nil {

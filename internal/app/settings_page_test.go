@@ -515,6 +515,22 @@ func arraySettingsApp(t *testing.T) (*App, *extensionSettings) {
 	return app, config
 }
 
+func linkSettingsFile(t *testing.T, path string) string {
+	t.Helper()
+	target := filepath.Join(t.TempDir(), "shared.json")
+
+	if err := os.Rename(path, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("无法创建软链接：%v", err)
+		}
+		t.Fatal(err)
+	}
+	return target
+}
+
 // TestExtensionSettingsSymlink 配置改成软链接后，无论何时打开都能连续保存，移回原处后也能刷新。
 func TestExtensionSettingsSymlink(t *testing.T) {
 	for _, test := range []struct {
@@ -532,17 +548,8 @@ func TestExtensionSettingsSymlink(t *testing.T) {
 			if test.openBefore {
 				tester.Key(ui.Cmd, ui.KeyO)
 			}
-			target := filepath.Join(t.TempDir(), "shared")
+			target := linkSettingsFile(t, config.path)
 
-			if err := os.Rename(config.path, target); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(target, config.path); err != nil {
-				if runtime.GOOS == "windows" {
-					t.Skipf("无法创建软链接：%v", err)
-				}
-				t.Fatal(err)
-			}
 			if !test.openBefore {
 				tester.Key(ui.Cmd, ui.KeyO)
 			}
@@ -588,40 +595,63 @@ func TestArraySettingsDraft(t *testing.T) {
 		{"Name", `{"tools":[{"name":"draft","new":5},{"name":"b"}]}`},
 		{"Arguments", `{"server":{"arguments":["draft","b","a,b","b"]}}`},
 	} {
-		t.Run(test.label, func(t *testing.T) {
-			app, config := arraySettingsApp(t)
-			tester := ui.NewTester(app.View, 1000, 740)
-			t.Cleanup(tester.Close)
-			tester.Key(ui.Cmd, ui.KeyO)
-			doc := app.session.activeDoc()
-			tester.Key(ui.Cmd, ui.KeyA)
-			tester.Type(test.draft)
-			tester.Key(ui.Cmd, ui.KeyComma)
-			clickSetting(t, tester, "Extensions")
+		for _, mode := range []string{"regular", "open through link", "move after open", "reload after move"} {
+			t.Run(test.label+"/"+mode, func(t *testing.T) {
+				app, config := arraySettingsApp(t)
+				tester := ui.NewTester(app.View, 1000, 740)
+				t.Cleanup(tester.Close)
 
-			if test.label == "Arguments" {
-				clickSetting(t, tester, `draft, b, "a,b", b`)
-			}
-			if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" ||
-				!reflect.DeepEqual(config.value([]string{"server", "arguments"}), []any{"a", "b"}) {
-				t.Fatal("未保存的草稿提前生效")
-			}
-			clickSetting(t, tester, test.label+" item 2")
-			tester.Key(ui.Cmd, ui.KeyA)
-			tester.Type("c")
-			saved, err := os.ReadFile(config.path)
-			want := strings.Replace(test.draft, `"b"`, `"c"`, 1)
+				if mode == "open through link" {
+					linkSettingsFile(t, config.path)
+				}
+				tester.Key(ui.Cmd, ui.KeyO)
+				doc := app.session.activeDoc()
 
-			if err != nil || string(saved) != want || doc.Editor.Buffer.String() != want || doc.IsDirty() {
-				t.Fatalf("修改第二项后磁盘 %s，正文 %s，期望 %s，错误 %v", saved, doc.Editor.Buffer.String(), want, err)
-			}
-			if !doc.Editor.Buffer.Undo() || doc.Editor.Buffer.String() != test.draft {
-				t.Fatal("未能撤销到手动编辑后的正文")
-			}
-			if saved, err = os.ReadFile(config.path); err != nil || string(saved) != want {
-				t.Fatal("撤销不应自动保存")
-			}
-		})
+				if mode == "move after open" || mode == "reload after move" {
+					linkSettingsFile(t, config.path)
+					tester.Key(ui.Cmd, ui.KeyA)
+					tester.Type(`{"tools":[{"name":"a"},{"name":"b"}],"server":{"arguments":["a","b"]}}`)
+					tester.Key(ui.Cmd, ui.KeyS)
+				}
+				tester.Key(ui.Cmd, ui.KeyA)
+				tester.Type(test.draft)
+
+				if mode == "reload after move" {
+					host := app.extensions
+					pkg := host.statuses.Peek()[0].Selected()
+
+					if err := host.refreshSettings(pkg, false); err != nil {
+						t.Fatal(err)
+					}
+					config = host.settings[pkg.PackageName]
+				}
+				tester.Key(ui.Cmd, ui.KeyComma)
+				clickSetting(t, tester, "Extensions")
+
+				if test.label == "Arguments" {
+					clickSetting(t, tester, `draft, b, "a,b", b`)
+				}
+				if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" ||
+					!reflect.DeepEqual(config.value([]string{"server", "arguments"}), []any{"a", "b"}) {
+					t.Fatal("未保存的草稿提前生效")
+				}
+				clickSetting(t, tester, test.label+" item 2")
+				tester.Key(ui.Cmd, ui.KeyA)
+				tester.Type("c")
+				saved, err := os.ReadFile(config.path)
+				want := strings.Replace(test.draft, `"b"`, `"c"`, 1)
+
+				if err != nil || string(saved) != want || doc.Editor.Buffer.String() != want || doc.IsDirty() {
+					t.Fatalf("修改第二项后磁盘 %s，正文 %s，期望 %s，错误 %v", saved, doc.Editor.Buffer.String(), want, err)
+				}
+				if !doc.Editor.Buffer.Undo() || doc.Editor.Buffer.String() != test.draft {
+					t.Fatal("未能撤销到手动编辑后的正文")
+				}
+				if saved, err = os.ReadFile(config.path); err != nil || string(saved) != want {
+					t.Fatal("撤销不应自动保存")
+				}
+			})
+		}
 	}
 }
 

@@ -110,7 +110,8 @@ func (app *App) writeSettings(window *mygo.Window, config *extensionSettings, ch
 			err = settings.Write(path, changes)
 
 			if err == nil {
-				config.reload(app.extensions, "")
+				config.documentPath = ""
+				config.reload(app.extensions)
 			}
 		}
 		if err != nil {
@@ -158,9 +159,7 @@ func (app *App) onDocumentSynced(doc *text.Document) {
 	target, isSettings := app.documentTarget(doc)
 
 	if !isSettings {
-		if target != "" && app.extensions != nil && len(app.extensions.settings) > 0 {
-			app.extensions.reloadSettings(target)
-		}
+		app.extensions.bindSettings(doc, target, true)
 		return
 	}
 	if err := app.settings.Load(); err != nil {

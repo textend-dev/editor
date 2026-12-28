@@ -151,6 +151,7 @@ func (app *App) openAt(window *mygo.Window, path, errorTitle string, locate func
 			return app.showError(window, errorTitle, err)
 		}
 		finish := func(doc *text.Document) {
+			app.extensions.bindSettings(doc, target, false)
 			app.session.activate(doc)
 			app.recordRecent(doc)
 			app.session.watcher.add(doc)

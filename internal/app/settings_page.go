@@ -83,7 +83,7 @@ func (app *App) newSettingsPage() *settingsPage {
 	}
 	page.draft = func(config *extensionSettings) settingsDraft {
 		app.window.revision.Get()
-		doc := app.session.byStoredPath(config.target)
+		doc := app.session.byStoredPath(config.documentPath)
 
 		if doc != nil {
 			version := doc.Editor.Version()
