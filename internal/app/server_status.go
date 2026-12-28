@@ -19,7 +19,7 @@ func serverLabel(server *language.Connection, servers []*language.Connection) st
 
 	for _, other := range servers {
 		if other != server && other.Name() == name {
-			return name + " (" + server.Section() + ")"
+			return name + " (" + server.ExtensionID() + ")"
 		}
 	}
 	return name
@@ -143,7 +143,7 @@ func (app *App) renderServerIssues(panel ui.Element, issues func() []serverIssue
 	})
 }
 
-// serverIssueRow 重启作用于该连接，打开设置时使用同一注册项的配置路径。
+// serverIssueRow 重启只影响当前连接，设置入口定位到所属扩展。
 func (app *App) serverIssueRow(issue serverIssue) {
 	ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.NoShrink(true)).Children(func() {
 		ui.Text(issue.name).Style(style.FontWeight(600))
@@ -158,7 +158,7 @@ func (app *App) serverIssueRow(issue serverIssue) {
 			}
 			ui.Text(locales.MenuSettings).OnClick(func() {
 				app.closeOverlay()
-				openPage(app, app.newSettingsPage).showExtension(issue.server.ExtensionID() + "." + issue.server.Section())
+				openPage(app, app.newSettingsPage).showExtension(issue.server.ExtensionID())
 			}).Style(link)
 		})
 	})

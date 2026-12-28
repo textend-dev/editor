@@ -552,7 +552,7 @@ func TestExtensionSettingsSymlink(t *testing.T) {
 				tester.Type(`{"server":{"arguments":["` + arg + `"]}}`)
 				tester.Key(ui.Cmd, ui.KeyS)
 
-				if got := config.serverConfig("server").Arguments; !reflect.DeepEqual(got, []string{arg}) {
+				if got := config.value([]string{"server", "arguments"}); !reflect.DeepEqual(got, []any{arg}) {
 					t.Fatalf("保存 %q 后扩展仍使用 %q", arg, got)
 				}
 			}
@@ -603,7 +603,7 @@ func TestArraySettingsDraft(t *testing.T) {
 				clickSetting(t, tester, `draft, b, "a,b", b`)
 			}
 			if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" ||
-				!reflect.DeepEqual(config.serverConfig("server").Arguments, []string{"a", "b"}) {
+				!reflect.DeepEqual(config.value([]string{"server", "arguments"}), []any{"a", "b"}) {
 				t.Fatal("未保存的草稿提前生效")
 			}
 			clickSetting(t, tester, test.label+" item 2")

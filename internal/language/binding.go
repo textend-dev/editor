@@ -31,8 +31,8 @@ type Binding struct {
 // Provider 将一次扩展加载的服务器注册与该扩展自己的设置关联。
 type Provider struct {
 	ExtensionID string
-	Servers     []*Server
-	Config      func(section string) Config
+	Server      *Server
+	Config      func() Config
 }
 
 // Bind 先收集当前模式可用的全部连接，再切换订阅，保留仍在使用的进程。
@@ -40,15 +40,13 @@ func (services *Services) Bind(doc *Binding, state *editor.State, path string, m
 	var connections []*Connection
 
 	for _, provider := range providers {
-		for _, server := range provider.Servers {
-			if !slices.Contains(server.Languages, mode.ID) {
-				continue
-			}
-			options := provider.Config(server.Section)
+		if !slices.Contains(provider.Server.Languages, mode.ID) {
+			continue
+		}
+		options := provider.Config()
 
-			if options.Enabled && options.Command != "" {
-				connections = append(connections, services.connection(server, provider.ExtensionID, path, options))
-			}
+		if options.Enabled && options.Command != "" {
+			connections = append(connections, services.connection(provider.Server, provider.ExtensionID, path, options))
 		}
 	}
 

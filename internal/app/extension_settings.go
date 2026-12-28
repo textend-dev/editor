@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/i18n"
@@ -29,7 +28,7 @@ type extensionSettings struct {
 }
 
 // serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
-func (config *extensionSettings) serverConfig(section string) language.Config {
+func (config *extensionSettings) serverConfig() language.Config {
 	if config == nil {
 		return language.Config{}
 	}
@@ -38,22 +37,16 @@ func (config *extensionSettings) serverConfig(section string) language.Config {
 	if values == nil {
 		values = config.values.Peek()
 	}
-	return config.serverOptions(section, values)
+	return config.serverOptions(values)
 }
 
 // serverOptions 宿主只使用当前版本声明的选项，settings 整个对象交给服务器解释。
-func (config *extensionSettings) serverOptions(section string, values map[string]any) language.Config {
+func (config *extensionSettings) serverOptions(values map[string]any) language.Config {
 	var result language.Config
-	index := slices.IndexFunc(config.fields, func(field settings.Field) bool { return field.Key == section })
+	result.Settings, _ = values["settings"].(map[string]any)
 
-	if index < 0 {
-		return result
-	}
-	options, _ := values[section].(map[string]any)
-	result.Settings, _ = options["settings"].(map[string]any)
-
-	for _, field := range config.fields[index].Properties {
-		value := options[field.Key]
+	for _, field := range config.fields {
+		value := values[field.Key]
 
 		switch field.Key {
 		case "enabled":
@@ -200,19 +193,16 @@ func (host *extensionHost) refreshServerSettings(config *extensionSettings, prev
 	}
 
 	for _, status := range host.statuses.Peek() {
-		if host.settings[status.Selected().PackageName] != config {
+		if status.Server() == nil || host.settings[status.Selected().PackageName] != config {
 			continue
 		}
+		before := config.serverOptions(previous)
+		after := config.serverConfig()
 
-		for _, server := range status.Servers() {
-			before := config.serverOptions(server.Section, previous)
-			after := config.serverConfig(server.Section)
-
-			if (before.Enabled || after.Enabled) && !reflect.DeepEqual(before, after) {
-				host.refreshModes()
-				return
-			}
+		if (before.Enabled || after.Enabled) && !reflect.DeepEqual(before, after) {
+			host.refreshModes()
 		}
+		return
 	}
 }
 

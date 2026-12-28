@@ -20,14 +20,14 @@ func (app *App) bindServers(page *textPage, mode language.Mode) {
 
 	if mode.Language != nil && page.doc.Path != "" {
 		for _, status := range app.extensions.statuses.Get() {
-			servers := status.Servers()
+			server := status.Server()
 
-			if len(servers) == 0 {
+			if server == nil {
 				continue
 			}
 			pkg := status.Selected()
 			providers = append(providers, language.Provider{
-				ExtensionID: pkg.ID, Servers: servers, Config: app.extensions.settings[pkg.PackageName].serverConfig,
+				ExtensionID: pkg.ID, Server: server, Config: app.extensions.settings[pkg.PackageName].serverConfig,
 			})
 		}
 	}

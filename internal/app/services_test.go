@@ -49,14 +49,12 @@ func installService(t *testing.T, app *App, callbacks <-chan func(), id string) 
 	writeExtensionFile(t, directory, "index.ts", fmt.Sprintf(`
 		import { defineLanguage, defineLanguageServer } from "@textend/core"
 		defineLanguage({ id: "%[1]s", name: "Source", src: import.meta.resolve("./languages/source.json"), files: ["*.%[1]s"] })
-		defineLanguageServer({ languages: ["%[1]s", "lua"], section: "server" })
+		defineLanguageServer({ languages: ["%[1]s", "lua"] })
 	`, id))
 	writeExtensionFile(t, directory, "languages/source.json", `{"lineComments":["//"]}`)
 	writeExtensionFile(t, directory, "schema.json", fmt.Sprintf(`{"type":"object","properties":{
-		"server":{"type":"object","properties":{
-			"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
-			"command":{"type":"string","title":"Command","default":%q}
-		}}
+		"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
+		"command":{"type":"string","title":"Command","default":%q}
 	}}`, filepath.Join(directory, id+"-server")))
 	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return loader.Add(ctx, directory, extension.Development)
@@ -70,12 +68,12 @@ func installService(t *testing.T, app *App, callbacks <-chan func(), id string) 
 	return name
 }
 
-// pageServer 同时核对注册归属、配置段与真实启动失败后保留的连接。
+// pageServer 同时核对注册归属与真实启动失败后保留的连接。
 func pageServer(t *testing.T, page *textPage, id string) *language.Connection {
 	t.Helper()
 	servers := page.binding.Connections()
 
-	if len(servers) != 1 || servers[0].ExtensionID() != id || servers[0].Section() != "server" ||
+	if len(servers) != 1 || servers[0].ExtensionID() != id ||
 		servers[0].Name() != id+"-server" || servers[0].Failure() == nil {
 		t.Fatalf("文档 %q 未按扩展 %q 的设置绑定服务器：%v", page.doc.Path, id, servers)
 	}
@@ -231,7 +229,7 @@ func TestTypeScriptServer(t *testing.T) {
 	install("typescript")
 	const name = "@textend/extension-typescript"
 	config := app.extensions.settings[name]
-	options := config.serverConfig("languageServer")
+	options := config.serverConfig()
 
 	if languageName(mode) != "TSX" || page.binding != nil || options.Enabled || options.Command != "tsc" ||
 		!slices.Equal(options.Arguments, []string{"--lsp", "--stdio"}) || options.Diagnostics.Delay != 0 {
@@ -246,12 +244,11 @@ func TestTypeScriptServer(t *testing.T) {
 	deliver()
 	connections := page.binding.Connections()
 
-	if len(connections) != 1 || connections[0].ExtensionID() != "typescript" ||
-		connections[0].Section() != "languageServer" || connections[0].Failure() == nil {
+	if len(connections) != 1 || connections[0].ExtensionID() != "typescript" || connections[0].Failure() == nil {
 		t.Fatal("关闭诊断不应阻止启动，找不到 tsc 时应能定位服务扩展的设置")
 	}
 	clickSetting(t, tester, "Enable Language Server")
-	after := config.serverConfig("languageServer")
+	after := config.serverConfig()
 
 	if page.binding != nil || page.language() != mode || after.Enabled || after.Command != options.Command ||
 		!slices.Equal(after.Arguments, options.Arguments) {

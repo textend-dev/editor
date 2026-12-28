@@ -44,9 +44,6 @@ type Connection struct {
 // Name 启动前使用命令名，初始化后优先使用服务器报告的名称。
 func (connection *Connection) Name() string { return connection.name }
 
-// Section 定位所属扩展内的配置对象。
-func (connection *Connection) Section() string { return connection.key.server.Section }
-
 // ExtensionID 定位注册该连接的扩展设置。
 func (connection *Connection) ExtensionID() string { return connection.owner }
 

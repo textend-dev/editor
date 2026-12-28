@@ -169,7 +169,7 @@ func TestBackgroundLateRegistration(t *testing.T) {
 
 			if (kind === "defineLocale") defineLocale({ id: "zh", src })
 			else if (kind === "defineLanguage") defineLanguage({ id: "lua", name: "Lua", src })
-			else if (kind === "defineLanguageServer") defineLanguageServer({ languages: ["lua"], section: "server" })
+			else if (kind === "defineLanguageServer") defineLanguageServer({ languages: ["lua"] })
 			else defineTheme({ id: "night", name: "Night", appearance: "dark", src })
 		}
 	`)
@@ -237,7 +237,7 @@ func TestBackgroundEntryInterrupt(t *testing.T) {
 	if _, err := entryRoot.Stat("main.ts"); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("entry kept its root open: %v", err)
 	}
-	if canceled := checkStatus(t, loader, name, Development, false, false); len(canceled.Languages()) != 0 || len(canceled.Servers()) != 0 {
+	if canceled := checkStatus(t, loader, name, Development, false, false); len(canceled.Languages()) != 0 || canceled.Server() != nil {
 		t.Fatal("取消启用后仍有语言模式或服务器")
 	}
 	loader.run = runBackground

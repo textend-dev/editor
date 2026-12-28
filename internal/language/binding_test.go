@@ -16,16 +16,16 @@ func TestMultipleServers(t *testing.T) {
 	fixture := newServerFixture(t)
 	path := filepath.Join(t.TempDir(), "demo.txt")
 	state := &editor.State{Buffer: editor.NewBuffer("x"), TabSize: 2}
-	servers := []*Server{
-		{Languages: []string{"demo"}, Section: "first", ExcludeFeatures: []string{"hover"}},
-		{Languages: []string{"demo"}, Section: "second"},
-	}
-	doc := fixture.bind(path, state, servers, fixture.config)
+	remaining := fixture.provider("second")
+	doc := fixture.bind(path, state, fixture.provider("first", "hover"), remaining)
 	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
 	defer tester.Close()
 	fixture.await(func() bool { return len(state.Diagnostics()) == 2 })
 	first, second := doc.connections[0], doc.connections[1]
 
+	if first.ExtensionID() != "first" || second.ExtensionID() != "second" {
+		t.Fatal("服务器连接的扩展归属错误", first.ExtensionID(), second.ExtensionID())
+	}
 	if items := state.Diagnostics(); items[0].Source != "first" || items[1].Source != "second" {
 		t.Fatal(items)
 	}
@@ -62,7 +62,7 @@ func TestMultipleServers(t *testing.T) {
 	}
 	second.publish(publication{URI: doc.uri, Items: []diagnostic{{Message: "current"}}})
 	survivor := second.process
-	fixture.services.Bind(doc, state, path, Mode{ID: "demo"}, Provider{"test", servers[1:], fixture.config})
+	fixture.services.Bind(doc, state, path, Mode{ID: "demo"}, remaining)
 	doc.Format()
 	fixture.await(func() bool { return doc.pending["formatting"] == nil })
 
@@ -105,13 +105,14 @@ func TestRebindMode(t *testing.T) {
 	fixture := newServerFixture(t)
 	dir := t.TempDir()
 	state := &editor.State{Buffer: editor.NewBuffer("draft")}
-	servers := []*Server{{Languages: []string{"demo", "other"}, Section: "ready"}}
+	provider := fixture.provider("ready")
+	provider.Server.Languages = []string{"demo", "other"}
 	path := filepath.Join(dir, "old.demo")
-	doc := fixture.bind(path, state, servers, fixture.config)
+	doc := fixture.bind(path, state, provider)
 	connection := doc.connections[0]
 	fixture.await(func() bool { return !connection.Restarting() })
 	process := connection.process
-	next := fixture.services.Bind(doc, state, filepath.Join(dir, "new.demo"), Mode{ID: "other"}, Provider{"test", servers, fixture.config})
+	next := fixture.services.Bind(doc, state, filepath.Join(dir, "new.demo"), Mode{ID: "other"}, provider)
 
 	if next.connections[0].process != process {
 		t.Fatal("同目录切换模式不应重启共用进程")
@@ -141,7 +142,7 @@ func TestRebindLanguage(t *testing.T) {
 	fixture := newServerFixture(t)
 	path := filepath.Join(t.TempDir(), "sample.demo")
 	state := &editor.State{Buffer: editor.NewBuffer("alpha\nbeta\n")}
-	servers := []*Server{{Section: "outline", Languages: []string{"demo"}}}
+	provider := fixture.provider("outline")
 	mode := func(marker string) Mode {
 		t.Helper()
 		lexer, err := editor.NewLexer(editor.LexerRules{LineComments: []string{marker}})
@@ -153,16 +154,16 @@ func TestRebindLanguage(t *testing.T) {
 	}
 	first := mode("//")
 	state.Buffer.SetLanguage(first.Language)
-	doc := fixture.bind(path, state, servers, fixture.config)
+	doc := fixture.bind(path, state, provider)
 	fixture.await(func() bool { return doc.folding.ranges[0] == 1 })
 	process := doc.connections[0].process
 
-	if same := fixture.services.Bind(doc, state, path, first, Provider{"test", servers, fixture.config}); same != doc {
+	if same := fixture.services.Bind(doc, state, path, first, provider); same != doc {
 		same.Close()
 		t.Fatal("启用服务器折叠后重复绑定了同一语言实例")
 	}
 	next := mode("#")
-	rebound := fixture.services.Bind(doc, state, path, next, Provider{"test", servers, fixture.config})
+	rebound := fixture.services.Bind(doc, state, path, next, provider)
 	t.Cleanup(rebound.Close)
 	state.Buffer.SetLanguage(next.Language)
 	state.Refresh()
@@ -215,11 +216,7 @@ func TestResultSources(t *testing.T) {
 			var target string
 			fixture.services.Definition = func(location Location) { target = location.URI }
 			state := &editor.State{Buffer: editor.NewBuffer("draft")}
-			servers := []*Server{
-				{Section: "first", Languages: []string{"demo"}},
-				{Section: "second", Languages: []string{"demo"}, ExcludeFeatures: []string{"formatting"}},
-			}
-			doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, servers, fixture.config)
+			doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("first"), fixture.provider("second", "formatting"))
 			fixture.await(func() bool { return len(doc.reports) == 2 })
 			doc.connections[1].publish(publication{URI: doc.uri})
 			tester := ui.NewTester(func() { editor.View(state) }, 640, 480)
@@ -250,11 +247,7 @@ func TestResultSources(t *testing.T) {
 func TestCompletionAfterRestart(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("s")}
-	servers := []*Server{
-		{Section: "suffix", Languages: []string{"demo"}},
-		{Section: "second", Languages: []string{"demo"}},
-	}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, servers, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("suffix"), fixture.provider("second"))
 	fixture.await(func() bool { return len(doc.providers("completion")) == 2 && len(doc.reports) == 1 })
 	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
 	defer tester.Close()
@@ -290,11 +283,8 @@ func TestCompletionWithdrawal(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newServerFixture(t)
 			state := &editor.State{Buffer: editor.NewBuffer("")}
-			servers := []*Server{
-				{Section: "ready", Languages: []string{"demo"}},
-				{Section: "result", Languages: []string{"demo"}},
-			}
-			doc := fixture.bind(filepath.Join(t.TempDir(), "example.demo"), state, servers[:test.servers], fixture.config)
+			providers := []Provider{fixture.provider("ready"), fixture.provider("result")}
+			doc := fixture.bind(filepath.Join(t.TempDir(), "example.demo"), state, providers[:test.servers]...)
 			tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
 			defer tester.Close()
 			fixture.await(func() bool { return len(doc.providers("completion")) == test.servers })
@@ -347,8 +337,7 @@ func TestStaleResults(t *testing.T) {
 	language := &editor.Language{Name: "Demo", Tokenizer: tokenizer}
 	state.Buffer.SetLanguage(language)
 	path := filepath.Join(t.TempDir(), "demo")
-	servers := []*Server{{Section: "outline", Languages: []string{"demo"}}}
-	doc := fixture.bind(path, state, servers, fixture.config)
+	doc := fixture.bind(path, state, fixture.provider("outline"))
 	server := doc.connections[0]
 	fixture.await(func() bool { return doc.CanFormat() })
 	doc.Format()
@@ -412,7 +401,7 @@ func TestStaleResults(t *testing.T) {
 func TestStalledShutdown(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("draft")}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, []*Server{{Section: "unresponsive", Languages: []string{"demo"}}}, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("unresponsive"))
 	fixture.await(func() bool { return doc.CanFormat() })
 	doc.Close()
 	done := make(chan struct{})

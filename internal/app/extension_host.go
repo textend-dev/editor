@@ -420,7 +420,7 @@ func (host *extensionHost) publish(packageName string, before, statuses []extens
 	host.refreshThemes(statuses)
 	host.statuses.Set(statuses)
 	affectsLanguages := func(status extension.Status) bool {
-		return (len(status.Languages()) > 0 || len(status.Servers()) > 0) && (packageName == "" || status.Selected().PackageName == packageName)
+		return (len(status.Languages()) > 0 || status.Server() != nil) && (packageName == "" || status.Selected().PackageName == packageName)
 	}
 
 	if slices.ContainsFunc(before, affectsLanguages) || slices.ContainsFunc(statuses, affectsLanguages) {

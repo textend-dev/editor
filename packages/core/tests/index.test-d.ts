@@ -22,11 +22,13 @@ defineLanguage({
 
 const server: LanguageServerOptions = {
   languages: ['typescript'],
-  section: 'languageServer',
   rootMarkers: [['tsconfig.json', 'jsconfig.json'], 'package.json'],
   excludeFeatures: ['formatting'],
 };
 defineLanguageServer(server);
+
+// @ts-expect-error Server options come from the extension's root settings.
+server.section = 'other';
 
 // @ts-expect-error Only known language features can be excluded.
 server.excludeFeatures = ['unknown'];

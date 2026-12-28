@@ -18,7 +18,7 @@
     "name": "中文"
   },
   "devDependencies": {
-    "@textend/core": "^0.1.0"
+    "@textend/core": "^0.2.0"
   },
   "peerDependencies": {
     "typescript": "^7.0.2"

@@ -27,7 +27,7 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 	writeExtensionFile(t, dir, "index.ts", `
 		import { defineLanguage, defineLanguageServer } from "@textend/core"
 		defineLanguage({ id: "go", name: "Go", src: import.meta.resolve("./languages/go.json") })
-		defineLanguageServer({ languages: ["go"], section: "server" })
+		defineLanguageServer({ languages: ["go"] })
 	`)
 
 	if err := os.Mkdir(filepath.Join(dir, "languages"), 0700); err != nil {
@@ -35,19 +35,17 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 	}
 	writeExtensionFile(t, dir, "languages/go.json", `{"lineComments":["//"]}`)
 	writeExtensionFile(t, dir, "schema.json", `{"type":"object","properties":{
-		"server":{"type":"object","properties":{
-			"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
-			"command":{"type":"string","title":"Command","default":""},
-			"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
-			"trace":{"type":"string","title":"Trace","default":"off"},
-			"diagnostics":{"type":"object","properties":{
-				"enabled":{"type":"boolean","title":"Show Diagnostics","default":true},
-				"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
-			}},
-			"settings":{"type":"object","properties":{
-				"gopls":{"type":"object","properties":{
-					"semanticTokens":{"type":"boolean","title":"Semantic Tokens","default":false}
-				}}
+		"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
+		"command":{"type":"string","title":"Command","default":""},
+		"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
+		"trace":{"type":"string","title":"Trace","default":"off"},
+		"diagnostics":{"type":"object","properties":{
+			"enabled":{"type":"boolean","title":"Show Diagnostics","default":true},
+			"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
+		}},
+		"settings":{"type":"object","properties":{
+			"gopls":{"type":"object","properties":{
+				"semanticTokens":{"type":"boolean","title":"Semantic Tokens","default":false}
 			}}
 		}},
 		"verbose":{"type":"boolean","title":"Verbose","default":false}
@@ -61,7 +59,7 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 	if len(dialogs.errors) != 0 || config == nil {
 		t.Fatal(dialogs.errors)
 	}
-	host.refreshModes = func() { *changes = append(*changes, host.settings[name].serverConfig("server")) }
+	host.refreshModes = func() { *changes = append(*changes, host.settings[name].serverConfig()) }
 	return app, config
 }
 
@@ -71,19 +69,17 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	app, config := serverSettingsFixture(t, &changes)
 	host := app.extensions
 	pkg := host.statuses.Peek()[0].Selected()
-	const original = `{"server":{"enabled":true,"command":"gopls","arguments":["--stdio"],"trace":"verbose",
-		"diagnostics":{"enabled":false,"delay":125},"settings":{"gopls":{"semanticTokens":true,"extra":true}}}}`
+	const original = `{"enabled":true,"command":"gopls","arguments":["--stdio"],"trace":"verbose",
+		"diagnostics":{"enabled":false,"delay":125},"settings":{"gopls":{"semanticTokens":true,"extra":true}}}`
 
 	if err := os.WriteFile(config.path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
 	writeExtensionFile(t, pkg.Directory, "schema.json", `{"type":"object","properties":{
-		"server":{"type":"object","properties":{
-			"enabled":{"type":"boolean","title":"Enable Language Server","default":false},
-			"command":{"type":"string","title":"Command","default":""},
-			"diagnostics":{"type":"object","properties":{
-				"delay":{"type":"integer","title":"Delay","default":500}
-			}}
+		"enabled":{"type":"boolean","title":"Enable Language Server","default":false},
+		"command":{"type":"string","title":"Command","default":""},
+		"diagnostics":{"type":"object","properties":{
+			"delay":{"type":"integer","title":"Delay","default":500}
 		}}
 	}}`)
 
@@ -91,7 +87,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	config = host.settings[pkg.PackageName]
-	got := config.serverConfig("server")
+	got := config.serverConfig()
 	want := language.Config{Enabled: true, Command: "gopls", Settings: map[string]any{"gopls": map[string]any{"semanticTokens": true, "extra": true}}}
 	want.Diagnostics.Delay = 125
 
@@ -125,7 +121,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	}
 }
 
-// TestServerSettings 命令与参数逐次写盘，在操作结束时才应用。其他设置按所属配置段即时生效。
+// TestServerSettings 命令与参数逐次写盘，在操作结束时才应用。其他设置即时生效。
 func TestServerSettings(t *testing.T) {
 	var changes []language.Config
 	app, config := serverSettingsFixture(t, &changes)
@@ -137,7 +133,7 @@ func TestServerSettings(t *testing.T) {
 	tester.Type("go")
 	saved, err := os.ReadFile(config.path)
 
-	if err != nil || !strings.Contains(string(saved), `"go"`) || len(changes) != 0 || config.serverConfig("server").Command != "" {
+	if err != nil || !strings.Contains(string(saved), `"go"`) || len(changes) != 0 || config.serverConfig().Command != "" {
 		t.Fatalf("命令输入应已保存但暂未生效：%v，%s，%+v", err, saved, changes)
 	}
 	tester.Type("pls")
@@ -156,7 +152,7 @@ func TestServerSettings(t *testing.T) {
 	clickSetting(t, tester, "Add item")
 	tester.Type("a b")
 
-	if len(changes) != 2 || !slices.Equal(config.serverConfig("server").Arguments, []string{"--stdio"}) {
+	if len(changes) != 2 || !slices.Equal(config.serverConfig().Arguments, []string{"--stdio"}) {
 		t.Fatalf("参数浮层关闭前改变了服务器：%+v", changes)
 	}
 	tester.Key(0, ui.KeyEscape)
@@ -198,11 +194,11 @@ func TestServerSettingsQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
-	doc.Editor.Buffer.Set(`{"server":{
+	doc.Editor.Buffer.Set(`{
 		"command":"first",
 		"diagnostics":{"delay":125},
 		"settings":{"gopls":{"semanticTokens":true}}
-	}}`)
+	}`)
 
 	if err := app.saveActive(nil); err != nil {
 		t.Fatal(err)
@@ -223,7 +219,7 @@ func TestServerSettingsQueue(t *testing.T) {
 	tester.Type("pls")
 	tester.Key(0, ui.KeyEnter)
 
-	if len(changes) != 1 || config.serverConfig("server").Command != "first" {
+	if len(changes) != 1 || config.serverConfig().Command != "first" {
 		t.Fatalf("写盘完成前使用了输入中的命令：%+v", changes)
 	}
 	app.session.files.flush()
@@ -239,7 +235,7 @@ func TestServerSettingsQueue(t *testing.T) {
 	tester.Key(0, ui.KeyEnter)
 	app.session.files.flush()
 
-	if len(app.dialogs.(*fakeDialogs).errors) == 0 || len(changes) != 2 || config.serverConfig("server").Command != "gopls" {
+	if len(app.dialogs.(*fakeDialogs).errors) == 0 || len(changes) != 2 || config.serverConfig().Command != "gopls" {
 		t.Fatal("写入失败后不应应用新的命令")
 	}
 }

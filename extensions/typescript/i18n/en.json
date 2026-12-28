@@ -1,5 +1,4 @@
 {
-  "languageServer": "Language Server",
   "languageServerEnabled": "Enable Language Server",
   "languageServerEnabledDescription": "Start the server for JavaScript, JSX, TypeScript and TSX. The default command requires TypeScript 7.",
   "languageServerCommand": "Command",

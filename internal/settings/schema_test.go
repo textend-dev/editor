@@ -78,12 +78,10 @@ func TestOptionalSchema(t *testing.T) {
 // TestReadValues 首次从声明取值，更新时仅补齐缺项，版本切换读取本身不写盘。
 func TestReadValues(t *testing.T) {
 	fields := testSchema(t, `{"type":"object","properties":{
-		"languageServer":{"type":"object","properties":{
-			"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
-			"diagnostics":{"type":"object","title":"Diagnostics","properties":{
-				"enabled":{"type":"boolean","title":"Enabled","default":true},
-				"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
-			}}
+		"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]},
+		"diagnostics":{"type":"object","title":"Diagnostics","properties":{
+			"enabled":{"type":"boolean","title":"Enabled","default":true},
+			"delay":{"type":"integer","title":"Delay","default":500,"minimum":0}
 		}},
 		"scales":{"type":"array","title":"Scales","items":{"type":"number"},"default":[1.5,2]}
 	}}`)
@@ -106,7 +104,7 @@ func TestReadValues(t *testing.T) {
 		t.Fatalf("初次写入后值或类型发生变化：%v，%v，%v", current, missing, err)
 	}
 
-	const source = `{"hidden":"keep","languageServer":{"arguments":[],"diagnostics":{"enabled":false,"future":true}},"scales":[1,1,0.25]}`
+	const source = `{"hidden":"keep","arguments":[],"diagnostics":{"enabled":false,"future":true},"scales":[1,1,0.25]}`
 
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
@@ -116,16 +114,15 @@ func TestReadValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Change{{Path: []string{"languageServer", "diagnostics", "delay"}, Value: 500}}
+	want := []Change{{Path: []string{"diagnostics", "delay"}, Value: 500}}
 
 	if !reflect.DeepEqual(changes, want) {
 		t.Fatalf("更新补齐的键错误：%v", changes)
 	}
-	server := values["languageServer"].(map[string]any)
-	diagnostics := server["diagnostics"].(map[string]any)
+	diagnostics := values["diagnostics"].(map[string]any)
 
 	if values["hidden"] != "keep" || diagnostics["future"] != true || diagnostics["enabled"] != false ||
-		!reflect.DeepEqual(server["arguments"], []any{}) || !reflect.DeepEqual(values["scales"], []any{1.0, 1.0, 0.25}) {
+		!reflect.DeepEqual(values["arguments"], []any{}) || !reflect.DeepEqual(values["scales"], []any{1.0, 1.0, 0.25}) {
 		t.Fatalf("读取时改变了已保存的值：%v", values)
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != source {

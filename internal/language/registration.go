@@ -9,7 +9,6 @@ import (
 // Server 表示扩展的一次语言服务器注册。重载后相同的配置也属于新的注册实例。
 type Server struct {
 	Languages       []string   `json:"languages"`
-	Section         string     `json:"section"`
 	RootMarkers     [][]string `json:"rootMarkers"`
 	ExcludeFeatures []string   `json:"excludeFeatures"`
 }

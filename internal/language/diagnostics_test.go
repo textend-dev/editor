@@ -36,11 +36,7 @@ func diagnosticResponse(t *testing.T, call *jsonrpc2.Call) *jsonrpc2.Response {
 func TestPullDiagnostics(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("🙂x")}
-	servers := []*Server{
-		{Section: "pull", Languages: []string{"demo"}},
-		{Section: "first", Languages: []string{"demo"}},
-	}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "example"), state, servers, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "example"), state, fixture.provider("pull"), fixture.provider("first"))
 	connection := doc.connections[0]
 	fixture.await(func() bool { return len(state.Diagnostics()) == 2 })
 
@@ -74,12 +70,9 @@ func TestPullDiagnostics(t *testing.T) {
 func TestCrossFileDiagnostics(t *testing.T) {
 	fixture := newServerFixture(t)
 	dir := t.TempDir()
-	servers := []*Server{
-		{Section: "pull", Languages: []string{"demo"}},
-		{Section: "lint", Languages: []string{"demo"}},
-	}
+	providers := []Provider{fixture.provider("pull"), fixture.provider("lint")}
 	bind := func(name string) *Binding {
-		return fixture.bind(filepath.Join(dir, name), &editor.State{Buffer: editor.NewBuffer("abx")}, servers, fixture.config)
+		return fixture.bind(filepath.Join(dir, name), &editor.State{Buffer: editor.NewBuffer("abx")}, providers...)
 	}
 	left, right := bind("left"), bind("right")
 	project, lint := right.connections[0], right.connections[1]
@@ -118,8 +111,7 @@ func TestCrossFileDiagnostics(t *testing.T) {
 func TestDiagnosticThrottle(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("abx")}
-	servers := []*Server{{Section: "pull", Languages: []string{"demo"}}}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "example"), state, servers, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "example"), state, fixture.provider("pull"))
 	connection := doc.connections[0]
 	fixture.await(func() bool { return len(state.Diagnostics()) == 1 })
 	report := doc.reports[connection]
@@ -153,22 +145,17 @@ func TestDiagnosticThrottle(t *testing.T) {
 func TestDiagnosticPreferences(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("xyz")}
-	servers := []*Server{
-		{Section: "pull", Languages: []string{"demo"}},
-		{Section: "lint", Languages: []string{"demo"}, ExcludeFeatures: []string{"diagnostics"}},
-	}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, servers, func(section string) Config {
-		config := fixture.config(section)
-		config.Diagnostics.Enabled = new(section == "lint")
-		return config
-	})
+	provider := fixture.provider("pull")
+	config := provider.Config()
+	config.Diagnostics.Enabled = new(false)
+	provider.Config = func() Config { return config }
+	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, provider, fixture.provider("lint", "diagnostics"))
 	connection := doc.connections[0]
 	fixture.await(func() bool { return !connection.Restarting() && !doc.connections[1].Restarting() })
 
 	if !doc.reports[connection].isPending || len(doc.reports) != 1 {
 		t.Fatal("禁用诊断时应延后拉取，排除能力时不应发请求")
 	}
-	config := connection.config
 	config.Diagnostics.Enabled = new(true)
 	config.Diagnostics.Delay = 60000
 	connection.update(config)

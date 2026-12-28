@@ -45,26 +45,26 @@ func TestServerStatusFocus(t *testing.T) {
 // TestServerStatus 用找不到的真实命令触发两个独立的启动错误，手动交付回调以检查重试中的界面。
 func TestServerStatus(t *testing.T) {
 	var changes []language.Config
-	app, config := serverSettingsFixture(t, &changes)
-	config.fields[0].Title = "Go Server"
+	app, _ := serverSettingsFixture(t, &changes)
 	page := app.session.layout.current().content.(*textPage)
 	page.doc.Editor.ReadOnly = true
 	dir := t.TempDir()
 	services := &app.session.services
 	dispatch := make(chan func(), 2)
 	services.Dispatch = func(run func()) { dispatch <- run }
-	servers := []*language.Server{
-		{Section: "server", Languages: []string{"go"}},
-		{Section: "lint", Languages: []string{"go"}},
-	}
-	mode := language.Mode{ID: "go", Language: page.language()}
-	bind := func(selected []*language.Server) {
-		page.binding = services.Bind(page.binding, page.doc.Editor, filepath.Join(dir, "file.go"), mode, language.Provider{
-			ExtensionID: "gopher", Servers: selected,
-			Config: func(section string) language.Config {
-				return language.Config{Enabled: true, Command: filepath.Join(dir, section)}
+	var providers []language.Provider
+
+	for _, id := range []string{"gopher", "lint"} {
+		providers = append(providers, language.Provider{
+			ExtensionID: id, Server: &language.Server{Languages: []string{"go"}},
+			Config: func() language.Config {
+				return language.Config{Enabled: true, Command: filepath.Join(dir, "server")}
 			},
 		})
+	}
+	mode := language.Mode{ID: "go", Language: page.language()}
+	bind := func(selected []language.Provider) {
+		page.binding = services.Bind(page.binding, page.doc.Editor, filepath.Join(dir, "file.go"), mode, selected...)
 		app.invalidateWindow()
 	}
 	tester := ui.NewTester(app.View, 900, 600)
@@ -78,11 +78,11 @@ func TestServerStatus(t *testing.T) {
 		tester.Frame()
 	}
 	before, _ := tester.Find("Spaces: 2")
-	bind(servers)
+	bind(providers)
 	deliver()
 	clickSetting(t, tester, "2 language servers failed")
 
-	if !tester.HasExactText("Executable not found.") || !tester.HasExactText("lint") || !tester.HasExactText("server") {
+	if !tester.HasExactText("Executable not found.") || !tester.HasExactText("server (lint)") || !tester.HasExactText("server (gopher)") {
 		t.Fatal(tester.Texts())
 	}
 	clickSetting(t, tester, "Restart")
@@ -104,36 +104,36 @@ func TestServerStatus(t *testing.T) {
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("restart-language-server")
 	tester.Key(0, ui.KeyEnter)
-	clickSetting(t, tester, "lint")
+	clickSetting(t, tester, "server (lint)")
 
 	if servers := app.documentServers(); servers[0].Restarting() || !servers[1].Restarting() {
 		t.Fatal("命令未单独重启所选服务器")
 	}
 	deliver()
 	clickSetting(t, tester, "2 language servers failed")
-	bind(servers[:1])
+	bind(providers[:1])
 	tester.Frame()
 	after, ok := tester.Find("Spaces: 2")
 
-	if !tester.HasExactText("server failed to start") || tester.HasExactText("lint") || !ok || before != after {
+	if !tester.HasExactText("server failed to start") || tester.HasExactText("server (lint)") || !ok || before != after {
 		t.Fatalf("移除单个异常后未更新提示或挤动了其他状态项：%v", tester.Texts())
 	}
 	clickSetting(t, tester, "Settings…")
 
-	if !tester.Focused("Go Server") || tester.HasExactText("server failed to start") {
-		t.Fatalf("没有聚焦服务器对应的设置节：%v", tester.Texts())
+	if !tester.Focused("Gopher") || tester.HasExactText("server failed to start") {
+		t.Fatalf("没有聚焦服务器所属扩展的设置：%v", tester.Texts())
 	}
 	app.session.activate(page.doc)
 	// 命令面板预览 lint 后，后台配置刷新只留下 server。
-	bind(servers)
+	bind(providers)
 	deliver()
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("restart-language-server ")
 	tester.Key(ui.Shift, ui.KeyTab)
-	bind(servers[:1])
+	bind(providers[:1])
 	tester.Frame()
 
-	if query, ok := tester.AccessNamed("Command palette query"); !ok || query.Value != "restart-language-server lint" || tester.HasExactText("restart-language-server") {
+	if query, ok := tester.AccessNamed("Command palette query"); !ok || query.Value != "restart-language-server server (lint)" || tester.HasExactText("restart-language-server") {
 		t.Fatalf("参数列表消失后应保留完整输入并收起候选：%v", tester.Texts())
 	}
 	tester.Key(0, ui.KeyEnter)

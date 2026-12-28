@@ -165,18 +165,23 @@ func newServerFixture(t *testing.T) *serverFixture {
 	return fixture
 }
 
-func (fixture *serverFixture) config(mode string) Config {
+func (fixture *serverFixture) provider(mode string, exclude ...string) Provider {
 	fixture.t.Helper()
 	path, err := os.Executable()
 
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
-	return Config{Enabled: true, Command: path, Arguments: []string{"-test.run=^TestServerProcess$", "--", fixture.logPath, mode}}
+	options := Config{Enabled: true, Command: path, Arguments: []string{"-test.run=^TestServerProcess$", "--", fixture.logPath, mode}}
+	return Provider{
+		ExtensionID: mode,
+		Server:      &Server{Languages: []string{"demo"}, ExcludeFeatures: exclude},
+		Config:      func() Config { return options },
+	}
 }
 
-func (fixture *serverFixture) bind(path string, state *editor.State, servers []*Server, config func(string) Config) *Binding {
-	doc := fixture.services.Bind(nil, state, path, Mode{ID: "demo", Language: state.Buffer.Language()}, Provider{"test", servers, config})
+func (fixture *serverFixture) bind(path string, state *editor.State, providers ...Provider) *Binding {
+	doc := fixture.services.Bind(nil, state, path, Mode{ID: "demo", Language: state.Buffer.Language()}, providers...)
 	fixture.t.Cleanup(doc.Close)
 	return doc
 }
@@ -223,16 +228,16 @@ func TestServerLifecycle(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("original")}
 	path := filepath.Join(t.TempDir(), "draft #一.txt")
-	servers := []*Server{{Section: "server", Languages: []string{"demo"}}}
-	options := fixture.config("ready")
+	provider := fixture.provider("ready")
+	options := provider.Config()
 	options.Trace = "off"
-	config := func(string) Config { return options }
-	doc := fixture.bind(path, state, servers, config)
+	provider.Config = func() Config { return options }
+	doc := fixture.bind(path, state, provider)
 	server := doc.Connections()[0]
 	mode := Mode{ID: "demo"}
 	setTrace := func(trace string) {
 		options.Trace = trace
-		fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config})
+		fixture.services.Bind(doc, state, path, mode, provider)
 	}
 
 	// 就绪前改回初始值，无需再通知服务器。
@@ -250,12 +255,12 @@ func TestServerLifecycle(t *testing.T) {
 	options.Trace = "verbose"
 
 	for range 2 {
-		if fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config}) != doc || server.process != process {
+		if fixture.services.Bind(doc, state, path, mode, provider) != doc || server.process != process {
 			t.Fatal("非启动项变化或重复写入相同配置不应替换进程或文档")
 		}
 	}
 	options.Arguments = append(options.Arguments, "--updated")
-	fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config})
+	fixture.services.Bind(doc, state, path, mode, provider)
 
 	if server.process == process || !server.Restarting() {
 		t.Fatal("修改启动参数没有更换进程")
@@ -266,7 +271,7 @@ func TestServerLifecycle(t *testing.T) {
 	fixture.await(func() bool { return !server.Restarting() })
 	options.Command = ""
 
-	if fixture.services.Bind(doc, state, path, mode, Provider{"test", servers, config}) != nil {
+	if fixture.services.Bind(doc, state, path, mode, provider) != nil {
 		t.Fatal("清空命令后仍有连接")
 	}
 	fixture.services.Wait()
@@ -306,7 +311,7 @@ func TestServerLifecycle(t *testing.T) {
 func TestServerCrashLimit(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("original")}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "draft"), state, []*Server{{Section: "crash", Languages: []string{"demo"}}}, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "draft"), state, fixture.provider("crash"))
 	server := doc.Connections()[0]
 	fixture.await(func() bool { return len(server.crashes) == 1 || server.Failure() != nil })
 	state.Buffer.Set("unsaved")
@@ -347,7 +352,7 @@ func TestServerCrashLimit(t *testing.T) {
 func TestServerInitializeError(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("")}
-	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, []*Server{{Section: "initErr", Languages: []string{"demo"}}}, fixture.config)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "test"), state, fixture.provider("initErr"))
 	server := doc.Connections()[0]
 	fixture.await(func() bool { return server.Failure() != nil })
 	doc.Close()
@@ -356,6 +361,16 @@ func TestServerInitializeError(t *testing.T) {
 
 	if log := fixture.log(); len(log) != 1 || log[0].Method != "initialize" || server.Crashed() {
 		t.Fatalf("初始化失败时收到了错误的消息：%v", log)
+	}
+}
+
+func TestWorkspaceConfiguration(t *testing.T) {
+	settings := map[string]any{"gopls": map[string]any{"semanticTokens": true}}
+	query := []byte(`{"items":[{"section":"gopls.semanticTokens"},{"section":"unknown"},{}]}`)
+	items, err := configuration(query, settings)
+
+	if err != nil || !reflect.DeepEqual(items, []any{true, nil, settings}) {
+		t.Fatalf("workspace/configuration 返回 %v，错误 %v", items, err)
 	}
 }
 
@@ -433,9 +448,10 @@ func TestWorkspaceFolders(t *testing.T) {
 func TestServerScope(t *testing.T) {
 	fixture := newServerFixture(t)
 	const marker = ".test-workspace"
-	servers := []*Server{{Section: "ready", Languages: []string{"demo"}, RootMarkers: [][]string{{marker}}}}
+	provider := fixture.provider("ready")
+	provider.Server.RootMarkers = [][]string{{marker}}
 	bind := func(path string) *Binding {
-		return fixture.bind(path, &editor.State{Buffer: editor.NewBuffer(path)}, servers, fixture.config)
+		return fixture.bind(path, &editor.State{Buffer: editor.NewBuffer(path)}, provider)
 	}
 	project := func() string {
 		t.Helper()

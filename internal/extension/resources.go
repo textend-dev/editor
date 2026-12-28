@@ -21,7 +21,7 @@ type resources struct {
 	files       fstest.MapFS
 	themes      []theme.Variant
 	languages   []language.Mode
-	servers     []*language.Server
+	server      *language.Server
 }
 
 // sameIndex 只比较首屏所需的界面语言和主题，文档语言和服务器不写入索引。
@@ -65,8 +65,11 @@ func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 
 // 模式可以由稍后启用的其他扩展提供，注册时只校验声明本身。
 func (pending *resources) registerServer(server *language.Server) error {
-	if strings.TrimSpace(server.Section) == "" || len(server.Languages) == 0 {
-		return errors.New("defineLanguageServer requires a non-empty section and languages list")
+	if pending.server != nil {
+		return errors.New("defineLanguageServer may only be called once per extension")
+	}
+	if len(server.Languages) == 0 {
+		return errors.New("defineLanguageServer requires at least one language ID")
 	}
 
 	for _, id := range server.Languages {
@@ -92,7 +95,7 @@ func (pending *resources) registerServer(server *language.Server) error {
 			return fmt.Errorf("defineLanguageServer: unknown feature %q in excludeFeatures", feature)
 		}
 	}
-	pending.servers = append(pending.servers, server)
+	pending.server = server
 	return nil
 }
 
@@ -104,12 +107,12 @@ func (status Status) Languages() []language.Mode {
 	return status.resources.languages
 }
 
-// Servers 按注册顺序返回当前实例的语言服务器，引用在实例存续期间保持不变。
-func (status Status) Servers() []*language.Server {
+// Server 返回当前实例注册的语言服务器，未注册时返回 nil。
+func (status Status) Server() *language.Server {
 	if status.resources == nil {
 		return nil
 	}
-	return status.resources.servers
+	return status.resources.server
 }
 
 // findTheme 注册时检查占用，启动时按用户选择查找配色文件。

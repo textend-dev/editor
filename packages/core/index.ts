@@ -46,8 +46,6 @@ export type LanguageFeature =
 export interface LanguageServerOptions {
   /** Language IDs to serve, including modes provided by other extensions. */
   languages: string[];
-  /** Key of the server configuration object in this extension's settings. */
-  section: string;
   /**
    * File or directory names that identify the project root, in priority order.
    * Group names in an array to give them equal priority. The nearest ancestor
@@ -85,10 +83,13 @@ export function defineLanguage({ id, name, src, files = [] }: LanguageOptions): 
   host.registerLanguage(id, name, src, ...files);
 }
 
-/** Registers a server for matching language modes during extension activation. */
+/**
+ * Registers the extension's language server. Call once per activation with all
+ * supported language IDs. Textend reads server options from the top level of
+ * the extension's settings.
+ */
 export function defineLanguageServer({
   languages,
-  section,
   rootMarkers = [],
   excludeFeatures = [],
 }: LanguageServerOptions): void {
@@ -97,7 +98,6 @@ export function defineLanguageServer({
   }
   host.registerLanguageServer({
     languages,
-    section,
     rootMarkers: rootMarkers.map(marker => typeof marker === 'string' ? [marker] : marker),
     excludeFeatures,
   });

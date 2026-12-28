@@ -2,7 +2,7 @@
 
 TypeScript declarations for Textend extensions. The editor provides the module at runtime, so you can ship your TypeScript source and resources directly.
 
-Version 0.1.0 targets the [develop branch of Textend](https://github.com/textend-dev/editor/tree/develop). Textend v0.2.1 and earlier lack these APIs.
+Use Core 0.2.0 with the version of Textend built from the same source. Textend v0.2.1 and earlier lack these APIs.
 
 ## Install
 
@@ -39,7 +39,9 @@ defineLocale({ id: 'zh', src: import.meta.resolve('../locales/zh.json') });
 
 See the [Chinese language pack](https://github.com/textend-dev/editor/tree/develop/extensions/locale-zh) for a complete example with a manifest, entry file and translations.
 
-Use `defineTheme()` for each theme variant and `defineLanguage()` for each document language. A single `defineLanguageServer()` call can associate a server with several languages. Pass their IDs in `languages` and the key for the server’s settings in `section`.
+Use `defineTheme()` for each theme variant and `defineLanguage()` for each document language.
+
+Each extension can register one language server. Call `defineLanguageServer()` once with all supported language IDs in `languages`. Declare server options such as `enabled`, `command` and `arguments` as top-level properties in your extension’s `schema.json`.
 
 All four functions return `void`. Textend applies the definitions together once the entry finishes successfully and removes them when the extension stops.
 
@@ -51,13 +53,13 @@ To try the SDK in a separate extension, run these commands from the repository r
 
 ```sh
 bun ci
-bun scripts/pack.ts @textend/core@0.1.0
+bun scripts/pack.ts @textend/core@0.2.0
 ```
 
 In your extension directory, install the archive from the editor’s `build/` directory.
 
 ```sh
-bun add --dev /path/to/editor/build/textend-core-0.1.0.tgz
+bun add --dev /path/to/editor/build/textend-core-0.2.0.tgz
 ```
 
 ## License

@@ -1,5 +1,4 @@
 {
-  "languageServer": "语言服务器",
   "languageServerEnabled": "启用语言服务器",
   "languageServerEnabledDescription": "为 JavaScript、JSX、TypeScript 和 TSX 启动语言服务器。默认命令需要 TypeScript 7。",
   "languageServerCommand": "命令",

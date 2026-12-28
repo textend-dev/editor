@@ -10,18 +10,6 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-// watchTarget 用扩展 ID 定位分组，附带对象键时定位到对应的设置节。
-func (page *settingsPage) watchTarget(path string, anchor, focus ui.Element) {
-	focus.Focusable().Style(style.Focused(style.TextColor(style.Palette.Accent)))
-	ui.Watch(page.target.Get, func(target, _ string) {
-		if target == path {
-			anchor.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
-			focus.Focus(ui.FocusOptions{PreventScroll: true})
-			page.target.Set("")
-		}
-	})
-}
-
 // invalidArray 草稿尚未写完时保留已保存的显示值，禁止把它作为整项写回。
 func (group settingGroup) invalidArray(row settingRow) bool {
 	return row.field.Type == settings.Array && settingValue(group.arrays(), row.path) == nil
@@ -46,7 +34,14 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 			title := ui.Text(group.title).TooltipTruncated().Style(style.SingleLine(true), style.FontWeight(600), style.FontSize(14))
 
 			if group.config != nil {
-				page.watchTarget(group.id, container, title)
+				title.Focusable().Style(style.Focused(style.TextColor(style.Palette.Accent)))
+				ui.Watch(page.target.Get, func(target, _ string) {
+					if target == group.id {
+						container.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+						title.Focus(ui.FocusOptions{PreventScroll: true})
+						page.target.Set("")
+					}
+				})
 			}
 			if group.hasLoadError || group.isDisabled {
 				status := locales.ExtensionsDisabled
@@ -84,28 +79,18 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 			}
 		})
 
-		for index, row := range group.rows {
-			var heading ui.Element
-
+		for _, row := range group.rows {
 			if len(row.heading) > 0 {
-				heading = ui.Text(func() string { return group.heading(row.heading) }).Style(style.Padding(16, 0, 4, settingsInset),
+				ui.Text(func() string { return group.heading(row.heading) }).Style(style.Padding(16, 0, 4, settingsInset),
 					style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 			}
-			line := page.renderRow(group, row, width)
-
-			// 未声明标题的对象与普通设置混排，定位到该对象的首行。
-			if group.config != nil && len(row.path) == 2 && (index == 0 || group.rows[index-1].path[0] != row.path[0]) {
-				if len(row.heading) == 0 {
-					heading = line
-				}
-				page.watchTarget(group.id+"."+row.path[0], heading, heading)
-			}
+			page.renderRow(group, row, width)
 		}
 	})
 }
 
 // renderRow 所有普通行使用同一列宽，窄分屏改为上下排列。布尔项始终贴右。
-func (page *settingsPage) renderRow(group settingGroup, row settingRow, width func() float32) ui.Element {
+func (page *settingsPage) renderRow(group settingGroup, row settingRow, width func() float32) {
 	field := settingField{Field: row.field, config: group.config}
 	value := func() any { return page.currentValue(group, row) }
 	commit := func(next any) { page.commit(group.config, []settings.Change{{Path: row.path, Value: next}}) }
@@ -174,7 +159,7 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 		line.Style(style.PaddingLeft(0)).Children(func() {
 			settingsTable(field, value, commit, func() float32 { return width() - 2*settingsInset }, label)
 		})
-		return line
+		return
 	}
 	line.Style(style.Gap(16), style.Align(style.Center),
 		style.When(stack, style.Direction(style.Vertical), style.Gap(6), style.Align(style.Start))).Children(func() {
@@ -191,11 +176,10 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 			isCommand := field.Key == "command" && field.Type == settings.String && len(field.Choices) == 0
 			isArguments := field.Key == "arguments" && field.Items != nil && field.Items.Type == settings.String
 
-			if group.config != nil && len(row.path) == 2 && (isCommand || isArguments) {
+			if group.config != nil && len(row.path) == 1 && (isCommand || isArguments) {
 				edit, field.finish = page.serverInput(group.config, commit)
 			}
 			control = settingControl(field, placeholder, value, edit)
 		})
 	})
-	return line
 }
