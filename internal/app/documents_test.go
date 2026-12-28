@@ -41,22 +41,39 @@ func TestOpenAfterCaseOnlyRename(t *testing.T) {
 	}
 }
 
-// TestOpenAfterSymlinkReplacement 打开的普通文件被移走并在原处留下软链接，草稿仍归原标签。
+// TestOpenAfterSymlinkReplacement 文件或父目录移走后原处留下软链接，草稿仍归原标签。
 func TestOpenAfterSymlinkReplacement(t *testing.T) {
+	t.Run("file", func(t *testing.T) { testOpenAfterMove(t, false) })
+	t.Run("directory", func(t *testing.T) { testOpenAfterMove(t, true) })
+}
+
+func testOpenAfterMove(t *testing.T, moveDirectory bool) {
 	app, dialogs := newTestApp(t)
-	dialogs.openPath = writeTestFile(t, t.TempDir(), "notes.txt")
+	dir := filepath.Join(t.TempDir(), "config")
+
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dialogs.openPath = writeTestFile(t, dir, "notes.txt")
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
 	tester.Key(ui.Cmd, ui.KeyO)
 	doc := app.session.activeDoc()
 	tester.Type("draft ")
 	original := doc.Path
-	target := filepath.Join(filepath.Dir(original), "archive.txt")
+	link := original
+	moved := filepath.Join(filepath.Dir(original), "archive.txt")
+	target := moved
 
-	if err := os.Rename(original, target); err != nil {
+	if moveDirectory {
+		link = filepath.Dir(original)
+		moved = filepath.Join(filepath.Dir(link), "archive")
+		target = filepath.Join(moved, filepath.Base(original))
+	}
+	if err := os.Rename(link, moved); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Base(target), original); err != nil {
+	if err := os.Symlink(filepath.Base(moved), link); err != nil {
 		if runtime.GOOS == "windows" {
 			t.Skipf("无法创建软链接：%v", err)
 		}
@@ -98,8 +115,8 @@ func TestOpenAfterSymlinkReplacement(t *testing.T) {
 	if err := app.queueSave(nil, doc, target, ""); err != nil || doc.Path != target || doc.IsDirty() {
 		t.Fatalf("原标签另存到实际路径失败：%v", err)
 	}
-	if link, err := os.Readlink(original); err != nil || link != filepath.Base(target) {
-		t.Fatalf("另存替换了软链接：%q，%v", link, err)
+	if destination, err := os.Readlink(link); err != nil || destination != filepath.Base(moved) {
+		t.Fatalf("另存替换了软链接：%q，%v", destination, err)
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != draft {
 		t.Fatalf("目标内容为 %q，错误 %v", data, err)

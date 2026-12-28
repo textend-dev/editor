@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/fileio"
@@ -88,14 +89,27 @@ func (session *session) byPath(path string) *text.Document {
 	return session.byTarget(target)
 }
 
-// byTarget 打开或写入前先找已登记的目标。未命中时，原路径可能已经变成指向目标的软链接。
+// byTarget 登记的路径未命中时，文件或父目录可能已被替换为软链接。
 func (session *session) byTarget(path string) *text.Document {
 	if doc := session.byStoredPath(path); doc != nil || path == "" {
 		return doc
 	}
+	target, err := os.Stat(path)
+
+	if err != nil {
+		return nil
+	}
 
 	for item := range session.layout.all {
-		if doc := item.document(); doc != nil && doc.Path != "" && fileio.LinksTo(doc.Path, path) {
+		doc := item.document()
+
+		if doc == nil || doc.Path == "" {
+			continue
+		}
+		info, err := os.Stat(doc.Path)
+
+		// 硬链接也会命中 SameFile，只有解析到同一目录项才复用标签。
+		if err == nil && os.SameFile(info, target) && fileio.ResolvesTo(doc.Path, path) {
 			return doc
 		}
 	}

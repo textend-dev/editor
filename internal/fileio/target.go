@@ -142,20 +142,11 @@ func SameTarget(opened, resolved string) bool {
 	openedDir, openedName := filepath.Split(opened)
 	resolvedDir, resolvedName := filepath.Split(resolved)
 
-	if !EqualFold(openedName, resolvedName) || !EqualFold(openedDir, resolvedDir) {
-		return false
-	}
-	actual, err := resolveExisting(opened)
-	return err == nil && actual == resolved
+	return EqualFold(openedName, resolvedName) && EqualFold(openedDir, resolvedDir) && ResolvesTo(opened, resolved)
 }
 
-// LinksTo 只在原路径已变成软链接时重新解析。硬链接有独立的目录项，仍按路径区分。
-func LinksTo(path, resolved string) bool {
-	info, err := os.Lstat(path)
-
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		return false
-	}
+// ResolvesTo 检查现有路径解析全部软链接后是否指向指定的目录项。
+func ResolvesTo(path, resolved string) bool {
 	target, err := resolveExisting(path)
 	return err == nil && target == resolved
 }
