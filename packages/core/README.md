@@ -47,7 +47,7 @@ All four functions return `void`. Textend applies the definitions together once 
 
 ## Build the SDK locally
 
-In the editor repository, TypeScript resolves `@textend/core` directly to `packages/core/index.ts`. After `bun ci`, you can edit the SDK and run `bun run typecheck` without building it first.
+In the editor repository, TypeScript resolves `@textend/core` directly to `packages/core/src/index.ts`. After `bun ci`, you can edit the SDK and run `bun run typecheck` without building it first.
 
 To try the SDK in a separate extension, run these commands from the repository root. The second command checks the workspace and packs the SDK. Core’s `prepack` script generates `dist/index.d.ts` just before packing.
 

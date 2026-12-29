@@ -49,7 +49,7 @@ await $`mkdir -p ${work}/packages/core`;
 
 try {
   await $`cp -R *.go go.mod go.sum mygo.json internal locales resources ${work}/`;
-  await $`cp packages/core/*.go packages/core/index.ts ${work}/packages/core/`;
+  await $`cp -R packages/core/*.go packages/core/src ${work}/packages/core/`;
   $.cwd(work);
   await $`go tool mygo generate`;
 

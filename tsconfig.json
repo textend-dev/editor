@@ -6,7 +6,7 @@
     "module": "Preserve",
     "moduleResolution": "bundler",
     "paths": {
-      "@textend/core": ["./packages/core/index.ts"]
+      "@textend/core": ["./packages/core/src/index.ts"]
     },
     "types": [],
     "allowImportingTsExtensions": true,
@@ -16,6 +16,6 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true
   },
-  "include": ["packages/core/index.ts", "packages/*/tests/*.test-d.ts", "extensions/*/src"],
+  "include": ["packages/*/src", "packages/*/tests/*.test-d.ts", "extensions/*/src"],
   "references": [{ "path": "./tsconfig.dev.json" }]
 }

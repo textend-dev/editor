@@ -8,5 +8,5 @@ const Name = "@textend/core"
 
 // Source 与生成 npm 类型声明的入口共用同一份源码。
 //
-//go:embed index.ts
+//go:embed src/index.ts
 var Source string
