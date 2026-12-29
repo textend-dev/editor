@@ -87,9 +87,7 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 
 			page.rowAction(pkg.PackageName, style.End, len(related) > 0, func(job *extensionJob) {
 				if job == nil && len(related) > 0 {
-					ui.Row().Style(style.Grow(1)).Children(func() {
-						page.relatedButton(related, details, width)
-					})
+					page.relatedButton(related, details, width)
 				}
 
 				switch {
@@ -273,9 +271,6 @@ func listingMeta(listing marketplace.Listing, width extensionWidth) {
 		}
 		if listing.PublishedAt.IsZero() {
 			return
-		}
-		if owner.Username != "" {
-			ui.Text("·")
 		}
 		published := listing.PublishedAt.Local()
 		days := int(time.Since(published).Hours() / 24)

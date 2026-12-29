@@ -176,14 +176,17 @@ func TestMarketplace(t *testing.T) {
 // TestExtensionRowLayout 两个列表在窄分屏下保持三行对齐，连续长文本不能挤占版本或日期。
 func TestExtensionRowLayout(t *testing.T) {
 	page, tester := marketTester(t, nil)
-	manifest := extension.Manifest{
-		PackageName: "textend-extension-preview", Version: "1.2.3",
-		Name: strings.Repeat("Preview", 10), Description: strings.Repeat("Description", 10),
+	manifest, err := extension.ParseManifest([]byte(relatedManifest), extension.Release)
+
+	if err != nil {
+		t.Fatal(err)
 	}
+	manifest.Name = strings.Repeat("Preview", 10)
+	manifest.Description = strings.Repeat("Description", 10)
 	owner := strings.Repeat("maintainer", 4)
 	listing := marketplace.Listing{
 		Manifest: manifest, Maintainer: marketplace.Maintainer{Username: owner},
-		PublishedAt: time.Now().Add(-48 * time.Hour),
+		PublishedAt: time.Now(),
 	}
 	page.appendResults(marketplace.Page{Items: []marketplace.Listing{listing}, Total: 1})
 	pkg := extension.Package{Directory: t.TempDir(), Manifest: manifest}
@@ -201,18 +204,30 @@ func TestExtensionRowLayout(t *testing.T) {
 	}
 
 	for _, view := range []string{"Installed", "Marketplace"} {
+		action, role := "Disabled", ui.RoleMenuButton
+
+		if view == "Marketplace" {
+			page.host.statuses.Set(nil)
+			action, role = "Install", ui.RoleButton
+		}
 		clickExtension(t, tester, view)
 		row := bounds(ui.RoleListItem, manifest.Name)
 		name := bounds(ui.RoleText, manifest.Name)
 		description := bounds(ui.RoleText, manifest.Description)
 		avatar := bounds(ui.RoleImage, owner)
 		username := bounds(ui.RoleText, owner)
+		related := bounds(ui.RoleButton, "Related…")
+		button := bounds(role, action)
+
+		if gap := button.X - (related.X + related.W); gap != 8 {
+			t.Fatalf("%s: gap between Related and %s = %v, want 8", view, action, gap)
+		}
 
 		if name.X != row.X+8 || description.X != name.X || avatar.X != name.X || avatar.W != 16 || avatar.H != 16 {
 			t.Fatalf("%s: row %v, name %v, description %v, avatar %v", view, row, name, description, avatar)
 		}
 		if name.H > 18 || description.H > 18 || username.H > 18 || name.X+name.W > bounds(ui.RoleText, manifest.Version).X ||
-			description.W != row.W-16 || username.X+username.W > bounds(ui.RoleText, "·").X {
+			description.W != row.W-16 || username.X+username.W+6 != bounds(ui.RoleText, "today").X {
 			t.Fatalf("%s: name %v, description %v, maintainer %v", view, name, description, username)
 		}
 	}
