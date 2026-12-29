@@ -92,13 +92,13 @@ func (msgs Messages) CommandCloseTab(shortcut string) string {
 	return Catalog.Format(msgs.locale, "commandCloseTab", map[string]any{"shortcut": shortcut})
 }
 
-// CommandDetectEncoding says "Re-detect the active file's character encoding from disk."
+// CommandDetectEncoding says "Redetect Encoding"
 // in the language the app shows.
 func CommandDetectEncoding() string {
 	return Catalog.Say("commandDetectEncoding", nil)
 }
 
-// CommandDetectEncoding says "Re-detect the active file's character encoding from disk."
+// CommandDetectEncoding says "Redetect Encoding"
 // in the language of msgs.
 func (msgs Messages) CommandDetectEncoding() string {
 	return Catalog.Format(msgs.locale, "commandDetectEncoding", nil)
@@ -1004,13 +1004,13 @@ func (msgs Messages) ErrorClose() string {
 	return Catalog.Format(msgs.locale, "errorClose", nil)
 }
 
-// ErrorDetectEncoding says "Could not Detect Encoding"
+// ErrorDetectEncoding says "Could not Redetect Encoding"
 // in the language the app shows.
 func ErrorDetectEncoding() string {
 	return Catalog.Say("errorDetectEncoding", nil)
 }
 
-// ErrorDetectEncoding says "Could not Detect Encoding"
+// ErrorDetectEncoding says "Could not Redetect Encoding"
 // in the language of msgs.
 func (msgs Messages) ErrorDetectEncoding() string {
 	return Catalog.Format(msgs.locale, "errorDetectEncoding", nil)
