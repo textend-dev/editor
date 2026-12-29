@@ -69,8 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
-          sparse-checkout: scripts
 
       - uses: actions/download-artifact@v8
         with:
@@ -80,6 +80,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - name: Generate release notes
+        run: |
+          previous=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^)
+          bunx --bun git-cliff@2.14.2 --config .github/cliff.toml "$previous..$GITHUB_REF_NAME" --output "$RUNNER_TEMP/notes.md"
 
       - name: Publish release
         env:

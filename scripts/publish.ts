@@ -23,7 +23,7 @@ async function publish(tag: string) {
   }
 
   if (release === null) {
-    await $`gh release create ${tag} ${files} --verify-tag --generate-notes`;
+    await $`gh release create ${tag} ${files} --verify-tag --notes-file "$RUNNER_TEMP/notes.md"`;
     return;
   }
   await $`gh release upload ${tag} ${files} --clobber`;
