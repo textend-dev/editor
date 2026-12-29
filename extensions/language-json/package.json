@@ -1,0 +1,26 @@
+{
+  "name": "@textend/extension-language-json",
+  "version": "0.1.0",
+  "description": "Syntax highlighting for JSON and JSONC.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "language", "json", "jsonc"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/language-json"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "languages"],
+  "textend": {
+    "id": "language-json",
+    "name": "JSON Language Mode"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.2.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

@@ -10,6 +10,16 @@
         "typescript": "^7.0.2",
       },
     },
+    "extensions/language-json": {
+      "name": "@textend/extension-language-json",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.2.0",
+      },
+      "peerDependencies": {
+        "typescript": "^7.0.2",
+      },
+    },
     "extensions/language-typescript": {
       "name": "@textend/extension-language-typescript",
       "version": "0.1.0",
@@ -54,6 +64,8 @@
   },
   "packages": {
     "@textend/core": ["@textend/core@workspace:packages/core"],
+
+    "@textend/extension-language-json": ["@textend/extension-language-json@workspace:extensions/language-json"],
 
     "@textend/extension-language-typescript": ["@textend/extension-language-typescript@workspace:extensions/language-typescript"],
 

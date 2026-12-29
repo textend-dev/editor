@@ -1,0 +1,20 @@
+{
+  "strings": [
+    { "open": "\"", "close": "\"", "escape": "\\" }
+  ],
+  "operators": ":",
+  "brackets": [
+    { "open": "[", "close": "]" },
+    { "open": "{", "close": "}" }
+  ],
+  "autoClose": [
+    { "open": "[", "close": "]" },
+    { "open": "{", "close": "}" },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] }
+  ],
+  "words": {
+    "false": "constant",
+    "null": "constant",
+    "true": "constant"
+  }
+}

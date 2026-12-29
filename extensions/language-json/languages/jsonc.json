@@ -1,0 +1,5 @@
+{
+  "extends": "./json.json",
+  "lineComments": ["//"],
+  "blockComments": [["/*", "*/"]]
+}
