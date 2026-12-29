@@ -13,14 +13,15 @@ import (
 	"github.com/go-json-experiment/json/jsontext"
 )
 
-// Config 从扩展配置根对象读取，只有 Settings 作为服务器设置下发。
+// Config 从扩展配置根对象读取。初始化参数在握手时发送，Settings 可在运行中更新。
 type Config struct {
-	Enabled         bool
-	Command         string
-	Arguments       []string
-	Trace           string
-	DiagnosticDelay time.Duration
-	Settings        map[string]any
+	Enabled               bool
+	Command               string
+	Arguments             []string
+	Trace                 string
+	DiagnosticDelay       time.Duration
+	InitializationOptions any
+	Settings              map[string]any
 }
 
 type identifier struct {
@@ -129,7 +130,7 @@ func (caps capabilities) supports(feature string) bool {
 }
 
 // initializeParams 使用当前连接的项目根目录。单文件模式的进程目录只用于启动与复用。
-func (key connectionKey) initializeParams(trace string) map[string]any {
+func (key connectionKey) initializeParams(config Config) map[string]any {
 	params := map[string]any{
 		"processId":        os.Getpid(),
 		"clientInfo":       map[string]string{"name": "Textend"},
@@ -162,8 +163,11 @@ func (key connectionKey) initializeParams(trace string) map[string]any {
 		params["workspaceFolders"] = []map[string]string{{"uri": uri, "name": filepath.Base(key.directory)}}
 	}
 
-	if trace != "" {
-		params["trace"] = trace
+	if config.InitializationOptions != nil {
+		params["initializationOptions"] = config.InitializationOptions
+	}
+	if config.Trace != "" {
+		params["trace"] = config.Trace
 	}
 	return params
 }

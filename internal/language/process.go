@@ -60,7 +60,7 @@ func (connection *Connection) run(proc *process, config Config) (bool, error) {
 	}
 	conn := jsonrpc2.NewConn(jsonrpc2.NewStream(pipes))
 	proc.conn = conn
-	name, caps, err := connection.initialize(proc, config.Trace)
+	name, caps, err := connection.initialize(proc, config)
 
 	if err == nil {
 		proc.sync, err = caps.documentSync()
@@ -105,8 +105,8 @@ func (connection *Connection) run(proc *process, config Config) (bool, error) {
 }
 
 // initialize 在握手前接收服务器请求。每个进程只使用本次启动时的工作区。
-func (connection *Connection) initialize(proc *process, trace string) (string, capabilities, error) {
-	params := connection.key.initializeParams(trace)
+func (connection *Connection) initialize(proc *process, config Config) (string, capabilities, error) {
+	params := connection.key.initializeParams(config)
 	folders := params["workspaceFolders"]
 	proc.conn.Go(context.Background(), func(_ context.Context, message *jsonrpc2.Request) (any, error) {
 		switch message.Method() {

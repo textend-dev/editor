@@ -42,9 +42,10 @@ func (config *extensionSettings) serverConfig() language.Config {
 	return config.serverOptions(values)
 }
 
-// serverOptions 宿主只使用当前版本声明的选项，settings 整个对象交给服务器解释。
+// serverOptions 宿主只解释当前版本声明的选项，初始化参数和动态设置由服务器解释。
 func (config *extensionSettings) serverOptions(values map[string]any) language.Config {
 	var result language.Config
+	result.InitializationOptions = values["initializationOptions"]
 	result.Settings, _ = values["settings"].(map[string]any)
 
 	for _, field := range config.fields {

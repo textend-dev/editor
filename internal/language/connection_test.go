@@ -310,6 +310,47 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
+// TestInitializationOptions 只在握手时发送初始化参数，内容改变后重新握手。
+func TestInitializationOptions(t *testing.T) {
+	fixture := newServerFixture(t)
+	doc := fixture.bind(filepath.Join(t.TempDir(), "file"), &editor.State{Buffer: editor.NewBuffer("")}, fixture.provider("ready"))
+	server := doc.Connections()[0]
+	fixture.await(func() bool { return !server.Restarting() })
+	initial := server.process
+	options := server.config
+	options.InitializationOptions = map[string]any{"provideFormatter": true}
+	server.update(options)
+	fixture.await(func() bool { return !server.Restarting() })
+	restarted := server.process
+	options.InitializationOptions = map[string]any{"provideFormatter": true}
+	server.update(options)
+
+	if initial == restarted || server.process != restarted {
+		t.Fatal("只有初始化参数发生变化时才应重启服务器")
+	}
+	doc.Close()
+	fixture.services.Wait()
+	var handshakes []string
+
+	for _, entry := range fixture.log() {
+		if entry.Method == "initialize" {
+			var params struct {
+				Options jsontext.Value `json:"initializationOptions"`
+			}
+
+			if err := json.Unmarshal(entry.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+			handshakes = append(handshakes, string(params.Options))
+		} else if bytes.Contains(entry.Params, []byte("provideFormatter")) {
+			t.Fatalf("初始化选项被重复发送到 %s", entry.Method)
+		}
+	}
+	if !slices.Equal(handshakes, []string{"", `{"provideFormatter":true}`}) {
+		t.Fatalf("初始化请求中的参数错误：%v", handshakes)
+	}
+}
+
 // TestServerCrashLimit 只有完成初始化的断线才会自动重启，重启时使用最新的未保存正文。
 func TestServerCrashLimit(t *testing.T) {
 	fixture := newServerFixture(t)
@@ -431,7 +472,7 @@ func TestWorkspaceFolders(t *testing.T) {
 				return struct{}{}, nil
 			})
 
-			if _, _, err := conn.initialize(&process{ctx: ctx, conn: client}, ""); err != nil {
+			if _, _, err := conn.initialize(&process{ctx: ctx, conn: client}, Config{}); err != nil {
 				t.Fatal(err)
 			}
 			var result []map[string]string

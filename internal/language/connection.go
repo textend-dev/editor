@@ -183,12 +183,13 @@ func (connection *Connection) configure() {
 	})
 }
 
-// update 进程参数改变才重新启动。编辑器选项在本地生效。
+// update 命令、参数和初始化选项只在启动时生效。
 func (connection *Connection) update(config Config) {
 	old := connection.config
 	connection.config = config
 
-	if old.Command != config.Command || !slices.Equal(old.Arguments, config.Arguments) {
+	if old.Command != config.Command || !slices.Equal(old.Arguments, config.Arguments) ||
+		!reflect.DeepEqual(old.InitializationOptions, config.InitializationOptions) {
 		connection.name = filepath.Base(config.Command)
 		connection.crashes = nil
 		connection.start()
