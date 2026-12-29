@@ -98,7 +98,7 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 				case !isMarket:
 					statusButton(status, menu, isBusy)
 				case status.Release.Directory != "":
-					extensionLink(locales.DialogUninstall).Disabled(job != nil || page.host == nil).OnClick(func() {
+					extensionLink(locales.DialogUninstall).Disabled(job != nil).OnClick(func() {
 						page.remove(status, false)
 					}).Style(style.TextColor(style.Palette.TextMuted))
 				default:

@@ -157,7 +157,6 @@ func (app *App) serverIssueRow(issue serverIssue) {
 				ui.Text(locales.ServerRestart).OnClick(issue.server.Restart).Style(link)
 			}
 			ui.Text(locales.MenuSettings).OnClick(func() {
-				app.closeOverlay()
 				openPage(app, app.newSettingsPage).showExtension(issue.server.ExtensionID())
 			}).Style(link)
 		})

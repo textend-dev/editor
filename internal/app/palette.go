@@ -134,8 +134,6 @@ func (app *App) renderPalette() {
 				resolution = app.resolvePalette(key.Text(), context.Peek())
 			}
 			executeOrDrill(resolution, index)
-		case key.Key == ui.KeyEscape:
-			app.closeOverlay()
 		default:
 			return false
 		}
