@@ -2,8 +2,6 @@
 
 TypeScript declarations for Textend extensions. The editor provides the module at runtime, so you can ship your TypeScript source and resources directly.
 
-Use Core 0.2.0 with the version of Textend built from the same source. Textend v0.2.1 and earlier lack these APIs.
-
 ## Install
 
 Add the SDK as a development dependency. It declares TypeScript `^7.0.2` as a peer dependency. These examples use Bun, but you can use your preferred package manager. To try an unpublished version, [install a local archive](#build-the-sdk-locally).
