@@ -1,6 +1,6 @@
 {
   "name": "@textend/extension-locale-zh",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "为 Textend 提供中文界面。",
   "license": "MIT",
   "author": "Yuki <admin@yuki.sh>",
