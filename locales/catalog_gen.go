@@ -1472,18 +1472,6 @@ func (msgs Messages) ExtensionsUpdateTo(version string) string {
 	return Catalog.Format(msgs.locale, "extensionsUpdateTo", map[string]any{"version": version})
 }
 
-// ExtensionsUpdated says "Updated {relative}"
-// in the language the app shows.
-func ExtensionsUpdated(relative string) string {
-	return Catalog.Say("extensionsUpdated", map[string]any{"relative": relative})
-}
-
-// ExtensionsUpdated says "Updated {relative}"
-// in the language of msgs.
-func (msgs Messages) ExtensionsUpdated(relative string) string {
-	return Catalog.Format(msgs.locale, "extensionsUpdated", map[string]any{"relative": relative})
-}
-
 // ExtensionsUpdating says "Updating…"
 // in the language the app shows.
 func ExtensionsUpdating() string {

@@ -186,12 +186,11 @@ func TestExtensionRowLayout(t *testing.T) {
 	owner := strings.Repeat("maintainer", 4)
 	listing := marketplace.Listing{
 		Manifest: manifest, Maintainer: marketplace.Maintainer{Username: owner},
-		PublishedAt: time.Now(),
+		PublishedAt: time.Date(2026, 1, 2, 0, 30, 0, 0, time.Local).UTC(),
 	}
 	page.appendResults(marketplace.Page{Items: []marketplace.Listing{listing}, Total: 1})
 	pkg := extension.Package{Directory: t.TempDir(), Manifest: manifest}
 	page.host.statuses.Set([]extension.Status{{Installation: extension.Installation{Release: pkg, Source: extension.Release}}})
-	tester.Resize(480, 560)
 	tester.Frame()
 	bounds := func(role ui.AccessRole, label string) ui.Rect {
 		t.Helper()
@@ -211,6 +210,11 @@ func TestExtensionRowLayout(t *testing.T) {
 			action, role = "Install", ui.RoleButton
 		}
 		clickExtension(t, tester, view)
+		tester.Resize(920, 560)
+		tester.Frame()
+		bounds(ui.RoleText, "2026-01-02")
+		tester.Resize(480, 560)
+		tester.Frame()
 		row := bounds(ui.RoleListItem, manifest.Name)
 		name := bounds(ui.RoleText, manifest.Name)
 		description := bounds(ui.RoleText, manifest.Description)
@@ -227,7 +231,7 @@ func TestExtensionRowLayout(t *testing.T) {
 			t.Fatalf("%s: row %v, name %v, description %v, avatar %v", view, row, name, description, avatar)
 		}
 		if name.H > 18 || description.H > 18 || username.H > 18 || name.X+name.W > bounds(ui.RoleText, manifest.Version).X ||
-			description.W != row.W-16 || username.X+username.W+6 != bounds(ui.RoleText, "today").X {
+			description.W != row.W-16 || username.X+username.W+8 != bounds(ui.RoleText, "2026-01-02").X {
 			t.Fatalf("%s: name %v, description %v, maintainer %v", view, name, description, username)
 		}
 	}

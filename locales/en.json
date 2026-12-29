@@ -119,7 +119,6 @@
   "extensionsUnlink": "Unlink Development Folder…",
   "extensionsUpdate": "Update",
   "extensionsUpdateTo": "Update to {version}",
-  "extensionsUpdated": "Updated {relative}",
   "extensionsUpdating": "Updating…",
   "menuCheckUpdates": "Check for Updates…",
   "menuCloseTab": "Close Tab",

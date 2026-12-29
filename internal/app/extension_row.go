@@ -83,7 +83,7 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 		related := pkg.Related()
 		details := ui.Row().Style(style.Width(style.Fill), style.Height(18), style.Align(style.Center), style.Gap(width.measure(16, 10)))
 		details.Children(func() {
-			listingMeta(listing, width)
+			listingMeta(listing)
 
 			page.rowAction(pkg.PackageName, style.End, len(related) > 0, func(job *extensionJob) {
 				if job == nil && len(related) > 0 {
@@ -258,9 +258,9 @@ func (page *extensionsPage) heading(pkg extension.Manifest, status extension.Sta
 	})
 }
 
-// listingMeta 两个列表都使用 npm 返回的首位维护人和发布时间，较窄的分屏缩短日期。
-func listingMeta(listing marketplace.Listing, width extensionWidth) {
-	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(width.measure(8, 6)), style.Align(style.Center), style.TextColor(style.Palette.TextMuted), style.Overflow(style.Clip)).Children(func() {
+// listingMeta 两个列表都显示 npm 首位维护人和最新版本在本地时区的发布日期。
+func listingMeta(listing marketplace.Listing) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(8), style.Align(style.Center), style.TextColor(style.Palette.TextMuted), style.Overflow(style.Clip)).Children(func() {
 		owner := listing.Maintainer
 
 		if owner.Username != "" {
@@ -272,14 +272,8 @@ func listingMeta(listing marketplace.Listing, width extensionWidth) {
 		if listing.PublishedAt.IsZero() {
 			return
 		}
-		published := listing.PublishedAt.Local()
-		days := int(time.Since(published).Hours() / 24)
-		ui.Text(func() string {
-			if width() < 520 {
-				return i18n.FormatRelativeTime(i18n.Locale(), -float64(days), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true, Style: i18n.RelativeNarrow})
-			}
-			return locales.ExtensionsUpdated(i18n.FormatRelativeTime(i18n.Locale(), -float64(days), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true}))
-		}).Tooltip(locales.ExtensionsReleaseDate(listing.Version, published.Format(time.DateOnly))).Style(style.NoShrink(true))
+		date := listing.PublishedAt.Local().Format(time.DateOnly)
+		ui.Text(date).Tooltip(locales.ExtensionsReleaseDate(listing.Version, date)).Style(style.NoShrink(true), style.FontFeatures("tnum"))
 	})
 }
 

@@ -143,7 +143,6 @@
   "extensionsUnlink": "解除开发目录关联…",
   "extensionsUpdate": "更新",
   "extensionsUpdateTo": "更新至 {version}",
-  "extensionsUpdated": "{relative}更新",
   "extensionsUpdating": "正在更新…",
   "fileDialogNotAFolder": "无法选择此位置。请改为选择文件夹。",
   "fileDialogOk": "好",
