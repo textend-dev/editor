@@ -740,6 +740,222 @@ func (msgs Messages) EditorLabel() string {
 	return Catalog.Format(msgs.locale, "editorLabel", nil)
 }
 
+// EncodingArabic says "Arabic"
+// in the language the app shows.
+func EncodingArabic() string {
+	return Catalog.Say("encodingArabic", nil)
+}
+
+// EncodingArabic says "Arabic"
+// in the language of msgs.
+func (msgs Messages) EncodingArabic() string {
+	return Catalog.Format(msgs.locale, "encodingArabic", nil)
+}
+
+// EncodingBaltic says "Baltic"
+// in the language the app shows.
+func EncodingBaltic() string {
+	return Catalog.Say("encodingBaltic", nil)
+}
+
+// EncodingBaltic says "Baltic"
+// in the language of msgs.
+func (msgs Messages) EncodingBaltic() string {
+	return Catalog.Format(msgs.locale, "encodingBaltic", nil)
+}
+
+// EncodingCeltic says "Celtic"
+// in the language the app shows.
+func EncodingCeltic() string {
+	return Catalog.Say("encodingCeltic", nil)
+}
+
+// EncodingCeltic says "Celtic"
+// in the language of msgs.
+func (msgs Messages) EncodingCeltic() string {
+	return Catalog.Format(msgs.locale, "encodingCeltic", nil)
+}
+
+// EncodingCentralEuropean says "Central European"
+// in the language the app shows.
+func EncodingCentralEuropean() string {
+	return Catalog.Say("encodingCentralEuropean", nil)
+}
+
+// EncodingCentralEuropean says "Central European"
+// in the language of msgs.
+func (msgs Messages) EncodingCentralEuropean() string {
+	return Catalog.Format(msgs.locale, "encodingCentralEuropean", nil)
+}
+
+// EncodingCyrillic says "Cyrillic"
+// in the language the app shows.
+func EncodingCyrillic() string {
+	return Catalog.Say("encodingCyrillic", nil)
+}
+
+// EncodingCyrillic says "Cyrillic"
+// in the language of msgs.
+func (msgs Messages) EncodingCyrillic() string {
+	return Catalog.Format(msgs.locale, "encodingCyrillic", nil)
+}
+
+// EncodingGreek says "Greek"
+// in the language the app shows.
+func EncodingGreek() string {
+	return Catalog.Say("encodingGreek", nil)
+}
+
+// EncodingGreek says "Greek"
+// in the language of msgs.
+func (msgs Messages) EncodingGreek() string {
+	return Catalog.Format(msgs.locale, "encodingGreek", nil)
+}
+
+// EncodingHebrew says "Hebrew"
+// in the language the app shows.
+func EncodingHebrew() string {
+	return Catalog.Say("encodingHebrew", nil)
+}
+
+// EncodingHebrew says "Hebrew"
+// in the language of msgs.
+func (msgs Messages) EncodingHebrew() string {
+	return Catalog.Format(msgs.locale, "encodingHebrew", nil)
+}
+
+// EncodingJapanese says "Japanese"
+// in the language the app shows.
+func EncodingJapanese() string {
+	return Catalog.Say("encodingJapanese", nil)
+}
+
+// EncodingJapanese says "Japanese"
+// in the language of msgs.
+func (msgs Messages) EncodingJapanese() string {
+	return Catalog.Format(msgs.locale, "encodingJapanese", nil)
+}
+
+// EncodingKorean says "Korean"
+// in the language the app shows.
+func EncodingKorean() string {
+	return Catalog.Say("encodingKorean", nil)
+}
+
+// EncodingKorean says "Korean"
+// in the language of msgs.
+func (msgs Messages) EncodingKorean() string {
+	return Catalog.Format(msgs.locale, "encodingKorean", nil)
+}
+
+// EncodingNordic says "Nordic"
+// in the language the app shows.
+func EncodingNordic() string {
+	return Catalog.Say("encodingNordic", nil)
+}
+
+// EncodingNordic says "Nordic"
+// in the language of msgs.
+func (msgs Messages) EncodingNordic() string {
+	return Catalog.Format(msgs.locale, "encodingNordic", nil)
+}
+
+// EncodingSimplifiedChinese says "Simplified Chinese"
+// in the language the app shows.
+func EncodingSimplifiedChinese() string {
+	return Catalog.Say("encodingSimplifiedChinese", nil)
+}
+
+// EncodingSimplifiedChinese says "Simplified Chinese"
+// in the language of msgs.
+func (msgs Messages) EncodingSimplifiedChinese() string {
+	return Catalog.Format(msgs.locale, "encodingSimplifiedChinese", nil)
+}
+
+// EncodingSouthEuropean says "South European"
+// in the language the app shows.
+func EncodingSouthEuropean() string {
+	return Catalog.Say("encodingSouthEuropean", nil)
+}
+
+// EncodingSouthEuropean says "South European"
+// in the language of msgs.
+func (msgs Messages) EncodingSouthEuropean() string {
+	return Catalog.Format(msgs.locale, "encodingSouthEuropean", nil)
+}
+
+// EncodingSoutheastEuropean says "Southeast European"
+// in the language the app shows.
+func EncodingSoutheastEuropean() string {
+	return Catalog.Say("encodingSoutheastEuropean", nil)
+}
+
+// EncodingSoutheastEuropean says "Southeast European"
+// in the language of msgs.
+func (msgs Messages) EncodingSoutheastEuropean() string {
+	return Catalog.Format(msgs.locale, "encodingSoutheastEuropean", nil)
+}
+
+// EncodingThai says "Thai"
+// in the language the app shows.
+func EncodingThai() string {
+	return Catalog.Say("encodingThai", nil)
+}
+
+// EncodingThai says "Thai"
+// in the language of msgs.
+func (msgs Messages) EncodingThai() string {
+	return Catalog.Format(msgs.locale, "encodingThai", nil)
+}
+
+// EncodingTraditionalChinese says "Traditional Chinese"
+// in the language the app shows.
+func EncodingTraditionalChinese() string {
+	return Catalog.Say("encodingTraditionalChinese", nil)
+}
+
+// EncodingTraditionalChinese says "Traditional Chinese"
+// in the language of msgs.
+func (msgs Messages) EncodingTraditionalChinese() string {
+	return Catalog.Format(msgs.locale, "encodingTraditionalChinese", nil)
+}
+
+// EncodingTurkish says "Turkish"
+// in the language the app shows.
+func EncodingTurkish() string {
+	return Catalog.Say("encodingTurkish", nil)
+}
+
+// EncodingTurkish says "Turkish"
+// in the language of msgs.
+func (msgs Messages) EncodingTurkish() string {
+	return Catalog.Format(msgs.locale, "encodingTurkish", nil)
+}
+
+// EncodingVietnamese says "Vietnamese"
+// in the language the app shows.
+func EncodingVietnamese() string {
+	return Catalog.Say("encodingVietnamese", nil)
+}
+
+// EncodingVietnamese says "Vietnamese"
+// in the language of msgs.
+func (msgs Messages) EncodingVietnamese() string {
+	return Catalog.Format(msgs.locale, "encodingVietnamese", nil)
+}
+
+// EncodingWestern says "Western"
+// in the language the app shows.
+func EncodingWestern() string {
+	return Catalog.Say("encodingWestern", nil)
+}
+
+// EncodingWestern says "Western"
+// in the language of msgs.
+func (msgs Messages) EncodingWestern() string {
+	return Catalog.Format(msgs.locale, "encodingWestern", nil)
+}
+
 // ErrorChangeTheme says "Could not Change Theme"
 // in the language the app shows.
 func ErrorChangeTheme() string {

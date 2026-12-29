@@ -157,7 +157,7 @@ func (app *App) encodingArgs(current string, isSave bool) []paletteItem {
 		items = append(items, paletteItem{
 			Label:    encoding.ID,
 			IsActive: encoding.ID == current,
-			Matches:  encoding.Matches,
+			Matches:  func(filter string) bool { return matchesEncoding(encoding, filter) },
 			Run: func(window *mygo.Window) error {
 				return app.applyEncoding(window, isSave, encoding.ID)
 			},

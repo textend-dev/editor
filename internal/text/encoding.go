@@ -3,11 +3,13 @@ package text
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/ianaindex"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -30,43 +32,119 @@ type EncodingInfo struct {
 	codec       encoding.Encoding
 }
 
-// Matches 判断查询词是否匹配该编码的 ID、描述或常见别名。
-func (info EncodingInfo) Matches(query string) bool {
-	query = strings.ToLower(strings.TrimSpace(query))
+var encodingRegistry = buildEncodingRegistry()
 
-	if query == "" {
-		return true
+func buildEncodingRegistry() []EncodingInfo {
+	// 文档单独保存 BOM，只有 UTF-8 额外提供带 BOM 的保存预设。
+	entries := []EncodingInfo{
+		{ID: "UTF-8", Description: "Unicode", Aliases: []string{"utf8"}, codec: unicode.UTF8},
+		{ID: "UTF-8 BOM", Description: "Unicode", Aliases: []string{"utf8-bom", "utf-8 with bom"}, BOM: true},
+		{ID: "UTF-16 BE", Description: "Unicode", Aliases: []string{"utf-16be", "utf16be"}, codec: unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)},
+		{ID: "UTF-16 LE", Description: "Unicode", Aliases: []string{"utf-16le", "utf16le", "utf-16"}, codec: unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)},
 	}
-	if strings.Contains(strings.ToLower(info.ID), query) ||
-		strings.Contains(strings.ToLower(info.Description), query) {
-		return true
-	}
-	for _, alias := range info.Aliases {
-		if strings.Contains(strings.ToLower(alias), query) {
-			return true
+	add := func(description string, codecs ...encoding.Encoding) {
+		for _, codec := range codecs {
+			entries = append(entries, legacyEncoding(codec, description))
 		}
 	}
-	return false
+	add("Simplified Chinese", simplifiedchinese.All...)
+	add("Traditional Chinese", traditionalchinese.All...)
+	add("Japanese", japanese.All...)
+	add("Korean", korean.All...)
+
+	for _, codec := range charmap.All {
+		switch codec {
+		case charmap.XUserDefined, charmap.ISO8859_6E, charmap.ISO8859_6I, charmap.ISO8859_8E, charmap.ISO8859_8I:
+			// 排除网页私用区映射和仅指定文字方向的重复变体。
+			continue
+		case charmap.CodePage852, charmap.ISO8859_2, charmap.Windows1250:
+			add("Central European", codec)
+		case charmap.ISO8859_3:
+			add("South European", codec)
+		case charmap.ISO8859_4, charmap.ISO8859_13, charmap.Windows1257:
+			add("Baltic", codec)
+		case charmap.CodePage855, charmap.CodePage866, charmap.ISO8859_5, charmap.KOI8R,
+			charmap.KOI8U, charmap.MacintoshCyrillic, charmap.Windows1251:
+			add("Cyrillic", codec)
+		case charmap.ISO8859_6, charmap.Windows1256:
+			add("Arabic", codec)
+		case charmap.ISO8859_7, charmap.Windows1253:
+			add("Greek", codec)
+		case charmap.CodePage862, charmap.ISO8859_8, charmap.Windows1255:
+			add("Hebrew", codec)
+		case charmap.ISO8859_9, charmap.Windows1254:
+			add("Turkish", codec)
+		case charmap.CodePage865, charmap.ISO8859_10:
+			add("Nordic", codec)
+		case charmap.ISO8859_14:
+			add("Celtic", codec)
+		case charmap.ISO8859_16:
+			add("Southeast European", codec)
+		case charmap.Windows874:
+			add("Thai", codec)
+		case charmap.Windows1258:
+			add("Vietnamese", codec)
+		default:
+			add("Western", codec)
+		}
+	}
+	slices.SortFunc(entries, func(a, b EncodingInfo) int { return strings.Compare(a.ID, b.ID) })
+	return entries
 }
 
-var encodingRegistry = []EncodingInfo{
-	{ID: "Big5", Description: "Traditional Chinese", Aliases: []string{"big5-hkscs", "cn-big5", "xx-big5"}, codec: traditionalchinese.Big5},
-	{ID: "EUC-JP", Description: "Japanese", Aliases: []string{"eucjp"}, codec: japanese.EUCJP},
-	{ID: "EUC-KR", Description: "Korean", Aliases: []string{"euckr", "ks_c_5601-1987", "cp949"}, codec: korean.EUCKR},
-	{ID: "GB18030", Description: "Chinese", Aliases: []string{"gb2312", "chinese"}, codec: simplifiedchinese.GB18030},
-	{ID: "GBK", Description: "Chinese", Aliases: []string{"cp936", "ms936", "windows-936"}, codec: simplifiedchinese.GBK},
-	{ID: "ISO-8859-1", Description: "Western", Aliases: []string{"latin1", "iso8859-1", "cp819"}, codec: charmap.ISO8859_1},
-	{ID: "ISO-8859-2", Description: "Central European", Aliases: []string{"latin2", "iso8859-2"}, codec: charmap.ISO8859_2},
-	{ID: "ISO-8859-15", Description: "Western", Aliases: []string{"latin9", "iso8859-15"}, codec: charmap.ISO8859_15},
-	{ID: "KOI8-R", Description: "Cyrillic", Aliases: []string{"koi8r"}, codec: charmap.KOI8R},
-	{ID: "Shift-JIS", Description: "Japanese", Aliases: []string{"shift_jis", "sjis", "ms_kanji", "cp932"}, codec: japanese.ShiftJIS},
-	{ID: "UTF-16 BE", Description: "Unicode", Aliases: []string{"utf-16be", "utf16be"}, codec: unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)},
-	{ID: "UTF-16 LE", Description: "Unicode", Aliases: []string{"utf-16le", "utf16le", "utf-16"}, codec: unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)},
-	{ID: "UTF-8", Description: "Unicode", Aliases: []string{"utf8"}},
-	{ID: "UTF-8 BOM", Description: "Unicode", Aliases: []string{"utf8-bom", "utf-8 with bom"}, BOM: true},
-	{ID: "Windows-1250", Description: "Central European", Aliases: []string{"cp1250"}, codec: charmap.Windows1250},
-	{ID: "Windows-1251", Description: "Cyrillic", Aliases: []string{"cp1251"}, codec: charmap.Windows1251},
-	{ID: "Windows-1252", Description: "Western", Aliases: []string{"cp1252", "ansi"}, codec: charmap.Windows1252},
+// MIME 只支持按完整名称查询。常用别名还要支持输入片段时筛选。
+var encodingAliases = map[encoding.Encoding][]string{
+	traditionalchinese.Big5:    {"big5-hkscs", "cn-big5", "xx-big5"},
+	simplifiedchinese.GB18030:  {"gb2312", "chinese"},
+	simplifiedchinese.GBK:      {"cp936", "ms936", "windows-936"},
+	simplifiedchinese.HZGB2312: {"hz-gb2312"},
+	japanese.ShiftJIS:          {"shift_jis", "sjis", "ms_kanji", "cp932"},
+	japanese.EUCJP:             {"eucjp"},
+	korean.EUCKR:               {"euckr", "ks_c_5601-1987", "cp949"},
+	charmap.ISO8859_1:          {"latin1", "cp819"},
+	charmap.ISO8859_2:          {"latin2"},
+	charmap.ISO8859_15:         {"latin9"},
+	charmap.KOI8R:              {"koi8r"},
+	charmap.KOI8U:              {"koi8u"},
+	charmap.Macintosh:          {"macroman"},
+	charmap.MacintoshCyrillic:  {"x-mac-cyrillic", "maccyrillic"},
+	charmap.Windows1252:        {"ansi"},
+}
+
+func legacyEncoding(codec encoding.Encoding, description string) EncodingInfo {
+	info := EncodingInfo{Description: description, codec: codec, Aliases: encodingAliases[codec]}
+
+	// Macintosh Cyrillic 没有 IANA 登记名。
+	if codec == charmap.MacintoshCyrillic {
+		info.ID = "Mac Cyrillic"
+		return info
+	}
+	name, err := ianaindex.MIME.Name(codec)
+
+	if err != nil {
+		panic(fmt.Errorf("encoding name for %v: %w", codec, err))
+	}
+	info.ID = name
+
+	switch {
+	case strings.HasPrefix(name, "windows-"):
+		number := strings.TrimPrefix(name, "windows-")
+		info.ID = "Windows-" + number
+		info.Aliases = append(info.Aliases, "cp"+number)
+	case strings.HasPrefix(name, "IBM"):
+		number := strings.TrimPrefix(name, "IBM")
+		info.Aliases = []string{"cp" + number}
+		if short := strings.TrimLeft(number, "0"); short != number {
+			info.Aliases = append(info.Aliases, "cp"+short)
+		}
+	case strings.HasPrefix(name, "ISO-8859-"):
+		info.Aliases = append(info.Aliases, "iso8859-"+strings.TrimPrefix(name, "ISO-8859-"))
+	case codec == charmap.Macintosh:
+		info.ID = "Macintosh"
+	case codec == japanese.ShiftJIS:
+		info.ID = "Shift-JIS"
+	}
+	return info
 }
 
 // Encodings 返回按字母序排列的只读编码注册表，调用方不得修改。
@@ -76,19 +154,23 @@ func Encodings() []EncodingInfo {
 
 // FindEncoding 按 ID 或别名查找编码。
 func FindEncoding(name string) (EncodingInfo, bool) {
-	name = strings.TrimSpace(name)
+	name = strings.ToLower(strings.TrimSpace(name))
+	codec, _ := ianaindex.MIME.Encoding(name)
 
 	for _, info := range encodingRegistry {
-		if strings.EqualFold(info.ID, name) {
+		if strings.EqualFold(info.ID, name) || slices.Contains(info.Aliases, name) || (codec != nil && info.codec == codec) {
 			return info, true
-		}
-		for _, alias := range info.Aliases {
-			if strings.EqualFold(alias, name) {
-				return info, true
-			}
 		}
 	}
 	return EncodingInfo{}, false
+}
+
+// MatchesAlias 用完整 IANA 名称或常用别名的片段筛选编码。filter 已转为小写。
+func (info EncodingInfo) MatchesAlias(filter string) bool {
+	codec, _ := ianaindex.MIME.Encoding(filter)
+	return codec != nil && codec == info.codec || slices.ContainsFunc(info.Aliases, func(alias string) bool {
+		return strings.Contains(alias, filter)
+	})
 }
 
 // EncodingLabel 返回状态栏和选择器中显示的编码名称。

@@ -210,10 +210,40 @@ func TestLocalizedFileStatus(t *testing.T) {
 	if err := tester.Click("UTF-8"); err != nil {
 		t.Fatal(err)
 	}
-	tester.Type("Western")
+	for _, info := range text.Encodings() {
+		label := encodingDescription(info.Description)
 
-	if !tester.HasExactText("Western") || !tester.HasExactText("Windows-1252") || tester.HasExactText("Windows-1251") {
-		t.Fatalf("encoding search: %q", tester.Texts())
+		if info.Description != "Unicode" && (label == info.Description || strings.HasPrefix(label, "encoding")) {
+			t.Errorf("%s 的分类未翻译：%q", info.ID, label)
+		}
+	}
+	for _, query := range []string{"Western", "西欧", "CP1252"} {
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(query)
+
+		if !tester.HasExactText("西欧") || !tester.HasExactText("Windows-1252") || tester.HasExactText("Windows-1251") {
+			t.Fatalf("encoding search %q: %q", query, tester.Texts())
+		}
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("简体中文")
+
+	if !tester.HasExactText("GBK") || !tester.HasExactText("GB18030") || !tester.HasExactText("HZ-GB-2312") || tester.HasExactText("Big5") {
+		t.Fatalf("简体中文编码：%q", tester.Texts())
+	}
+	for query, want := range map[string]string{
+		"reopen-encoding 繁体":                "Big5",
+		"save-encoding Traditional Chinese": "Big5",
+		"reopen-encoding 泰文":                "Windows-874",
+		"save-encoding CP1256":              "Windows-1256",
+		"save-encoding CP858":               "IBM00858",
+		"reopen-encoding csISOLatin1":       "ISO-8859-1",
+	} {
+		items := app.resolvePalette(query, app.paletteContext()).Items
+
+		if len(items) != 1 || items[0].Label != want {
+			t.Fatalf("%q: %v", query, items)
+		}
 	}
 }
 

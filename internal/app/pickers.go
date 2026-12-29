@@ -1,12 +1,16 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/locales"
 )
+
+const pickerColumnGap = 8
 
 type eolOption struct {
 	Label       string
@@ -113,25 +117,42 @@ func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items
 	})
 }
 
+func encodingDescription(name string) string {
+	if name == "Unicode" {
+		return name
+	}
+	return locales.Catalog.Say("encoding"+strings.ReplaceAll(name, " ", ""), nil)
+}
+
+// 选择器和命令面板都接受分类的英文原名及当前界面显示的译名。
+func matchesEncoding(info text.EncodingInfo, filter string) bool {
+	contains := func(value string) bool { return strings.Contains(strings.ToLower(value), filter) }
+
+	return filter == "" || contains(info.ID) || contains(info.Description) ||
+		info.MatchesAlias(filter) || contains(encodingDescription(info.Description))
+}
+
 func (app *App) renderEncodingPicker(anchor ui.Element) {
 	currentLabel := text.EncodingLabel(app.session.activeDoc())
 	encodings := text.Encodings()
 	initial := 0
+	width := 204
 
 	for index, encoding := range encodings {
 		if encoding.ID == currentLabel {
 			initial = index
-			break
 		}
+		labels := pickerLabelWidth(encoding.ID) + pickerLabelWidth(encodingDescription(encoding.Description))
+		width = max(width, labels+pickerColumnGap+2*tabLabelPadding+2)
 	}
 	query := ui.NewSignal("")
 	selected := ui.NewSignal(initial)
 	matches := ui.NewMemoFunc(func() []text.EncodingInfo {
-		filter := query.Get()
+		filter := strings.ToLower(strings.TrimSpace(query.Get()))
 		filtered := make([]text.EncodingInfo, 0, len(encodings))
 
 		for _, encoding := range encodings {
-			if encoding.Matches(filter) {
+			if matchesEncoding(encoding, filter) {
 				filtered = append(filtered, encoding)
 			}
 		}
@@ -143,7 +164,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 		app.invalidateWindow()
 	}
 
-	app.attachPicker(anchor, locales.PickerReopenAs, 204, func(panel ui.Element) {
+	app.attachPicker(anchor, locales.PickerReopenAs, width, func(panel ui.Element) {
 		panel.Children(func() {
 			ui.Row().Style(
 				style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Align(style.Center),
@@ -179,7 +200,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 					rows := make([]ui.Element, len(options))
 
 					for index, encoding := range options {
-						rows[index] = pickerRow(encoding.ID, encoding.Description, encoding.ID == currentLabel,
+						rows[index] = pickerRow(encoding.ID, encodingDescription(encoding.Description), encoding.ID == currentLabel,
 							func() bool { return selected.Get() == index }, func() { apply(encoding.ID) })
 					}
 					revealOverlayRow(selected, rows)
@@ -218,7 +239,7 @@ func pickerRow(name, description string, isActive bool, isSelected func() bool, 
 		}
 	})
 	attrs := []style.Attr{
-		style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(8),
+		style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(pickerColumnGap),
 		style.Align(style.Center), style.Cursor(style.CursorPointer), background, textColor,
 	}
 	metaColor, metaOpacity := style.Palette.TextMuted, float32(1)
