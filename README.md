@@ -1,24 +1,27 @@
 <div align="center">
-  <img src="./resources/AppIcon.icon/Assets/Textend.png" width="96" height="96" alt="">
-  <h1>Textend</h1>
+  <img src="./resources/AppIcon.icon/Assets/Textend.png" width="96" height="96" alt="Textend app icon">
+
+# Textend
+
   <p>English | <a href="./README.zh.md">中文</a></p>
   <p>A lightweight cross-platform text editor.</p>
 </div>
 
 ## Introduction
 
-> [!NOTE]
-> The extension system is under development. See [MyGo #3227](https://github.com/egoist/mygo/pull/3227) for the discussion on using TSX to build native UIs for extensions.
+Textend focuses on plain text editing. It uses a native interface and runs without a WebView or an external scripting runtime.
 
-Textend focuses on plain text editing, uses a native UI, and runs without a WebView or an external scripting runtime.
+Extensions let you change the display language and theme or add support for the programming languages you use.
 
-You can customize the editor with extensions, for example by enabling syntax highlighting for code, previewing Markdown documents, spell-checking text, or using the Language Server Protocol (LSP) for code completion and go-to-definition support.
+Language mode extensions provide syntax highlighting, bracket matching, and automatic indentation. These features work without a language server.
+
+For code completion, diagnostics, and **Go to Definition**, install a compatible language service extension.
 
 You can choose and install your own language servers and the runtimes they need.
 
 ## Download and installation
 
-Visit [GitHub Releases][releases] for release notes and downloads for each version. Use the links below to download the latest version for your platform and architecture.
+[GitHub Releases][releases] lists release notes and downloads for each version. The links below are for the latest version, grouped by operating system and processor architecture.
 
 ### Windows
 
@@ -30,7 +33,9 @@ Visit [GitHub Releases][releases] for release notes and downloads for each versi
 - [Apple silicon][macos-arm64]
 - [Intel][macos-amd64]
 
-The macOS build is signed ad hoc, without Apple notarization. If macOS blocks Textend on first launch, go to **System Settings → Privacy & Security**. Under **Security**, click **Open Anyway**, then click **Open** to confirm. [Apple’s instructions](https://support.apple.com/en-us/102445)
+The macOS build uses an ad hoc signature and has not been notarized by Apple.
+
+If macOS blocks Textend on first launch, open **System Settings → Privacy & Security**. Under **Security**, click **Open Anyway**, then click **Open** to confirm. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 
 If Textend is in `/Applications`, you can also run these commands in Terminal.
 
@@ -41,7 +46,9 @@ open /Applications/Textend.app
 
 ### Linux
 
-Textend requires GTK 4.14 or later on Linux. The installer detects your processor architecture and adds Textend to the applications menu and **Open With** for the current user.
+Textend requires GTK 4.14 or later on Linux.
+
+The installer detects your processor architecture and installs Textend for the current user only. You can then find Textend in the applications menu and under **Open With**.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/install.sh | sh
@@ -51,7 +58,7 @@ To run the app without installing it, download the [x64][linux-amd64] or [ARM64]
 
 ### Default editor
 
-Installation leaves your default editor unchanged. To open a file once, drag it into the window or choose **Open With → Textend** from the context menu.
+Installing Textend leaves your default editor unchanged. To open a file just once, drag it into the Textend window or choose **Open With → Textend** from the context menu.
 
 | System        | Set Textend as the default editor for `.txt` files                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,14 +72,18 @@ On macOS, `Mod` means `Cmd`. On Windows and Linux, `Mod` means `Ctrl`.
 
 - `Mod+O` opens a file.
 - `Mod+S` saves the current file.
-- `Mod+,` opens the settings file.
+- `Mod+,` opens the Settings tab.
 - `Mod+Shift+P` opens the command palette.
+
+Open **Tools → Extensions…** and select **Marketplace**. Find the extension you want and click **Install**.
+
+To switch to Chinese, install the **中文** language pack. Press `Mod+,` to open Settings. Under **Application**, set **Display Language** to **中文**.
 
 ## Development and build
 
-- [Go](https://go.dev/) 1.27.4+
-- [Bun](https://bun.com/) 1.4.4+ (only required for builds)
-- Xcode 26+ (only for compiling the Icon Composer app icon on macOS)
+- [Go](https://go.dev/) 1.27.4 or later
+- [Bun](https://bun.com/) 1.4.4 or later (only required for builds)
+- [Xcode](https://developer.apple.com/xcode/) 26 or later (only for compiling the Icon Composer app icon on macOS)
 
 ### Local development
 
@@ -88,7 +99,7 @@ bun scripts/build.ts
 
 By default, the script builds the app for your platform and writes the output to `build/<os>-<arch>/`.
 
-Build for a specific platform (Windows x64 in this example)
+You can also specify a target platform. The following command builds Textend for Windows x64.
 
 ```sh
 bun scripts/build.ts windows/amd64
@@ -101,6 +112,7 @@ Creating a `.dmg` requires macOS. Building a Windows installer on macOS or Linux
 - [x] Tab bar
   - [x] Tab context menu
   - [x] Tab drag-and-drop reordering
+  - [x] Resizable sidebar
   - [x] Nested split views
   - [x] File status indicators
   - [x] Tab switching from the macOS Dock
@@ -112,25 +124,27 @@ Creating a `.dmg` requires macOS. Building a Windows installer on macOS or Linux
   - [x] Update checks
 - [x] App
   - [x] Built-in theme switching
-  - [ ] Custom themes
-  - [x] Hot Exit session restore
+  - [x] Custom themes
+  - [x] Save the session on exit (Hot Exit)
   - [ ] Multiple app instances
   - [x] Configuration file
+  - [x] App and extension settings
   - [ ] Custom keyboard shortcuts
   - [x] App icon
-  - [ ] Localization
+  - [x] Localization
 - [x] Command palette
-  - [x] Tab completion
+  - [x] `Tab` completion
 - [x] Status bar
   - [x] Cursor line and column
   - [x] Encoding switching
   - [x] Line ending conversion
   - [x] Mixed line ending indicator
   - [x] Indentation display
-  - [ ] Language indicator
-- [ ] Extension system
-  - [ ] Syntax highlighting
-  - [ ] LSP
+  - [x] Language mode selection
+- [x] Extension system
+  - [x] Extension marketplace
+  - [x] Syntax highlighting
+  - [x] Language Server Protocol (LSP)
   - [ ] Helix and Vim editing modes
   - [ ] Minimap
   - [ ] File tree

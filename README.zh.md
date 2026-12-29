@@ -1,24 +1,27 @@
 <div align="center">
-  <img src="./resources/AppIcon.icon/Assets/Textend.png" width="96" height="96" alt="">
-  <h1>Textend</h1>
+  <img src="./resources/AppIcon.icon/Assets/Textend.png" width="96" height="96" alt="Textend 应用图标">
+
+# Textend
+
   <p><a href="./README.md">English</a> | 中文</p>
   <p>一款轻量级的跨平台文本编辑器。</p>
 </div>
 
 ## 介绍
 
-> [!NOTE]
-> 扩展系统正在开发中。关于用 TSX 为扩展编写原生界面的讨论，见 [MyGo #3227](https://github.com/egoist/mygo/pull/3227)。
+Textend 专注于纯文本编辑。它采用原生界面，不依赖 WebView 或外部脚本运行时。
 
-Textend 专注于纯文本编辑，采用原生 UI，不依赖 WebView 或外部脚本运行时。
+通过扩展，你可以更换界面语言和主题，也可以让 Textend 支持你常用的编程语言。
 
-你可以通过安装扩展自定义编辑器功能，例如启用代码语法高亮、预览 Markdown 文档、检查拼写，或通过语言服务器协议（LSP）实现代码补全和定义跳转。
+语言模式（language mode）扩展提供语法高亮、括号匹配和自动缩进。这些功能不依赖语言服务器（language server）。
+
+如需代码补全、诊断或「转到定义」等功能，可以安装配套的语言服务（language service）扩展。
 
 你可以自行选择并安装语言服务器及其所需的运行时。
 
 ## 下载与安装
 
-[GitHub Releases][releases] 提供各版本的更新说明和安装包。下方按系统和处理器架构列出最新版的下载链接。
+[GitHub Releases][releases] 提供各版本的更新说明和安装包。下方按操作系统和处理器架构列出最新版的下载链接。
 
 ### Windows
 
@@ -30,9 +33,11 @@ Textend 专注于纯文本编辑，采用原生 UI，不依赖 WebView 或外部
 - [Apple 芯片版][macos-arm64]
 - [Intel 芯片版][macos-amd64]
 
-macOS 版使用 ad hoc 签名，未经 Apple 公证。首次打开时若被系统拦截，前往「系统设置」→「隐私与安全性」。在「安全性」一栏，点按「仍要打开」，再点按「打开」确认。[Apple 操作说明](https://support.apple.com/zh-cn/102445)
+macOS 版采用临时签名（ad hoc），未经 Apple 公证。
 
-Textend 位于 `/Applications` 时，也可在终端运行以下命令。
+如果 macOS 阻止 Textend 首次启动，请打开「系统设置」→「隐私与安全性」。在「安全性」一栏中点按「仍要打开」，再点按「打开」确认。详见 [Apple 操作说明](https://support.apple.com/zh-cn/102445)。
+
+如果 Textend 位于 `/Applications` 目录，也可以在终端运行以下命令。
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Textend.app
@@ -41,17 +46,19 @@ open /Applications/Textend.app
 
 ### Linux
 
-Linux 版需要 GTK 4.14 或更高版本。安装脚本会自动识别处理器架构并将 Textend 添加到当前用户的应用菜单和「打开方式」中。
+Linux 版需要 GTK 4.14 或更高版本。
+
+安装脚本会自动识别处理器架构，仅为当前用户安装 Textend。安装后，你可以在应用菜单和「打开方式」中找到 Textend。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/install.sh | sh
 ```
 
-如需免安装运行，可下载 [x64][linux-amd64] 或 [ARM64][linux-arm64] 压缩包。解压后，运行 `./textend`。
+你也可以直接下载 [x64 版][linux-amd64] 或 [ARM64 版][linux-arm64] 压缩包。解压后运行 `./textend` 即可，无需安装。
 
 ### 默认打开方式
 
-安装不会更改默认编辑器。要临时打开文件，可将文件拖入窗口或通过右键菜单选择「打开方式」→「Textend」。
+安装 Textend 不会更改默认编辑器。要临时打开文件，可以将文件拖入 Textend 窗口，也可以在右键菜单中选择「打开方式」→「Textend」。
 
 | 系统           | 将 Textend 设为 `.txt` 文件的默认编辑器                                                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------- |
@@ -65,14 +72,18 @@ curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/i
 
 - `Mod+O` 打开文件。
 - `Mod+S` 保存文件。
-- `Mod+,` 打开配置文件。
+- `Mod+,` 打开「设置」标签页。
 - `Mod+Shift+P` 打开命令面板。
+
+打开「Tools」→「Extensions…」，选择「Marketplace」。找到要安装的扩展后，点击「Install」。
+
+如需切换到中文界面，请先安装「中文」语言包。按 `Mod+,` 打开设置。在「Application」中找到「Display Language」，选择「中文」。
 
 ## 开发与构建
 
-- [Go](https://go.dev/) 1.27.4+
-- [Bun](https://bun.com/) 1.4.4+（仅构建时需要）
-- Xcode 26+（仅用于在 macOS 上编译 Icon Composer 图标）
+- [Go](https://go.dev/) 1.27.4 或更高版本
+- [Bun](https://bun.com/) 1.4.4 或更高版本（仅构建时需要）
+- [Xcode](https://developer.apple.com/xcode/) 26 或更高版本（仅用于在 macOS 上编译 Icon Composer 图标）
 
 ### 本地开发
 
@@ -86,21 +97,22 @@ go tool mygo dev
 bun scripts/build.ts
 ```
 
-默认情况下，脚本会构建当前平台的应用并将产物写入 `build/<os>-<arch>/`。
+脚本默认构建当前平台的应用，输出目录为 `build/<os>-<arch>/`。
 
-指定目标平台（以 Windows x64 为例）
+你也可以指定目标平台。以下命令构建 Windows x64 版。
 
 ```sh
 bun scripts/build.ts windows/amd64
 ```
 
-生成 `.dmg` 需要 macOS。在 macOS 或 Linux 上构建 Windows 安装程序需要 [NSIS](https://nsis.sourceforge.io/)。
+生成 `.dmg` 文件需要 macOS。在 macOS 或 Linux 上构建 Windows 安装程序时，需要 [NSIS](https://nsis.sourceforge.io/)。
 
 ## 路线图
 
 - [x] 标签栏
   - [x] 标签页右键菜单
   - [x] 标签页拖拽排序
+  - [x] 拖拽调整侧栏宽度
   - [x] 嵌套分屏
   - [x] 文件状态标记
   - [x] 通过 macOS Dock 切换标签页
@@ -110,27 +122,29 @@ bun scripts/build.ts windows/amd64
 - [x] 菜单栏
   - [x] 最近文件
   - [x] 检查更新
-- [x] App
+- [x] 应用
   - [x] 内置主题切换
-  - [ ] 自定义主题
-  - [x] Hot Exit 会话恢复
+  - [x] 自定义主题
+  - [x] 退出时保留会话（Hot Exit）
   - [ ] 同时运行多个应用实例
   - [x] 配置文件
+  - [x] 应用和扩展设置
   - [ ] 自定义快捷键
   - [x] 应用图标
-  - [ ] 多语言
+  - [x] 多语言
 - [x] 命令面板
-  - [x] Tab 补全
+  - [x] `Tab` 补全
 - [x] 状态栏
   - [x] 光标行列显示
   - [x] 编码切换
   - [x] 换行符切换
   - [x] 混合换行符标识
   - [x] 缩进显示
-  - [ ] 文本类型显示
-- [ ] 扩展系统
-  - [ ] 语法高亮
-  - [ ] LSP
+  - [x] 语言模式切换
+- [x] 扩展系统
+  - [x] 扩展市场
+  - [x] 语法高亮
+  - [x] 语言服务器协议（LSP）
   - [ ] Helix 和 Vim 编辑模式
   - [ ] 小地图
   - [ ] 文件树
