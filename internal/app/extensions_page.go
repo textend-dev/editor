@@ -207,12 +207,17 @@ func (page *extensionsPage) searchBar(isMarket bool) {
 	if isMarket {
 		query, label = page.market.text, locales.ExtensionsMarketSearch
 	}
-	pageSearch(query, label, extensionInset, page.searchChanged, func() {
+	input := pageSearch(query, label, extensionInset, page.searchChanged, func() {
 		ui.Row().Label(locales.ExtensionsSort).Menu(page.sortMenu).Style(
 			style.Width(tabRowHeight), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 			style.Cursor(style.CursorPointer), style.Hover(style.TextColor(style.Palette.Accent)),
 		).Children(func() { ui.Icon(iconExtensionSort).Style(style.Width(16), style.Height(16)) })
 	})
+
+	if isMarket {
+		// npm 的 text 最多 64 个字符，空格和 keywords:textend-extension 占 27 个。
+		input.MaxLength(37)
+	}
 }
 
 // searchChanged 输入和清空搜索共用同一条更新路径。

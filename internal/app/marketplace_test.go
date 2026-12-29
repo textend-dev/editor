@@ -343,12 +343,24 @@ func TestMarketSearch(t *testing.T) {
 	if page.query.Peek() != "" || page.order.Peek() != "published_at" {
 		t.Fatal("market search changed the installed tab")
 	}
+	const fullName = "@textend/extension-language-typescript"
+	clickExtension(t, tester, "Search installed")
+	tester.Type(fullName)
+
+	if page.query.Peek() != fullName {
+		t.Fatal("installed search truncated the package name")
+	}
 	clickExtension(t, tester, "Marketplace")
 
 	if page.market.text.Peek() != "blocked again" || page.market.query.Peek().Sort() != "dependent_count" {
 		t.Fatal("switching tabs lost search options")
 	}
 	clickExtension(t, tester, "Search marketplace")
+	tester.Command("selectAll")
+	tester.SetClipboard(fullName)
+	tester.Command("paste")
+	tester.Type("x")
+	expect(fullName[:37] + " keywords:textend-extension||0")
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Key(0, ui.KeyBackspace)
 	expect("keywords:textend-extension|downloads_weekly|0")

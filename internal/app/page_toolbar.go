@@ -31,15 +31,18 @@ func pageTabs(first, second func() string, active *ui.Signal[bool], inset float3
 }
 
 // pageSearch 让搜索图标与当前页面的分组标题对齐。
-func pageSearch(query *ui.Signal[string], label func() string, inset float32, changed, actions func()) {
+func pageSearch(query *ui.Signal[string], label func() string, inset float32, changed, actions func()) *ui.TextInputElement {
+	var input *ui.TextInputElement
 	ui.Row().Style(style.Height(tabRowHeight), style.NoShrink(true), style.Width(style.Fill), style.PaddingLeft(inset), style.Align(style.Center), style.Gap(6),
 		style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
-		ui.TextInputBase(query).Placeholder(label).Label(label).OnChange(changed).
+		input = ui.TextInputBase(query)
+		input.Placeholder(label).Label(label).OnChange(changed).
 			Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.TextColor(style.Palette.Text))
 
 		if actions != nil {
 			actions()
 		}
 	})
+	return input
 }
