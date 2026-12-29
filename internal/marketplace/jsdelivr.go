@@ -43,7 +43,7 @@ func fetchManifests(ctx context.Context, client *http.Client, paths []string) (m
 		return nil, fmt.Errorf("fetch manifests from jsDelivr: %w", err)
 	}
 	defer body.Close()
-	decoder := jsontext.NewDecoder(body)
+	decoder := jsontext.NewDecoder(body, jsontext.AllowDuplicateNames(true))
 	manifests := make(map[string]extension.Manifest, len(paths))
 
 	// Combine 返回连续的 JSON 值。带关键词的 npm 包未必有有效的扩展清单。

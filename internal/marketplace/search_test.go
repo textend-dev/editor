@@ -134,7 +134,7 @@ func TestListings(t *testing.T) {
 		{"package":{"name":"textend-extension-test","version":"1.0.0"}}
 	]}`
 	const combined = `
-		{"name":"textend-extension-git","version":"1.2.3","textend":{"id":"git","name":"Third party"}}
+		{"name":"textend-extension-git","version":"1.2.3","textend":{"id":"git","name":"Old","name":"Third party"}}
 		{"name":"textend-extension-theme","version":"1.0.1","textend":{"id":"theme","name":"Wrong version"},"exports":"./index.ts"}
 		{"name":"textend-extension-other","version":"1.0.0","textend":{"id":"other","name":"Wrong package"},"exports":"./index.ts"}
 		{"name":"textend-extension-test","version":"1.0.0"}

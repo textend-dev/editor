@@ -2,6 +2,7 @@
 package extension
 
 import (
+	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -76,37 +77,23 @@ func (manifest Manifest) checkEntry(root fs.FS) error {
 
 // ParseManifest 解析本地或市场提供的 package.json，不访问文件系统。
 func ParseManifest(data []byte, source Source) (Manifest, error) {
-	var fields struct {
-		Name        string         `json:"name"`
-		Version     jsontext.Value `json:"version"`
-		Description string         `json:"description"`
-		Repository  any            `json:"repository"`
-		Exports     jsontext.Value `json:"exports"`
-		Textend     struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"textend"`
-		PeerDependencies     map[string]string `json:"peerDependencies"`
-		PeerDependenciesMeta map[string]struct {
-			Optional bool `json:"optional"`
-		} `json:"peerDependenciesMeta"`
-	}
+	// npm 按 JSON.parse 读取清单。同名字段只校验最后一个值，对象也整体替换。
+	fields := map[string]any{"exports": "./index.ts"}
 
-	if err := json.Unmarshal(data, &fields); err != nil {
+	if err := json.Unmarshal(data, &fields, jsontext.AllowDuplicateNames(true), jsonv1.MergeWithLegacySemantics(true)); err != nil {
 		return Manifest{}, fmt.Errorf("parse package.json: %w", err)
 	}
+	var manifest Manifest
+	manifest.PackageName, _ = fields["name"].(string)
 
-	if !validPackageName(fields.Name) {
+	if !validPackageName(manifest.PackageName) {
 		return Manifest{}, errors.New("package.json: invalid extension package name")
 	}
-	manifest := Manifest{
-		PackageName: fields.Name,
-		ID:          fields.Textend.ID,
-		Name:        fields.Textend.Name,
-		Description: fields.Description,
-		Repository:  repositoryURL(fields.Repository),
-		Entry:       entryPath(fields.Exports),
-	}
+	textend, _ := fields["textend"].(map[string]any)
+	manifest.ID, _ = textend["id"].(string)
+	manifest.Name, _ = textend["name"].(string)
+	manifest.Repository = repositoryURL(fields["repository"])
+	manifest.Entry = entryPath(fields["exports"])
 
 	if manifest.Entry == "" {
 		return Manifest{}, errors.New("package.json: exports must specify a package-relative .ts entry")
@@ -117,28 +104,72 @@ func ParseManifest(data []byte, source Source) (Manifest, error) {
 	if strings.TrimSpace(manifest.Name) == "" {
 		return Manifest{}, errors.New("package.json: textend.name must be a non-empty string")
 	}
-	var related []string
+	description, ok := fields["description"].(string)
 
-	for name, version := range fields.PeerDependencies {
-		if fields.PeerDependenciesMeta[name].Optional && name != fields.Name && validPackageName(name) && strings.TrimSpace(version) != "" {
-			related = append(related, name)
-		}
+	if !ok && fields["description"] != nil {
+		return Manifest{}, errors.New("package.json: description must be a string")
 	}
-	// 包名不含空格。排序后合并，保持清单和列表快照可按值比较。
-	slices.Sort(related)
-	manifest.related = strings.Join(related, " ")
+	manifest.Description = description
+	related, err := relatedPackages(manifest.PackageName, fields)
+
+	if err != nil {
+		return Manifest{}, err
+	}
+	manifest.related = related
 
 	switch source {
 	case Development:
 		return manifest, nil
 	case Release:
-		if err := json.Unmarshal(fields.Version, &manifest.Version); err != nil || !validVersion(manifest.Version) {
+		manifest.Version, _ = fields["version"].(string)
+
+		if !validVersion(manifest.Version) {
 			return Manifest{}, errors.New("package.json: version must be a SemVer 2.0.0 string such as 1.2.3")
 		}
 		return manifest, nil
 	default:
 		return Manifest{}, fmt.Errorf("read package.json: unknown extension source %q", source)
 	}
+}
+
+func relatedPackages(packageName string, fields map[string]any) (string, error) {
+	peers, ok := fields["peerDependencies"].(map[string]any)
+
+	if !ok && fields["peerDependencies"] != nil {
+		return "", errors.New("package.json: peerDependencies must be an object")
+	}
+	for name, value := range peers {
+		if _, ok := value.(string); !ok && value != nil {
+			return "", fmt.Errorf("package.json: peerDependencies.%s must be a string", name)
+		}
+	}
+	meta, ok := fields["peerDependenciesMeta"].(map[string]any)
+
+	if !ok && fields["peerDependenciesMeta"] != nil {
+		return "", errors.New("package.json: peerDependenciesMeta must be an object")
+	}
+	var related []string
+
+	for name, value := range meta {
+		peer, ok := value.(map[string]any)
+
+		if !ok && value != nil {
+			return "", fmt.Errorf("package.json: peerDependenciesMeta.%s must be an object", name)
+		}
+		optional, ok := peer["optional"].(bool)
+
+		if !ok && peer["optional"] != nil {
+			return "", fmt.Errorf("package.json: peerDependenciesMeta.%s.optional must be a boolean", name)
+		}
+		version, _ := peers[name].(string)
+
+		if optional && name != packageName && validPackageName(name) && strings.TrimSpace(version) != "" {
+			related = append(related, name)
+		}
+	}
+	// 包名不含空格。排序后合并，保持清单和列表快照可按值比较。
+	slices.Sort(related)
+	return strings.Join(related, " "), nil
 }
 
 // repositoryURL 将 npm 的 Git 传输地址转为网页地址，保留普通 HTTP 和 HTTPS 链接。
@@ -165,16 +196,7 @@ func repositoryURL(value any) string {
 	}
 }
 
-// entryPath 仅在省略 exports 时使用默认入口，显式声明为 null 也视为无效。
-func entryPath(value jsontext.Value) string {
-	if value == nil {
-		return "index.ts"
-	}
-	var exports any
-
-	if err := json.Unmarshal(value, &exports); err != nil {
-		return ""
-	}
+func entryPath(exports any) string {
 	if subpaths, ok := exports.(map[string]any); ok {
 		exports = subpaths["."]
 	}

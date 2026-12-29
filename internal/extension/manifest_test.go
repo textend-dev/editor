@@ -55,6 +55,29 @@ func TestPackageManifest(t *testing.T) {
 	}
 }
 
+func TestManifestDuplicateKeys(t *testing.T) {
+	data := []byte(`{
+		"name":42,"name":"textend-extension-git",
+		"version":"0.1.0","version":"0.2.0",
+		"textend":{"id":"old","\u0069d":"git","name":"Git"},
+		"exports":"./old.ts","exports":{".":"./unused.ts",".":"./src/index.ts"},
+		"peerDependencies":{"textend-extension-old":"*"},"peerDependencies":{},
+		"peerDependenciesMeta":{"textend-extension-old":{"optional":true}}
+	}`)
+
+	for _, source := range []Source{Release, Development} {
+		got, err := ParseManifest(data, source)
+		want := Manifest{PackageName: "textend-extension-git", ID: "git", Name: "Git", Entry: "src/index.ts"}
+
+		if source == Release {
+			want.Version = "0.2.0"
+		}
+		if err != nil || got != want {
+			t.Errorf("%s: got %+v, %v, want %+v", source, got, err, want)
+		}
+	}
+}
+
 func TestRelatedExtensions(t *testing.T) {
 	data := []byte(`{
 		"name":"@textend/extension-emmet",
@@ -144,7 +167,7 @@ func TestPackageSource(t *testing.T) {
 	}
 }
 
-// TestInvalidPackageManifest 拒绝无效包名、错误的扩展标识和有歧义的清单。
+// TestInvalidPackageManifest 重复键只校验最后的值，不从前一个对象补齐字段。
 func TestInvalidPackageManifest(t *testing.T) {
 	const valid = `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":"./index.ts"}`
 
@@ -165,14 +188,17 @@ func TestInvalidPackageManifest(t *testing.T) {
 		{`"git"`, `"../git"`},
 		{`"git"`, `""`},
 		{`"git"`, `42`},
-		{`"git"`, `"git","id":"other"`},
+		{`"git"`, `"git","id":42`},
 		{valid, valid + "{}"},
 		{valid, valid[:len(valid)-1] + ",}"},
 		{valid, "null"},
 		{`"Git"`, `"  "`},
 		{`"Git"`, `false`},
-		{`"exports"`, `"exports":"./other.ts","exports"`},
+		{`"textend":{"id":"git","name":"Git"}`, `"textend":{"id":"git"},"textend":{"name":"Git"}`},
+		{`"./index.ts"`, `"./index.ts","exports":null`},
 		{`"exports"`, `"description":[],"exports"`},
+		{`"exports"`, `"peerDependencies":{"other":false},"exports"`},
+		{`"exports"`, `"peerDependenciesMeta":{"other":{"optional":"true"}},"exports"`},
 		{`"exports"`, `/* comment */"exports"`},
 	} {
 		data := strings.Replace(valid, edit.from, edit.to, 1)
