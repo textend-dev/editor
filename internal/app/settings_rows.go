@@ -10,6 +10,9 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+// 字段名与搜索文字对齐，缩进包含搜索图标和图文间距。
+const settingsIndent = 20
+
 // invalidArray 草稿尚未写完时保留已保存的显示值，禁止把它作为整项写回。
 func (group settingGroup) invalidArray(row settingRow) bool {
 	return row.field.Type == settings.Array && settingValue(group.arrays(), row.path) == nil
@@ -81,7 +84,7 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 
 		for _, row := range group.rows {
 			if len(row.heading) > 0 {
-				ui.Text(func() string { return group.heading(row.heading) }).Style(style.Padding(16, 0, 4, settingsInset),
+				ui.Text(func() string { return group.heading(row.heading) }).Style(style.Padding(16, 0, 4, settingsIndent),
 					style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 			}
 			page.renderRow(group, row, width)
@@ -102,7 +105,7 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 	isTable := field.Items != nil && field.Items.Type == settings.Object
 	isCheck := field.Type == settings.Boolean
 	hover := ui.NewSignal(false)
-	line := ui.Row().OnHover(hover.Set).Style(style.Width(style.Fill), style.Padding(4, 0, 4, settingsInset), style.MinHeight(36), style.NoShrink(true))
+	line := ui.Row().OnHover(hover.Set).Style(style.Width(style.Fill), style.Padding(4, 0, 4, settingsIndent), style.MinHeight(36), style.NoShrink(true))
 
 	if field.Type == settings.Array {
 		line.Disabled(func() bool { return group.invalidArray(row) })
@@ -157,7 +160,7 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 
 	if isTable {
 		line.Style(style.PaddingLeft(0)).Children(func() {
-			settingsTable(field, value, commit, func() float32 { return width() - 2*settingsInset }, label)
+			settingsTable(field, value, commit, width, label)
 		})
 		return
 	}

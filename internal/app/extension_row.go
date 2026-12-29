@@ -69,7 +69,7 @@ func (page *extensionsPage) row(status extension.Status, listing marketplace.Lis
 		}))
 	}
 	container.Style(
-		style.Width(style.Fill), style.Height(extensionRowHeight), style.PaddingX(extensionInset),
+		style.Width(style.Fill), style.Height(extensionRowHeight), style.PaddingX(pageInset),
 		style.Justify(style.Center), style.Gap(4), style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.BorderWidth(1, 0, 0, 0), style.BorderColor(func() style.Color {
 			if row.Index() == 0 {

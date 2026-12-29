@@ -14,10 +14,7 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-const (
-	extensionInset     = 8
-	extensionRowHeight = 80
-)
+const extensionRowHeight = 80
 
 const sortByName marketplace.Sort = "name"
 
@@ -189,7 +186,7 @@ func (page *extensionsPage) isBusy() bool { return page.host == nil || page.host
 
 // toolbar 选中标签的下方与搜索框相接，安装入口固定在最右侧。
 func (page *extensionsPage) toolbar() {
-	pageTabs(locales.ExtensionsInstalled, locales.ExtensionsMarket, page.isMarket, extensionInset, func() {
+	pageTabs(locales.ExtensionsInstalled, locales.ExtensionsMarket, page.isMarket, func() {
 		ui.Row().Label(locales.ExtensionsAdd).Disabled(page.isBusy).Style(
 			style.Width(tabRowHeight), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 			style.BorderWidth(0, 0, 1, 1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)),
@@ -207,7 +204,7 @@ func (page *extensionsPage) searchBar(isMarket bool) {
 	if isMarket {
 		query, label = page.market.text, locales.ExtensionsMarketSearch
 	}
-	input := pageSearch(query, label, extensionInset, page.searchChanged, func() {
+	input := pageSearch(query, label, page.searchChanged, func() {
 		ui.Row().Label(locales.ExtensionsSort).Menu(page.sortMenu).Style(
 			style.Width(tabRowHeight), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 			style.Cursor(style.CursorPointer), style.Hover(style.TextColor(style.Palette.Accent)),

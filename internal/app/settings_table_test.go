@@ -29,7 +29,7 @@ func testSettingsTable(t *testing.T, width float32, names ...string) (*ui.Tester
 	}
 	items := ui.NewSignalFunc(initial, nil)
 	tester := ui.NewTester(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.PaddingX(pageInset)).Children(func() {
 			settingsTable(settingField{Field: field}, func() any { return items.Get() }, func(value any) { items.Set(value.([]any)) },
 				func() float32 { return width }, func() { ui.Text(field.Title).Style(style.Grow(1)) })
 			ui.Text("Below")
@@ -115,7 +115,7 @@ func TestSettingsTableRows(t *testing.T) {
 
 // TestSettingsTableScroll 验证超过四行后表内滚动，首列固定取决于可用宽度。
 func TestSettingsTableScroll(t *testing.T) {
-	for _, width := range []float32{518, 520} {
+	for _, width := range []float32{558, 560} {
 		tester, items := testSettingsTable(t, width, "A", "B", "C", "D", "E", "F")
 		below, _ := tester.Find("Below")
 		header, _ := tester.Find("Name")
@@ -129,7 +129,7 @@ func TestSettingsTableScroll(t *testing.T) {
 		lastAfter, _ := tester.Find("Command item 1")
 		removeAfter, _ := tester.Find("Remove item 1")
 
-		if lastAfter.X >= last.X || (firstAfter.X == first.X) != (width >= 520) || removeAfter != remove {
+		if lastAfter.X >= last.X || (firstAfter.X == first.X) != (width >= 560) || removeAfter != remove {
 			t.Fatalf("宽度 %v，翻页前后首列 %v %v，末列 %v %v，删除 %v %v", width, first, firstAfter, last, lastAfter, remove, removeAfter)
 		}
 		clickSetting(t, tester, "Previous columns")
@@ -155,7 +155,7 @@ func TestSettingsTableScroll(t *testing.T) {
 
 // TestSettingsTableFocus 验证键盘跨列和调序时，固定的表头和侧边操作区不会遮住焦点。
 func TestSettingsTableFocus(t *testing.T) {
-	tester, _ := testSettingsTable(t, 520, "Build", "Test", "Run", "Send", "Create", "Do")
+	tester, _ := testSettingsTable(t, 560, "Build", "Test", "Run", "Send", "Create", "Do")
 	below, _ := tester.Find("Below")
 	header, _ := tester.Find("Name")
 	first, _ := tester.Find("Name item 1")

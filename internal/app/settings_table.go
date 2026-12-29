@@ -15,7 +15,7 @@ const (
 )
 
 // settingsTable 对象数组整体提交和恢复。编辑单个单元格时只复制该行和外层数组。
-func settingsTable(field settingField, value func() any, commit func(any), width func() float32, label func()) {
+func settingsTable(field settingField, value func() any, commit func(any), paneWidth func() float32, label func()) {
 	columns := make([]settingField, len(field.Items.Properties))
 
 	for index, column := range field.Items.Properties {
@@ -24,7 +24,7 @@ func settingsTable(field settingField, value func() any, commit func(any), width
 	items := func() []any { return value().([]any) }
 	count := func() int { return len(items()) }
 	scroll := ui.NewScrollState()
-	layout := tableLayout(columns, width, scroll)
+	layout := tableLayout(columns, paneWidth, scroll)
 	// 单元格按行从 1 编号，-1 表示标题栏的添加按钮。
 	focus := ui.NewSignal(0)
 	ui.Watch(focus.Get, layout.reveal)
@@ -73,7 +73,7 @@ func settingsTable(field settingField, value func() any, commit func(any), width
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinHeight(tabRowHeight), style.PaddingLeft(settingsInset), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinHeight(tabRowHeight), style.PaddingLeft(settingsIndent), style.Align(style.Center)).Children(func() {
 			label()
 			ui.Box().Label(locales.SettingsAddItem).Tooltip(locales.SettingsAddItem).FocusBind(focus, -1).
 				OnClick(add).Style(tableButton()).Children(func() {
@@ -124,7 +124,7 @@ type tableColumns struct {
 }
 
 // tableLayout 用类型决定每列的最小宽度和剩余空间占比，首尾操作区一直保留原有宽度。
-func tableLayout(columns []settingField, width func() float32, scroll *ui.ScrollState) tableColumns {
+func tableLayout(columns []settingField, paneWidth func() float32, scroll *ui.ScrollState) tableColumns {
 	tracks := []style.Track{style.Fixed(tabRowHeight)}
 	offsets := make([]float32, len(columns)+1)
 
@@ -145,9 +145,10 @@ func tableLayout(columns []settingField, width func() float32, scroll *ui.Scroll
 	}
 	tracks = append(tracks, style.Fixed(tabRowHeight))
 	minimum := offsets[len(columns)] + 2*tabRowHeight
+	width := func() float32 { return paneWidth() - 2*pageInset }
 	return tableColumns{
 		grid:   style.Of(style.Columns(style.Tracks(tracks...)), style.Width(func() float32 { return max(minimum, width()) }), style.NoShrink(true)),
-		pinned: func() bool { return width()+2*settingsInset >= 560 },
+		pinned: func() bool { return paneWidth() >= 560 },
 		width:  width, offsets: offsets, scroll: scroll,
 	}
 }

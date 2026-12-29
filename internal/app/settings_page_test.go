@@ -318,6 +318,15 @@ func TestSettingsGeneral(t *testing.T) {
 	for _, width := range []float32{900, 600, 520} {
 		tester.Resize(width, 768)
 		tester.Frame()
+		left := float32(app.settings.Current().Tabs.Width)
+		tab, _ := tester.AccessByRole(ui.RoleText, "Application")
+		group, _ := tester.AccessByRole(ui.RoleText, "General")
+		search, _ := tester.AccessByRole(ui.RoleTextField, "Search settings")
+		label, _ := tester.AccessByRole(ui.RoleText, "Font Family")
+
+		if tab.Bounds.X != left+8 || group.Bounds.X != tab.Bounds.X || search.Bounds.X != left+28 || label.Bounds.X != search.Bounds.X {
+			t.Fatalf("宽度 %v，标签、分组、搜索框和字段的起点为 %v、%v、%v、%v", width, tab.Bounds.X, group.Bounds.X, search.Bounds.X, label.Bounds.X)
+		}
 		family, _ := tester.AccessByRole(ui.RoleTextField, "Font Family")
 		position, _ := tester.AccessByRole(ui.RolePopUpButton, "Position")
 		number, _ := tester.AccessByRole(ui.RoleTextField, "Width")

@@ -14,8 +14,6 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-const settingsInset = 20
-
 // settingsPage 保留两个视图各自的搜索词与滚动位置。设置值跟随配置文件。
 type settingsPage struct {
 	isExtensions            *ui.Signal[bool]
@@ -202,14 +200,14 @@ func (page *settingsPage) mount() ui.Element {
 	size := root.Size()
 	width := func() float32 { return size.Get().Width }
 	return root.Children(func() {
-		pageTabs(locales.SettingsApplication, locales.ExtensionsTitle, page.isExtensions, settingsInset, nil)
+		pageTabs(locales.SettingsApplication, locales.ExtensionsTitle, page.isExtensions, nil)
 		ui.DynamicOn(page.isExtensions.Get, func(isExtensions bool) {
 			view := page.application
 
 			if isExtensions {
 				view = page.extensions
 			}
-			pageSearch(view.search, locales.SettingsSearch, settingsInset, func() { view.scroll.ScrollTo(0, 0) }, nil)
+			pageSearch(view.search, locales.SettingsSearch, func() { view.scroll.ScrollTo(0, 0) }, nil)
 			ui.Dynamic(func() {
 				query := strings.ToLower(strings.TrimSpace(view.search.Get()))
 				groups := ui.NewMemoFunc(func() []settingGroup { return page.visibleGroups(isExtensions, query) }, nil)
@@ -224,7 +222,7 @@ func (page *settingsPage) mount() ui.Element {
 				}
 				ui.Show(func() bool { return len(groups.Get()) > 0 }, func() {
 					ui.ScrollView().TrackScroll(view.scroll).Style(style.Width(style.Fill), style.Grow(1),
-						style.Padding(0, settingsInset, 16, settingsInset)).Children(func() {
+						style.Padding(0, pageInset, 16, pageInset)).Children(func() {
 						divider := style.Rule{Width: 1, Color: style.Palette.Border}
 						ui.Column().Dividers(divider).Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(divider.Width)).Children(list)
 					})
