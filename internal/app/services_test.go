@@ -54,7 +54,8 @@ func installService(t *testing.T, app *App, callbacks <-chan func(), id string) 
 	writeExtensionFile(t, directory, "languages/source.json", `{"lineComments":["//"]}`)
 	writeExtensionFile(t, directory, "schema.json", fmt.Sprintf(`{"type":"object","properties":{
 		"enabled":{"type":"boolean","title":"Enable Language Server","default":true},
-		"command":{"type":"string","title":"Command","default":%q}
+		"command":{"type":"string","title":"Command","default":%q},
+		"arguments":{"type":"array","title":"Arguments","items":{"type":"string"},"default":["--stdio"]}
 	}}`, filepath.Join(directory, id+"-server")))
 	app.extensions.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return loader.Add(ctx, directory, extension.Development)
@@ -78,6 +79,53 @@ func pageServer(t *testing.T, page *textPage, id string) *language.Connection {
 		t.Fatalf("文档 %q 未按扩展 %q 的设置绑定服务器：%v", page.doc.Path, id, servers)
 	}
 	return servers[0]
+}
+
+// TestServerLaunchSettings 保存错误的启动配置时移除绑定，修正后按需重新连接。
+func TestServerLaunchSettings(t *testing.T) {
+	app, callbacks, deliver := serviceSession(t, t.TempDir())
+	defer app.extensions.stop()
+	name := installService(t, app, callbacks, "alpha")
+	config := app.extensions.settings[name]
+	app.openFiles("", writeTestFile(t, t.TempDir(), "one.alpha"))
+	page := app.session.layout.current().content.(*textPage)
+	deliver()
+	pageServer(t, page, "alpha")
+
+	if err := app.openDocument(nil, config.path, "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	save := func(source string) {
+		t.Helper()
+		app.session.activeDoc().Editor.Buffer.Set(source)
+
+		if err := app.saveActive(nil); err != nil {
+			t.Fatal(err)
+		}
+		deliver()
+	}
+
+	for _, source := range []string{
+		`{"enabled":"false"}`, `{"command":["other"]}`, `{"command":null}`, `{"command":""}`,
+		`{"arguments":"--stdio"}`, `{"arguments":["--stdio",1]}`, `{"arguments":null}`, `{"command":`,
+	} {
+		save(source)
+
+		if page.binding != nil || page.language() == nil {
+			t.Fatalf("保存 %s 后应仅保留语言模式", source)
+		}
+		save(`{}`)
+		pageServer(t, page, "alpha")
+	}
+	if !slices.Equal(config.serverConfig().Arguments, []string{"--stdio"}) {
+		t.Fatal("缺少参数时应使用声明的默认值")
+	}
+	save(`{"arguments":[]}`)
+	pageServer(t, page, "alpha")
+
+	if len(config.serverConfig().Arguments) != 0 {
+		t.Fatal("显式空数组不应传入默认参数")
+	}
 }
 
 // TestServerDocumentLifecycle 首次写盘后按路径关联，跨目录另存和 Hot Exit 重新匹配所有文档。

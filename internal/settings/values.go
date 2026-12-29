@@ -13,7 +13,7 @@ import (
 	"github.com/textend-dev/editor/internal/fileio"
 )
 
-// ReadValues 读取扩展配置并列出缺项。读取失败时仍能展示默认值，不返回可写入的补项。
+// ReadValues 读取扩展配置并列出缺项。文件损坏时不产生生效值或补项。
 func ReadValues(path string, fields []Field) (map[string]any, []Change, error) {
 	var values map[string]any
 	data, _, err := fileio.ReadRegular(path)
@@ -21,15 +21,13 @@ func ReadValues(path string, fields []Field) (map[string]any, []Change, error) {
 	if err == nil {
 		values, err = decodeValues(data)
 	}
-
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, fmt.Errorf("read %q: %w", path, err)
+	}
 	if values == nil {
 		values = make(map[string]any)
 	}
 	missing := fillValues(fields, values, nil, false)
-
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return values, nil, fmt.Errorf("read %q: %w", path, err)
-	}
 	return values, missing, nil
 }
 
@@ -71,7 +69,7 @@ func decodeValue(data []byte, target any) error {
 	return nil
 }
 
-// fillValues 补齐声明的缺项。只有读盘时才生成补写清单并为无效值提供显示用的默认值。
+// fillValues 只为缺项补默认值。磁盘和草稿中显式填写的无效值都用 nil 表示。
 func fillValues(fields []Field, values map[string]any, parent []string, isDraft bool) []Change {
 	var missing []Change
 
@@ -86,29 +84,23 @@ func fillValues(fields []Field, values map[string]any, parent []string, isDraft 
 		if field.Type == Object {
 			child, ok := raw.(map[string]any)
 
-			if !ok {
-				if isDraft && exists {
-					values[field.Key] = nil
-					continue
-				}
+			if exists && !ok {
+				values[field.Key] = nil
+				continue
+			}
+			if !exists {
 				child = make(map[string]any)
 				values[field.Key] = child
 			}
-			changes := fillValues(field.Properties, child, path, isDraft)
-
-			if !exists || ok {
-				missing = append(missing, changes...)
-			}
+			missing = append(missing, fillValues(field.Properties, child, path, isDraft)...)
 			continue
 		}
 		value, hasMissingColumns, isValid := field.normalize(raw)
 
-		if !isValid {
+		if !exists {
 			value = field.Default
-
-			if isDraft && exists {
-				value = nil
-			}
+		} else if !isValid {
+			value = nil
 		}
 		values[field.Key] = value
 

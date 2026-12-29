@@ -276,7 +276,7 @@ func (page *settingsPage) visibleGroups(isExtensions bool, query string) []setti
 	return slices.DeleteFunc(groups, func(group settingGroup) bool { return len(group.rows) == 0 })
 }
 
-// currentValue 保留强类型的应用配置，扩展按声明路径读取。界面语言没有 JSON 路径。
+// currentValue 扩展配置无效时，控件仍用声明的默认值展示，不将它作为生效值。
 func (page *settingsPage) currentValue(group settingGroup, row settingRow) any {
 	path := row.path
 
@@ -284,7 +284,7 @@ func (page *settingsPage) currentValue(group settingGroup, row settingRow) any {
 		if items := settingValue(group.arrays(), path); items != nil {
 			return items
 		}
-		return group.config.value(path)
+		return cmp.Or(group.config.value(path), row.field.Default)
 	}
 	for _, edit := range slices.Backward(page.pending.Get()) {
 		if edit.config != group.config {
@@ -298,7 +298,7 @@ func (page *settingsPage) currentValue(group settingGroup, row settingRow) any {
 		}
 	}
 	if group.config != nil {
-		return group.config.value(path)
+		return cmp.Or(group.config.value(path), row.field.Default)
 	}
 	if path == nil {
 		return cmp.Or(i18n.Locale(), locales.Catalog.Source())

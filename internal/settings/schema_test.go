@@ -171,7 +171,7 @@ func TestObjectArrayValues(t *testing.T) {
 	}
 }
 
-// TestInvalidValues 错误配置仍可展示全部设置，既不沿用半截内容，也不补写原文件。
+// TestInvalidValues 读取失败时不采用半截内容或默认值，也不补写原文件。
 func TestInvalidValues(t *testing.T) {
 	fields := testSchema(t, `{"type":"object","properties":{
 		"mode":{"type":"string","title":"Mode","default":"auto"},
@@ -179,7 +179,6 @@ func TestInvalidValues(t *testing.T) {
 			"enabled":{"type":"boolean","title":"Enabled","default":true}
 		}}
 	}}`)
-	want := map[string]any{"mode": "auto", "server": map[string]any{"enabled": true}}
 	path := filepath.Join(t.TempDir(), "broken.json")
 
 	for _, source := range []string{`{"mode":"off",`, `{"mode":"off"} trailing`, `null`, `[]`, ""} {
@@ -188,7 +187,7 @@ func TestInvalidValues(t *testing.T) {
 		}
 		values, missing, err := ReadValues(path, fields)
 
-		if err == nil || missing != nil || !reflect.DeepEqual(values, want) {
+		if err == nil || missing != nil || values != nil {
 			t.Fatalf("损坏的配置 %q 返回了 %v，补项 %v，错误 %v", source, values, missing, err)
 		}
 		if data, err := os.ReadFile(path); err != nil || string(data) != source {

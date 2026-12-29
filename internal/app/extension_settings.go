@@ -56,12 +56,18 @@ func (config *extensionSettings) serverOptions(values map[string]any) language.C
 		case "command":
 			result.Command, _ = value.(string)
 		case "arguments":
-			arguments, _ := value.([]any)
+			arguments, ok := value.([]any)
 
+			if !ok {
+				return language.Config{}
+			}
 			for _, item := range arguments {
-				if argument, ok := item.(string); ok {
-					result.Arguments = append(result.Arguments, argument)
+				argument, ok := item.(string)
+
+				if !ok {
+					return language.Config{}
 				}
+				result.Arguments = append(result.Arguments, argument)
 			}
 		case "trace":
 			result.Trace, _ = value.(string)
@@ -182,7 +188,6 @@ func (config *extensionSettings) reload(host *extensionHost) {
 
 	if err != nil {
 		log.Printf("textend: %v", err)
-		return
 	}
 	previous := config.values.Peek()
 	config.values.Set(values)
