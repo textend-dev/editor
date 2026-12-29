@@ -360,7 +360,7 @@ func TestSettingValueLanguage(t *testing.T) {
 		t.Fatalf("字体输入框的占位错误：%+v", family)
 	}
 
-	for _, label := range []string{"常规", "行号", "On", "Left", "Hot Exit", "On Exit"} {
+	for _, label := range []string{"常规", "行号", "On", "Left", "退出时保留会话", "On Exit"} {
 		if !tester.HasExactText(label) {
 			t.Fatalf("缺少 %q：%v", label, tester.Texts())
 		}

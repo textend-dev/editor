@@ -65,10 +65,15 @@ func TestDisplayLanguage(t *testing.T) {
 	if !tester.Focused("Textend 编辑器") || doc.Editor.Selection() != selection || !doc.IsDirty() {
 		t.Fatal("switching to Chinese changed editor focus, selection or unsaved state")
 	}
+	items := app.resolvePalette("language plain", app.paletteContext()).Items
+
+	if len(items) != 1 || items[0].Label != "Plain Text" {
+		t.Fatalf("language plain: %v", items)
+	}
 	if err := tester.RightClick("Untitled"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(tester.Menu(), "关闭其他标签页") {
+	if !slices.Contains(tester.Menu(), "关闭其他") || !slices.Contains(tester.Menu(), "全部关闭") {
 		t.Fatalf("tab menu: %q", tester.Menu())
 	}
 	tester.CloseMenu()
@@ -81,6 +86,26 @@ func TestDisplayLanguage(t *testing.T) {
 
 	if doc.Editor.Buffer.Len() != 0 {
 		t.Fatal("switching languages lost the undo history")
+	}
+}
+
+// TestLocalizedEditorMenu 从中文子菜单执行转换，验证显示名称和编辑命令的对应关系。
+func TestLocalizedEditorMenu(t *testing.T) {
+	app, _ := newTestApp(t)
+	installChinesePack(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+	tester.Type("hello world")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.RightClickAt(ui.Point{X: 190, Y: 10})
+
+	if err := tester.ChooseMenuItem("转换", "小驼峰命名"); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.session.activeDoc().Editor.Buffer.String(); got != "helloWorld" {
+		t.Fatalf("小驼峰命名得到 %q", got)
 	}
 }
 
@@ -281,7 +306,7 @@ func TestLanguagePackRestart(t *testing.T) {
 	for key, want := range map[string]string{
 		"editorLabel": "Textend 编辑器", "mygo.fold": "折叠", "mygo.find": "查找",
 		"mygo.menuEdit": "编辑", "mygo.copy": "复制", "mygo.divider": "分隔条",
-		"dialogOk": "确定", "mygo.ok": "好",
+		"dialogOk": "确定", "mygo.ok": "确定",
 	} {
 		if got := catalog.Format("zh", key, nil); got != want {
 			t.Errorf("首屏 %s = %q，期望 %q", key, got, want)
