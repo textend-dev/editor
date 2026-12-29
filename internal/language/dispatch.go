@@ -26,10 +26,11 @@ func (doc *Binding) providers(feature string) []*process {
 	return result
 }
 
-// first 为不可合并的能力选取单一来源。
 func (doc *Binding) first(feature string) *process {
-	if providers := doc.providers(feature); len(providers) > 0 {
-		return providers[0]
+	for _, connection := range doc.connections {
+		if connection.supports(feature) {
+			return connection.process
+		}
 	}
 	return nil
 }
