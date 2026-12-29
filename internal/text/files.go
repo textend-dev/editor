@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/fileio"
@@ -57,14 +56,6 @@ func Read(path, encoding string) (Content, error) {
 	_, accessErr := fileio.CheckAccess(path)
 	content.AccessLocked = errors.Is(accessErr, os.ErrPermission)
 	return content, nil
-}
-
-// DisplayName 让标签和文件对话框始终使用当前路径的文件名。
-func (doc *Document) DisplayName() string {
-	if doc.Path == "" {
-		return "Untitled"
-	}
-	return filepath.Base(doc.Path)
 }
 
 // Load 将已解码的文件或草稿交给当前编辑器，保留已挂载的 State。

@@ -259,6 +259,7 @@
   "tabReadOnly": "权限不足，无法编辑此文件。",
   "tabRemoveFromSplit": "移出分屏",
   "tabUnsplit": "解除分屏",
+  "tabUntitled": "未命名",
   "textCopy": "复制",
   "textCut": "剪切",
   "textDelete": "删除",

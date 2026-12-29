@@ -68,6 +68,7 @@ func TestExtensionLocale(t *testing.T) {
 	click("禁用")
 	finish("Disabled")
 	checkLanguages("English")
+	tester.SetLocale("en")
 	click("Untitled")
 
 	if app.session.activeDoc() != doc || !doc.IsDirty() || doc.Editor.Buffer.String() != "draft" {
@@ -78,14 +79,13 @@ func TestExtensionLocale(t *testing.T) {
 	if doc.Editor.Buffer.Len() != 0 {
 		t.Fatal("语言扩展状态改变后无法撤销原来的输入")
 	}
-	tester.SetLocale("en")
 	click("Extensions")
 	click("Disabled")
 	click("Enable")
 	finish("Enabled")
 	checkLanguages("English", "中文")
 	tester.SetLocale("zh")
-	click("Untitled")
+	click("未命名")
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 
 	if !tester.HasExactText("新建标签页") || app.session.activeDoc() != doc || !doc.IsDirty() || doc.Editor.Buffer.String() != "draft" {

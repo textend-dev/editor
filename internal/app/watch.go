@@ -233,7 +233,7 @@ func (app *App) reconcileDiskChange(window *mygo.Window, doc *text.Document, pat
 		defer func() { app.window.isFileDialogOpen = false }()
 		baseline := doc.Stamp
 		var err error
-		choice, err = app.dialogs.ConfirmDiskChange(app.parentWindow(window), doc.DisplayName())
+		choice, err = app.dialogs.ConfirmDiskChange(app.parentWindow(window), documentTitle(doc))
 
 		if doc.Path != path || !app.session.contains(doc) {
 			return result, nil
@@ -334,7 +334,7 @@ func (app *App) showFileAccessWarning(window *mygo.Window, doc *text.Document) e
 	path := doc.Path
 	hasContents := doc.HasFileContents()
 	app.window.isFileDialogOpen = true
-	choice, err := app.dialogs.ConfirmFileReadFailure(app.parentWindow(window), doc.DisplayName(), doc.Missing, hasContents)
+	choice, err := app.dialogs.ConfirmFileReadFailure(app.parentWindow(window), documentTitle(doc), doc.Missing, hasContents)
 	app.window.isFileDialogOpen = false
 
 	if err != nil || doc.Path != path || (!doc.Missing && !doc.Editor.ReadOnly) || !app.session.contains(doc) {

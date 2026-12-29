@@ -37,7 +37,7 @@ type textPage struct {
 	pendingSaveAs int      // 未命名文档从开始选址到保存结束的另存请求数。
 }
 
-func (page *textPage) title() string { return page.doc.DisplayName() }
+func (page *textPage) title() string { return documentTitle(page.doc) }
 
 // notify 在布局和焦点确定后通知窗口。
 func (session *session) notify() {

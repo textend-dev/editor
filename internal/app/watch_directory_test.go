@@ -112,7 +112,7 @@ func TestExternalMoveKeepsOriginalPath(t *testing.T) {
 			}
 			notifyWatchedEvent(t, hub, root, oldPath, testCase.event)
 
-			if app.session.activeDoc() != doc || doc.Path != oldPath || doc.DisplayName() != "original.txt" || !doc.Missing || app.session.byPath(oldPath) != doc || app.session.byPath(newPath) != nil {
+			if app.session.activeDoc() != doc || doc.Path != oldPath || documentTitle(doc) != "original.txt" || !doc.Missing || app.session.byPath(oldPath) != doc || app.session.byPath(newPath) != nil {
 				t.Fatal("a moved file must leave the active tab at its missing original path")
 			}
 			if doc.Editor.Buffer != buffer || buffer.String() != "local draft" || doc.Stamp != baseline || !doc.IsDirty() || !buffer.CanUndo() {

@@ -336,7 +336,7 @@ func (app *App) confirmSave(window *mygo.Window, doc *text.Document) bool {
 	if !doc.IsDirty() {
 		return true
 	}
-	choice, err := app.dialogs.ConfirmClose(app.parentWindow(window), doc.DisplayName())
+	choice, err := app.dialogs.ConfirmClose(app.parentWindow(window), documentTitle(doc))
 
 	if err != nil {
 		_ = app.showError(window, locales.ErrorClose(), err)

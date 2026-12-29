@@ -586,7 +586,7 @@ func TestSaveWriteFailurePreservesDocument(t *testing.T) {
 	}
 }
 
-// TestUntitledDialogLocale 验证中文界面的关闭提示和另存为文件名都保留 Untitled。
+// TestUntitledDialogLocale 关闭提示沿用本地化标题，另存为对话框仍使用默认文件名。
 func TestUntitledDialogLocale(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	tester := ui.NewTester(app.View, 900, 600)
@@ -603,10 +603,8 @@ func TestUntitledDialogLocale(t *testing.T) {
 	if err := app.closeActiveTab(nil); err != nil {
 		t.Fatal(err)
 	}
-	const want = "Untitled"
-
-	if title != want || filepath.Base(dialogs.saveDefaultPath) != want+".txt" {
-		t.Fatalf("close title %q, save path %q, want %q and %q", title, dialogs.saveDefaultPath, want, want+".txt")
+	if title != "未命名" || filepath.Base(dialogs.saveDefaultPath) != "Untitled.txt" {
+		t.Fatalf("close title %q, save path %q", title, dialogs.saveDefaultPath)
 	}
 }
 

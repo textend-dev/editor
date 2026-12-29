@@ -2300,6 +2300,18 @@ func (msgs Messages) TabUnsplit() string {
 	return Catalog.Format(msgs.locale, "tabUnsplit", nil)
 }
 
+// TabUntitled says "Untitled"
+// in the language the app shows.
+func TabUntitled() string {
+	return Catalog.Say("tabUntitled", nil)
+}
+
+// TabUntitled says "Untitled"
+// in the language of msgs.
+func (msgs Messages) TabUntitled() string {
+	return Catalog.Format(msgs.locale, "tabUntitled", nil)
+}
+
 // UpdateAvailable says "Textend {version} is available."
 // in the language the app shows.
 func UpdateAvailable(version string) string {

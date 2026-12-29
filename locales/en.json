@@ -188,6 +188,7 @@
   "tabReadOnly": "You don't have permission to edit this file.",
   "tabRemoveFromSplit": "Remove from Split",
   "tabUnsplit": "Unsplit",
+  "tabUntitled": "Untitled",
   "updateAvailable": "Textend {version} is available.",
   "updateCurrentVersion": "You’re running Textend {version}.",
   "updateUpToDate": "Textend is up to date.",

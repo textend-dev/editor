@@ -15,6 +15,14 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+// documentTitle 只翻译无路径文档的占位标题，保留用户文件名的原始拼写。
+func documentTitle(doc *text.Document) string {
+	if doc.Path == "" {
+		return locales.TabUntitled()
+	}
+	return filepath.Base(doc.Path)
+}
+
 // loadDocument 打开文件和恢复草稿共用同一份编辑器设置，复用空白页时保留已挂载的状态。
 func (app *App) loadDocument(doc *text.Document, content text.Content) {
 	if doc.Editor == nil {

@@ -57,7 +57,7 @@ func TestDisplayLanguage(t *testing.T) {
 	installChinesePack(t)
 	tester.SetLocale("zh")
 
-	for _, label := range []string{"Untitled", "新建标签页", "Ln 1, Col 6", "Spaces: 2", "Plain Text"} {
+	for _, label := range []string{"未命名", "新建标签页", "Ln 1, Col 6", "Spaces: 2", "Plain Text"} {
 		if !tester.HasExactText(label) {
 			t.Fatalf("missing %q in %q", label, tester.Texts())
 		}
@@ -70,7 +70,7 @@ func TestDisplayLanguage(t *testing.T) {
 	if len(items) != 1 || items[0].Label != "Plain Text" {
 		t.Fatalf("language plain: %v", items)
 	}
-	if err := tester.RightClick("Untitled"); err != nil {
+	if err := tester.RightClick("未命名"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(tester.Menu(), "关闭其他") || !slices.Contains(tester.Menu(), "全部关闭") {

@@ -343,7 +343,7 @@ func TestReadAccessLossKeepsDraftAndCanSaveAs(t *testing.T) {
 	dialogs.savePath = filepath.Join(t.TempDir(), "copy.txt")
 	hub.notify(t, originalPath)
 
-	if doc.Editor.ReadOnly || doc.IsDirty() || doc.DisplayName() != "copy.txt" || app.session.activeDoc() != doc || hub.unwatched[originalPath] != 1 {
+	if doc.Editor.ReadOnly || doc.IsDirty() || documentTitle(doc) != "copy.txt" || app.session.activeDoc() != doc || hub.unwatched[originalPath] != 1 {
 		t.Fatal("saving a copy should unlock the same tab and switch its watcher")
 	}
 	if data, err := os.ReadFile(doc.Path); err != nil || string(data) != "open draft\n" {

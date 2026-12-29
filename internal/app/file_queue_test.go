@@ -37,9 +37,9 @@ func TestOpenDuringWatch(t *testing.T) {
 	var names []string
 
 	for _, doc := range app.session.documents() {
-		names = append(names, doc.DisplayName())
+		names = append(names, documentTitle(doc))
 	}
-	if active := app.session.activeDoc().DisplayName(); !slices.Equal(names, []string{"A", "B", "C"}) || active != "C" {
+	if active := documentTitle(app.session.activeDoc()); !slices.Equal(names, []string{"A", "B", "C"}) || active != "C" {
 		t.Fatalf("tabs=%v active=%q", names, active)
 	}
 	state, err := app.sessionStore.Load()

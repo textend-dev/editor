@@ -148,11 +148,11 @@ func TestRestoreDoesNotSwallowBlankUntitled(t *testing.T) {
 	if session.tabFor(docs[0]).id != "blank" || session.tabFor(docs[1]).id != "file" {
 		t.Fatal("restored tabs must retain their original IDs")
 	}
-	if !docs[0].IsBlankUntitled() || docs[0].DisplayName() != "Untitled" {
+	if !docs[0].IsBlankUntitled() || documentTitle(docs[0]) != "Untitled" {
 		t.Errorf("docs[0] = %+v, want blank untitled", docs[0])
 	}
-	if docs[1].DisplayName() != "clean.txt" {
-		t.Errorf("restored file name = %q, want clean.txt", docs[1].DisplayName())
+	if documentTitle(docs[1]) != "clean.txt" {
+		t.Errorf("restored file name = %q, want clean.txt", documentTitle(docs[1]))
 	}
 	if docs[1].Editor.Buffer.String() != "clean content\n" {
 		t.Errorf("docs[1] text = %q, want %q", docs[1].Editor.Buffer.String(), "clean content\n")
@@ -179,7 +179,7 @@ func TestReorderTabs(t *testing.T) {
 
 	session.reorder(session.layout.tabs()[0], 3)
 	docs := session.documents()
-	got := []string{docs[0].DisplayName(), docs[1].DisplayName(), docs[2].DisplayName()}
+	got := []string{documentTitle(docs[0]), documentTitle(docs[1]), documentTitle(docs[2])}
 
 	if got[0] != "b.txt" || got[1] != "c.txt" || got[2] != "a.txt" {
 		t.Errorf("after moving the first group to the end, tabs = %v, want [b.txt c.txt a.txt]", got)
