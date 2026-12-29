@@ -1,0 +1,17 @@
+{
+  "languageServerEnabled": "Enable Language Server",
+  "languageServerEnabledDescription": "Start the server for JSON and JSONC. The default command requires vscode-langservers-extracted.",
+  "languageServerCommand": "Command",
+  "languageServerArguments": "Arguments",
+  "languageServerArgumentsDescription": "Enter each argument separately, in order.",
+  "languageServerTrace": "Trace",
+  "provideFormatter": "Format Documents",
+  "provideFormatterDescription": "Changing this setting restarts the language server.",
+  "validate": "Validate Documents",
+  "schemas": "Schema Mappings",
+  "schemasDescription": "Match file patterns such as *.config.json to a schema URL. Use file:// for local schemas.",
+  "fileMatch": "File Match",
+  "diagnostics": "Diagnostics",
+  "diagnosticsDelay": "Delay",
+  "diagnosticsDelayDescription": "How long to wait after an edit before showing diagnostics."
+}

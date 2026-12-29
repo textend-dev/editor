@@ -1,0 +1,100 @@
+{
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "title": "t:languageServerEnabled",
+      "description": "t:languageServerEnabledDescription",
+      "default": false
+    },
+    "command": {
+      "type": "string",
+      "title": "t:languageServerCommand",
+      "default": "vscode-json-language-server"
+    },
+    "arguments": {
+      "type": "array",
+      "title": "t:languageServerArguments",
+      "description": "t:languageServerArgumentsDescription",
+      "items": { "type": "string" },
+      "default": ["--stdio"]
+    },
+    "trace": {
+      "type": "string",
+      "title": "t:languageServerTrace",
+      "oneOf": [
+        { "const": "off", "title": "Off" },
+        { "const": "messages", "title": "Messages" },
+        { "const": "verbose", "title": "Verbose" }
+      ],
+      "default": "off"
+    },
+    "initializationOptions": {
+      "type": "object",
+      "properties": {
+        "provideFormatter": {
+          "type": "boolean",
+          "title": "t:provideFormatter",
+          "description": "t:provideFormatterDescription",
+          "default": true
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "json": {
+          "type": "object",
+          "properties": {
+            "validate": {
+              "type": "object",
+              "properties": {
+                "enable": {
+                  "type": "boolean",
+                  "title": "t:validate",
+                  "default": true
+                }
+              }
+            },
+            "schemas": {
+              "type": "array",
+              "title": "t:schemas",
+              "description": "t:schemasDescription",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "fileMatch": {
+                    "type": "array",
+                    "title": "t:fileMatch",
+                    "items": { "type": "string" },
+                    "default": []
+                  },
+                  "url": {
+                    "type": "string",
+                    "title": "URL",
+                    "default": ""
+                  }
+                }
+              },
+              "default": []
+            }
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "object",
+      "title": "t:diagnostics",
+      "properties": {
+        "delay": {
+          "type": "integer",
+          "title": "t:diagnosticsDelay",
+          "description": "t:diagnosticsDelayDescription",
+          "minimum": 0,
+          "x-suffix": "ms",
+          "default": 0
+        }
+      }
+    }
+  }
+}

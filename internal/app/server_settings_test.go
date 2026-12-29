@@ -63,6 +63,54 @@ func serverSettingsFixture(t *testing.T, changes *[]language.Config) (*App, *ext
 	return app, config
 }
 
+// TestJSONServerSettings 从设置表格添加关联，核对初始化参数和服务器设置各自的层级。
+func TestJSONServerSettings(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	callbacks := extensionCallbacks(app.extensions)
+	dialogs.openPath = "../../extensions/json"
+	app.installExtension(extension.Development)
+	receiveExtension(t, callbacks)
+	receiveExtension(t, callbacks)
+	const name = "@textend/extension-json"
+	config := app.extensions.settings[name]
+
+	if len(dialogs.errors) > 0 || config == nil {
+		t.Fatal(dialogs.errors)
+	}
+	status, _ := app.extensions.loader.Status(name)
+
+	if server := status.Server(); server == nil || !slices.Contains(server.Languages, "json") || !slices.Contains(server.Languages, "jsonc") {
+		t.Fatalf("语言服务器应同时支持 JSON 和 JSONC：%+v", server)
+	}
+	options := config.serverConfig()
+
+	if options.Enabled || options.Command != "vscode-json-language-server" || !slices.Equal(options.Arguments, []string{"--stdio"}) ||
+		!reflect.DeepEqual(options.InitializationOptions, map[string]any{"provideFormatter": true}) {
+		t.Fatalf("JSON 语言服务器预设错误：%+v", options)
+	}
+	tester := ui.NewTester(app.View, 1000, 800)
+	defer tester.Close()
+	tester.Key(ui.Cmd, ui.KeyComma)
+	clickSetting(t, tester, "Extensions")
+	clickSetting(t, tester, "Add item")
+	clickSetting(t, tester, "File Match item 1")
+	clickSetting(t, tester, "Add item")
+	tester.Type("*.config.json")
+	tester.Key(0, ui.KeyEscape)
+	clickSetting(t, tester, "URL item 1")
+	tester.Type("file:///schema.json")
+	want := map[string]any{"json": map[string]any{
+		"validate": map[string]any{"enable": true},
+		"schemas":  []any{map[string]any{"fileMatch": []any{"*.config.json"}, "url": "file:///schema.json"}},
+	}}
+
+	if got := config.serverConfig().Settings; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Schema 关联未写入服务器设置：%#v", got)
+	}
+}
+
 // TestServerSettingsSchemaChange 扩展撤销宿主选项后保留用户文件，服务器自己的设置仍完整传递。
 func TestServerSettingsSchemaChange(t *testing.T) {
 	var changes []language.Config

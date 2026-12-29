@@ -1,0 +1,17 @@
+{
+  "languageServerEnabled": "启用语言服务器",
+  "languageServerEnabledDescription": "为 JSON 和 JSONC 启动语言服务器。默认命令需要安装 vscode-langservers-extracted。",
+  "languageServerCommand": "命令",
+  "languageServerArguments": "参数",
+  "languageServerArgumentsDescription": "按顺序逐个输入启动参数。",
+  "languageServerTrace": "跟踪级别",
+  "provideFormatter": "格式化文档",
+  "provideFormatterDescription": "更改此设置会重启语言服务器。",
+  "validate": "校验文档",
+  "schemas": "Schema 关联",
+  "schemasDescription": "将 *.config.json 等文件匹配规则关联到 Schema URL。本地文件请使用 file:// 地址。",
+  "fileMatch": "文件匹配规则",
+  "diagnostics": "诊断",
+  "diagnosticsDelay": "延迟",
+  "diagnosticsDelayDescription": "编辑后等待多长时间再显示诊断。"
+}

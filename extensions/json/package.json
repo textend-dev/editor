@@ -1,0 +1,30 @@
+{
+  "name": "@textend/extension-json",
+  "version": "0.1.0",
+  "description": "Code completion, diagnostics and formatting for JSON and JSONC.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "lsp", "json", "jsonc", "json-schema"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/json"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "schema.json", "i18n"],
+  "textend": {
+    "id": "json",
+    "name": "JSON"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.2.0"
+  },
+  "peerDependencies": {
+    "@textend/extension-language-json": "^0.1.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@textend/extension-language-json": { "optional": true }
+  }
+}
