@@ -1,9 +1,11 @@
 package app
 
 import (
+	"errors"
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/locales"
 )
 
@@ -184,12 +186,26 @@ func (nativeDialogs) ShowUpdate(parent *mygo.Window, current, latest string) (bo
 
 // Error 只返回对话框本身的错误。
 func (nativeDialogs) Error(parent *mygo.Window, title string, err error) error {
-	_, dialogErr := mygo.Dialog.Message(mygo.MessageOptions{
-		Parent:  parent,
-		Type:    mygo.MessageError,
-		Title:   title,
-		Message: err.Error(),
-		Buttons: []string{locales.DialogOk()},
-	})
+	options := errorMessage(title, err)
+	options.Parent = parent
+	_, dialogErr := mygo.Dialog.Message(options)
 	return dialogErr
+}
+
+// macOS 在 Message 非空时不显示 Title，错误摘要和技术详情分别放在正文和说明中。
+func errorMessage(summary string, err error) mygo.MessageOptions {
+	var detail string
+
+	if recovery, ok := errors.AsType[*fileio.RecoveryError](err); ok {
+		detail = locales.DialogRecoveryFailed(recovery.Path, recovery.BackupPath) + "\n\n" + recovery.Err.Error()
+	} else {
+		detail = err.Error()
+	}
+	return mygo.MessageOptions{
+		Type:    mygo.MessageError,
+		Title:   "Textend",
+		Message: summary,
+		Detail:  detail,
+		Buttons: []string{locales.DialogOk()},
+	}
 }

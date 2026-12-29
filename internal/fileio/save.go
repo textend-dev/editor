@@ -11,6 +11,19 @@ import (
 // ErrTargetChanged 表示确认保存后目标被替换、删除、创建或改写，需要重新核对磁盘内容。
 var ErrTargetChanged = errors.New("save target changed on disk")
 
+// RecoveryError 表示原地写入和恢复均失败，BackupPath 指向保留的完整备份。
+type RecoveryError struct {
+	Path       string
+	BackupPath string
+	Err        error
+}
+
+func (e *RecoveryError) Error() string {
+	return fmt.Sprintf("restore %q (backup %q): %v", e.Path, e.BackupPath, e.Err)
+}
+
+func (e *RecoveryError) Unwrap() error { return e.Err }
+
 // Save 将已编码的文档写入解析后的路径。expected 是核对磁盘时的文件信息，nil 表示新文件。
 // 普通保存保留原文件的身份，另存始终写出新文件。
 func Save(path string, data []byte, isSaveAs bool, expected os.FileInfo) (os.FileInfo, error) {
@@ -55,7 +68,7 @@ func save(path string, source io.Reader, isSaveAs bool, expected os.FileInfo) (o
 
 		if err != nil && hasChanged {
 			if restoreErr := restoreFile(path, backup, expected); restoreErr != nil {
-				return nil, fmt.Errorf("%w\nCould not restore %q (%v). The original is backed up at %s", err, path, restoreErr, backup)
+				return nil, &RecoveryError{Path: path, BackupPath: backup, Err: errors.Join(err, restoreErr)}
 			}
 		}
 	} else {

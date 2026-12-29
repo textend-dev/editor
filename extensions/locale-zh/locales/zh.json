@@ -41,6 +41,7 @@
   "dialogQuit": "退出 Textend",
   "dialogReadOnly": "编辑“{name}”需要读写权限。",
   "dialogReadOnlyTitle": "文件只读",
+  "dialogRecoveryFailed": "无法恢复原文件“{path}”。原文件已备份至“{backup}”。",
   "dialogReload": "重新加载",
   "dialogRemoveRelease": "将卸载正式版并解除开发目录关联，保留源码。",
   "dialogRestoreDefaults": "恢复默认设置",

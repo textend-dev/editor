@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/fileio"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/locales"
 )
@@ -79,6 +81,31 @@ func TestDisplayLanguage(t *testing.T) {
 
 	if doc.Editor.Buffer.Len() != 0 {
 		t.Fatal("switching languages lost the undo history")
+	}
+}
+
+// TestLocalizedErrorMessage 确保只展示正文和详情的原生弹窗也能读到中文摘要和备份路径。
+func TestLocalizedErrorMessage(t *testing.T) {
+	app, _ := newTestApp(t)
+	installChinesePack(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+	err := errors.New("defineLanguage requires id, name and src")
+	options := errorMessage(locales.ErrorExtension(), err)
+
+	if options.Message != "扩展出错" || options.Detail != err.Error() || !slices.Equal(options.Buttons, []string{"确定"}) {
+		t.Fatalf("扩展错误提示：%+v", options)
+	}
+	recovery := &fileio.RecoveryError{
+		Path: "/tmp/文档.txt", BackupPath: "/tmp/.textend-123", Err: errors.Join(os.ErrPermission, fileio.ErrTargetChanged),
+	}
+	options = errorMessage(locales.ErrorSave(), fmt.Errorf("document: save: %w", recovery))
+	want := "无法恢复原文件“/tmp/文档.txt”。原文件已备份至“/tmp/.textend-123”。\n\n" + recovery.Err.Error()
+
+	if options.Message != "无法保存文件" || options.Detail != want {
+		t.Fatalf("恢复失败提示：%+v", options)
 	}
 }
 

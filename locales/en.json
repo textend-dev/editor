@@ -41,6 +41,7 @@
   "dialogQuit": "Quit Textend",
   "dialogReadOnly": "Textend needs read and write access to edit \"{name}\".",
   "dialogReadOnlyTitle": "File Is Read-Only",
+  "dialogRecoveryFailed": "Could not restore \"{path}\". The original file is backed up at \"{backup}\".",
   "dialogReload": "Reload",
   "dialogRemoveRelease": "The release will be uninstalled and the development folder unlinked. Your source files will be kept.",
   "dialogRestoreDefaults": "Restore Defaults",

@@ -536,6 +536,18 @@ func (msgs Messages) DialogReadOnlyTitle() string {
 	return Catalog.Format(msgs.locale, "dialogReadOnlyTitle", nil)
 }
 
+// DialogRecoveryFailed says "Could not restore \"{path}\". The original file is backed up at \"{backup}\"."
+// in the language the app shows.
+func DialogRecoveryFailed(path string, backup string) string {
+	return Catalog.Say("dialogRecoveryFailed", map[string]any{"path": path, "backup": backup})
+}
+
+// DialogRecoveryFailed says "Could not restore \"{path}\". The original file is backed up at \"{backup}\"."
+// in the language of msgs.
+func (msgs Messages) DialogRecoveryFailed(path string, backup string) string {
+	return Catalog.Format(msgs.locale, "dialogRecoveryFailed", map[string]any{"path": path, "backup": backup})
+}
+
 // DialogReload says "Reload"
 // in the language the app shows.
 func DialogReload() string {

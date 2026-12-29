@@ -214,13 +214,15 @@ func TestSaveRecoveryFailure(t *testing.T) {
 	}))
 	_, err := save(path, source, false, expected)
 
-	if !errors.Is(err, writeErr) || !strings.Contains(err.Error(), ErrTargetChanged.Error()) {
+	recovery, ok := errors.AsType[*RecoveryError](err)
+
+	if !ok || recovery.Path != path || !errors.Is(err, writeErr) || !errors.Is(err, ErrTargetChanged) {
 		t.Fatalf("missing write or recovery error: %v", err)
 	}
 	checkContents(t, path, "other")
 	backups, globErr := filepath.Glob(filepath.Join(filepath.Dir(path), ".textend-*"))
 
-	if globErr != nil || len(backups) != 1 || !strings.Contains(err.Error(), backups[0]) {
+	if globErr != nil || len(backups) != 1 || recovery.BackupPath != backups[0] {
 		t.Fatalf("backup location: files=%v, glob=%v, error=%v", backups, globErr, err)
 	}
 	checkContents(t, backups[0], diskBytes)
