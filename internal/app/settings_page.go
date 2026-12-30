@@ -246,7 +246,9 @@ func (page *settingsPage) visibleGroups(isExtensions bool, query string) []setti
 	var groups []settingGroup
 
 	if !isExtensions {
-		// 语言包和主题可以在相邻的扩展页中安装或移除。
+		// 启动时语言包可能晚于扩展状态就绪。Languages 本身不订阅词典变更。
+		i18n.Locale()
+
 		if page.host != nil {
 			page.host.statuses.Get()
 		}

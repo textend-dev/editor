@@ -10,6 +10,46 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+// TestApplicationSettingsLocale 切换界面语言时，宽度输入框保留草稿、选区和焦点。
+func TestApplicationSettingsLocale(t *testing.T) {
+	app, _ := newTestApp(t)
+	installChinesePack(t)
+	tester := ui.NewTester(app.View, 1000, 820)
+	t.Cleanup(tester.Close)
+	defer tester.SetLocale("")
+	tester.Key(ui.Cmd, ui.KeyComma)
+	clickSetting(t, tester, "Width")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("222")
+	tester.Key(ui.Shift, ui.KeyLeft)
+	tester.SetLocale("zh")
+	input, ok := tester.AccessByRole(ui.RoleTextField, "宽度")
+
+	if !ok || !input.Focused || input.Value != "222" || input.SelStart != 2 || input.SelEnd != 3 {
+		t.Fatalf("切换语言后应仍选中末位数字，得到 %+v", input)
+	}
+	if width := app.settings.Current().Tabs.Width; width != 160 {
+		t.Fatalf("切换语言提前提交了宽度 %d", width)
+	}
+	tester.Type("4")
+	tester.Key(0, ui.KeyEnter)
+
+	if width := app.settings.Current().Tabs.Width; width != 224 {
+		t.Fatalf("替换末位数字后应提交 224，得到 %d", width)
+	}
+	clickSetting(t, tester, "搜索设置")
+	tester.Type("像素")
+
+	if !tester.HasExactText("标签页") || !tester.HasExactText("宽度") || tester.HasExactText("位置") {
+		t.Fatalf("按中文说明搜索得到 %v", tester.Texts())
+	}
+	tester.SetLocale("en")
+
+	if !tester.HasExactText("No matching settings") {
+		t.Fatalf("未按英文重新匹配搜索词：%v", tester.Texts())
+	}
+}
+
 // TestExtensionSettingsLocale 与文档分屏时，切换语言保留禁用扩展的数字草稿、选区和焦点。
 func TestExtensionSettingsLocale(t *testing.T) {
 	app, _ := newTestApp(t)

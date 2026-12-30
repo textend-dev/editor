@@ -35,7 +35,15 @@ func (group settingGroup) path(key string) []string {
 	return []string{key}
 }
 
-// applicationSettings 使用当前语言和可用主题构造声明，用户修改不影响默认值。
+// label 应用分组按当前语言显示，扩展名沿用清单中的原文。
+func (group settingGroup) label() string {
+	if group.config != nil {
+		return group.title
+	}
+	return locales.Catalog.Say(group.title, nil)
+}
+
+// applicationSettings 只存消息键，避免切换语言时 ui.For 重建正在编辑的控件。
 func (app *App) applicationSettings() []settingGroup {
 	defaults := app.settings.Defaults()
 	variants := app.themes
@@ -46,56 +54,56 @@ func (app *App) applicationSettings() []settingGroup {
 	}
 	return []settingGroup{
 		{
-			id: "general", title: locales.SettingsGeneral(),
+			id: "general", title: "settingsGeneral",
 			fields: []settings.Field{
 				{
-					Key: "locale", Type: settings.String, Title: locales.MenuLanguage(),
+					Key: "locale", Type: settings.String, Title: "menuLanguage",
 					Default: locales.Catalog.Source(), Choices: localeChoices(),
 				},
 				{
-					Key: "theme", Type: settings.String, Title: locales.MenuTheme(),
+					Key: "theme", Type: settings.String, Title: "menuTheme",
 					Default: defaults.Theme, Choices: themes,
 				},
 			},
 		},
 		{
-			title: locales.SettingsEditor(), parent: "editor",
+			title: "settingsEditor", parent: "editor",
 			fields: []settings.Field{
 				{
-					Key: "fontFamily", Type: settings.String, Title: locales.SettingsFontFamily(),
+					Key: "fontFamily", Type: settings.String, Title: "settingsFontFamily",
 					Default: defaults.Editor.FontFamily,
 				},
 				{
-					Key: "lineNumbers", Type: settings.String, Title: locales.SettingsLineNumbers(),
+					Key: "lineNumbers", Type: settings.String, Title: "settingsLineNumbers",
 					Default: defaults.Editor.LineNumbers, Choices: settings.LineNumbers(),
 				},
 				{
-					Key: "noScrollPastEnd", Type: settings.Boolean, Title: locales.SettingsNoScrollPastEnd(),
-					Description: locales.SettingsNoScrollPastEndDescription(),
+					Key: "noScrollPastEnd", Type: settings.Boolean, Title: "settingsNoScrollPastEnd",
+					Description: "settingsNoScrollPastEndDescription",
 					Default:     defaults.Editor.NoScrollPastEnd,
 				},
 			},
 		},
 		{
-			title: locales.SettingsTabs(), parent: "tabs",
+			title: "settingsTabs", parent: "tabs",
 			fields: []settings.Field{
 				{
-					Key: "position", Type: settings.String, Title: locales.SettingsPosition(),
+					Key: "position", Type: settings.String, Title: "settingsPosition",
 					Default: defaults.Tabs.Position, Choices: settings.TabPositions(),
 				},
 				{
-					Key: "width", Type: settings.Integer, Title: locales.SettingsWidth(),
-					Description: locales.SettingsWidthDescription(),
+					Key: "width", Type: settings.Integer, Title: "settingsWidth",
+					Description: "settingsWidthDescription",
 					Default:     defaults.Tabs.Width, Minimum: new(settings.MinTabWidth), Suffix: "px",
 				},
 			},
 		},
 		{
-			title: locales.SettingsFiles(), parent: "files",
+			title: "settingsFiles", parent: "files",
 			fields: []settings.Field{
 				{
-					Key: "hotExit", Type: settings.String, Title: locales.SettingsHotExit(),
-					Description: locales.SettingsHotExitDescription(),
+					Key: "hotExit", Type: settings.String, Title: "settingsHotExit",
+					Description: "settingsHotExitDescription",
 					Default:     defaults.Files.HotExit, Choices: settings.HotExitModes(),
 				},
 			},
@@ -127,9 +135,9 @@ func (group settingGroup) heading(titles []string) string {
 func (group *settingGroup) filter(query string) {
 	contains := func(value string) bool { return strings.Contains(strings.ToLower(value), query) }
 	matches := func(field settings.Field) bool {
-		return contains(field.Key) || contains(group.config.text(field.Title)) || contains(group.config.text(field.Description))
+		return contains(field.Key) || contains(settingLabel(group.config, field.Title)) || contains(settingLabel(group.config, field.Description))
 	}
-	isGroupMatch := query == "" || contains(group.title) || contains(group.id) || contains(group.parent)
+	isGroupMatch := query == "" || contains(group.label()) || contains(group.id) || contains(group.parent)
 	sections := make([][]settingRow, 1)
 	var visit func([]settings.Field, []string, []string, int)
 	visit = func(fields []settings.Field, parent, heading []string, section int) {

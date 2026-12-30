@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/settings"
+	"github.com/textend-dev/editor/locales"
 )
 
 // TestApplicationSettings 只在测试中遍历 Config，核对实际 JSON 路径、值类型和默认值。
@@ -39,7 +40,7 @@ func TestApplicationSettings(t *testing.T) {
 	var titles []string
 
 	for _, group := range groups {
-		titles = append(titles, group.title)
+		titles = append(titles, group.label())
 
 		for _, field := range group.fields {
 			key := strings.Join(group.path(field.Key), ".")
@@ -53,6 +54,11 @@ func TestApplicationSettings(t *testing.T) {
 			}
 			if field.Type != kinds[reflect.TypeOf(want).Kind()] || field.Title == "" {
 				t.Fatalf("设置项声明错误：%+v", field)
+			}
+			for _, label := range []string{field.Title, field.Description} {
+				if _, _, ok := locales.Catalog.Message("en", label); label != "" && !ok {
+					t.Errorf("设置项 %q 缺少英文文案 %q", field.Key, label)
+				}
 			}
 			delete(defaults, key)
 		}
@@ -76,19 +82,25 @@ func TestSettingChoices(t *testing.T) {
 	app, _ := newTestApp(t)
 	tester := ui.NewTester(app.View, 900, 600)
 	t.Cleanup(tester.Close)
-	english := app.applicationSettings()
-	installChinesePack(t)
-	tester.SetLocale("zh")
 	defer tester.SetLocale("")
+	tester.SetLocale("en")
+	tester.Key(ui.Cmd, ui.KeyComma)
+	english := app.applicationSettings()
+	// 模拟恢复设置页后才注册语言包，界面语言仍是英语。
+	installChinesePack(t)
+	tester.SetLocale("en")
+	clickSetting(t, tester, "English")
+
+	if !tester.HasExactText("中文") {
+		t.Fatal("设置页打开后加载的语言包没有出现在下拉列表中")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.SetLocale("zh")
 	chinese := app.applicationSettings()
 
 	if len(english[0].fields[0].Choices) != 1 || len(chinese[0].fields[0].Choices) != 2 {
 		t.Fatal("语言选项没有随可用的语言包变化")
 	}
-	if chinese[0].title != "常规" || chinese[1].fields[0].Title != "字体" {
-		t.Fatalf("设置文案未切换：%+v", chinese)
-	}
-
 	for _, field := range chinese[0].fields {
 		items := app.resolvePalette(field.Key+" ", app.paletteContext()).Items
 

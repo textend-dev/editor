@@ -34,7 +34,7 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 	container := ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(16, 0, 12, 0))
 	container.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(20), style.Align(style.Center), style.Gap(8), style.MarginBottom(6)).Children(func() {
-			title := ui.Text(group.title).TooltipTruncated().Style(style.SingleLine(true), style.FontWeight(600), style.FontSize(14))
+			title := ui.Text(group.label).TooltipTruncated().Style(style.SingleLine(true), style.FontWeight(600), style.FontSize(14))
 
 			if group.config != nil {
 				title.Focusable().Style(style.Focused(style.TextColor(style.Palette.Accent)))
@@ -67,7 +67,7 @@ func (page *settingsPage) renderGroup(group settingGroup, width func() float32, 
 					ui.Text(locales.DialogRestoreDefaults).Focusable().Disabled(func() bool {
 						return slices.ContainsFunc(group.rows, group.invalidArray)
 					}).OnClick(func() {
-						if !page.confirm(group.title) {
+						if !page.confirm(group.label()) {
 							return
 						}
 						changes := make([]settings.Change, 0, len(group.rows))

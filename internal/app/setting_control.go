@@ -18,17 +18,28 @@ type settingField struct {
 	finish    func()
 }
 
+// settingLabel 只翻译字段标题和说明，应用的选项值和单位保留原文。
+func settingLabel(config *extensionSettings, label string) string {
+	if config != nil {
+		return config.text(label)
+	}
+	if label == "" {
+		return ""
+	}
+	return locales.Catalog.Say(label, nil)
+}
+
 // title 在数组中包含当前行号，其余控件直接显示声明的标题。
 func (field settingField) title() string {
 	if field.itemTitle != nil {
 		return field.itemTitle()
 	}
-	return field.config.text(field.Title)
+	return settingLabel(field.config, field.Title)
 }
 
-// description 与标题共用当前版本的私有词典。
+// description 与标题共用当前设置项的词典。
 func (field settingField) description() string {
-	return field.config.text(field.Description)
+	return settingLabel(field.config, field.Description)
 }
 
 // itemLabel 为表格单元格和数组元素保留父项的标题与编号，语言切换后原位更新。
