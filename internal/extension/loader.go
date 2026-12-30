@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/textend-dev/editor/internal/language"
 )
 
 // Package 保存一个来源的目录和最近一次通过校验的清单。
@@ -38,10 +40,12 @@ type Status struct {
 type Loader struct {
 	// BeforeReload 在替换实例前提供新包的文件，供宿主读取设置声明。
 	BeforeReload func(Package, fs.FS)
-	directory    string
-	run          func(context.Context, *os.Root, Manifest, registrations) (instance, error)
-	entries      map[string]*entry
-	contexts     contexts
+	// OnServerConfig 在扩展事件循环上交付本次注册的动态配置，nil 表示撤销覆盖。
+	OnServerConfig func(*language.Server, map[string]any)
+	directory      string
+	run            func(context.Context, *os.Root, Manifest, registrations) (instance, error)
+	entries        map[string]*entry
+	contexts       contexts
 
 	// 只有入口的取消操作跨线程。已排队的启动项值为 nil，开始加载时换成取消函数。
 	mu      sync.Mutex

@@ -73,7 +73,8 @@ func (connection *Connection) start() {
 	proc := &process{ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	connection.process = proc
 	config := connection.config
-	proc.settings.Store(&config)
+	effective := connection.effectiveConfig()
+	proc.settings.Store(&effective)
 
 	if previous != nil {
 		previous.cancel()
@@ -119,8 +120,8 @@ func (connection *Connection) connected(name string, caps capabilities, initialT
 	}
 	connection.syncTrace(initialTrace)
 
-	if connection.config.Settings != nil {
-		connection.configure()
+	if settings := proc.settings.Load().Settings; settings != nil {
+		connection.configure(settings)
 	}
 	for _, doc := range connection.documents {
 		doc.open(connection)
@@ -175,9 +176,28 @@ func (connection *Connection) syncTrace(previous string) {
 	}
 }
 
-// configure 服务器既可主动查询配置，也可直接接收动态更新。
-func (connection *Connection) configure() {
-	settings := connection.config.Settings
+// SetConfig 在主线程更新这次注册的所有连接。nil 撤销覆盖，空对象仍为有效配置。
+func (services *Services) SetConfig(server *Server, settings map[string]any) {
+	server.override = settings
+
+	for key, connection := range services.connections {
+		if key.server == server {
+			connection.update(connection.config)
+		}
+	}
+}
+
+// 连接保留用户最新的配置，只有交给进程的副本使用扩展覆盖值。
+func (connection *Connection) effectiveConfig() Config {
+	config := connection.config
+
+	if override := connection.key.server.override; override != nil {
+		config.Settings = override
+	}
+	return config
+}
+
+func (connection *Connection) configure(settings map[string]any) {
 	connection.process.send("workspace/didChangeConfiguration", func() any {
 		return map[string]any{"settings": settings}
 	})
@@ -200,15 +220,16 @@ func (connection *Connection) update(config Config) {
 	if proc == nil {
 		return
 	}
-	proc.settings.Store(&config)
+	effective := connection.effectiveConfig()
+	previous := proc.settings.Swap(&effective)
 
 	if !proc.isReady {
 		return
 	}
 	connection.syncTrace(old.Trace)
 
-	if !reflect.DeepEqual(config.Settings, old.Settings) {
-		connection.configure()
+	if !reflect.DeepEqual(effective.Settings, previous.Settings) {
+		connection.configure(effective.Settings)
 		connection.refreshDiagnostics(nil)
 
 		for _, doc := range connection.documents {

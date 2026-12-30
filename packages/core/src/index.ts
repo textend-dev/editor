@@ -46,6 +46,18 @@ export interface LanguageServerOptions {
   rootMarkers?: (string | string[])[];
 }
 
+/** Controls the dynamic LSP configuration for one server registration. */
+export interface LanguageServer {
+  /**
+   * Replaces the entire LSP settings object for existing and future connections.
+   * An empty object is an explicit override. User settings and launch options
+   * stay unchanged.
+   */
+  readonly setConfig: (config: Record<string, unknown>) => void;
+  /** Removes the override and resumes following the latest user settings. */
+  readonly resetConfig: () => void;
+}
+
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
 /** Effective application settings, including defaults for omitted fields. */
@@ -96,7 +108,7 @@ interface HostBindings {
   registerLocale(id: string, src: string): void;
   registerTheme(id: string, name: string, appearance: ThemeOptions['appearance'], src: string): void;
   registerLanguage(id: string, name: string, src: string, ...files: string[]): void;
-  registerLanguageServer(options: LanguageServerOptions & { rootMarkers: string[][] }): void;
+  registerLanguageServer(options: LanguageServerOptions & { rootMarkers: string[][] }): LanguageServer;
 }
 
 const host = import.meta as ImportMeta & HostBindings;
@@ -135,11 +147,11 @@ export function defineLanguage({ id, name, src, files = [] }: LanguageOptions): 
  * supported language IDs. Textend reads server options from the top level of
  * the extension's settings.
  */
-export function defineLanguageServer({ languages, rootMarkers = [] }: LanguageServerOptions): void {
+export function defineLanguageServer({ languages, rootMarkers = [] }: LanguageServerOptions): LanguageServer {
   if (!Array.isArray(languages) || !Array.isArray(rootMarkers)) {
     throw new TypeError('defineLanguageServer requires languages and rootMarkers to be arrays');
   }
-  host.registerLanguageServer({
+  return host.registerLanguageServer({
     languages,
     rootMarkers: rootMarkers.map(marker => typeof marker === 'string' ? [marker] : marker),
   });

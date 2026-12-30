@@ -20,11 +20,12 @@ import (
 
 // registrations 只在后台入口执行期间接收本次启用的资源。
 type registrations struct {
-	contexts *contexts
-	locale   func(string, string) error
-	theme    func(theme.Definition) error
-	language func(id, name, source string, files []string) error
-	server   func(*language.Server) error
+	contexts  *contexts
+	locale    func(string, string) error
+	theme     func(theme.Definition) error
+	language  func(id, name, source string, files []string) error
+	server    func(*language.Server) error
+	configure func(*language.Server, map[string]any)
 }
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
@@ -276,7 +277,33 @@ func (hooks *registrations) bind(runtime *moejs.Runtime, realm *moejs.Realm, met
 		if err := runtime.Unmarshal(args[0], &server); err != nil {
 			return moejs.Undefined(), fmt.Errorf("defineLanguageServer: %w", err)
 		}
-		return moejs.Undefined(), hooks.server(&server)
+		if err := hooks.server(&server); err != nil {
+			return moejs.Undefined(), err
+		}
+		// 入口结束后注册函数会释放，配置方法只保留本次注册和投递函数。
+		configure := hooks.configure
+		return runtime.FromGo(map[string]any{
+			"setConfig": runtime.Function("setConfig", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+				var settings map[string]any
+
+				if err := runtime.Unmarshal(moejs.Arg(args, 0), &settings); err != nil {
+					return moejs.Undefined(), fmt.Errorf("setConfig: %w", err)
+				}
+				if settings == nil {
+					return moejs.Undefined(), errors.New("setConfig requires a configuration object")
+				}
+				if configure != nil {
+					configure(&server, settings)
+				}
+				return moejs.Undefined(), nil
+			}),
+			"resetConfig": runtime.Function("resetConfig", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+				if configure != nil {
+					configure(&server, nil)
+				}
+				return moejs.Undefined(), nil
+			}),
+		})
 	})
 
 	if err := meta.SetProp(realm, realm.KeyFromGoString("registerLocale"), registerLocale); err != nil {

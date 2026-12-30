@@ -22,17 +22,26 @@ defineLanguage({
   files: ['*.ts'],
 });
 
-const server: LanguageServerOptions = {
+const options: LanguageServerOptions = {
   languages: ['typescript'],
   rootMarkers: [['tsconfig.json', 'jsconfig.json'], 'package.json'],
 };
-defineLanguageServer(server);
+const server = defineLanguageServer(options);
+server.setConfig({ typescript: { preferences: { includePackageJsonAutoImports: 'on' } } });
+server.setConfig({});
+server.resetConfig();
+// @ts-expect-error Only resetConfig removes an override.
+server.setConfig(undefined);
+// @ts-expect-error Server configuration must be an object.
+server.setConfig([]);
+// @ts-expect-error Reset takes no arguments.
+server.resetConfig({});
 
 // @ts-expect-error Server options come from the extension's root settings.
-server.section = 'other';
+options.section = 'other';
 
 // @ts-expect-error Marker groups contain file or directory names.
-server.rootMarkers = [['package.json', 1]];
+options.rootMarkers = [['package.json', 1]];
 
 const app = useApp();
 app.settings().editor.lineNumbers satisfies 'on' | 'relative' | 'off';

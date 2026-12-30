@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/language"
 	"github.com/textend-dev/editor/internal/marketplace"
 	"github.com/textend-dev/editor/locales"
 )
@@ -69,6 +70,9 @@ func (app *App) initExtensions(dataDir string) {
 		listings:      make(map[string]marketplace.Listing),
 		// WhenReady 异步投递结果，退出时主线程可以等待后台任务结束。
 		dispatch: mygo.App.WhenReady,
+	}
+	loader.OnServerConfig = func(server *language.Server, config map[string]any) {
+		app.extensions.dispatch(func() { app.session.services.SetConfig(server, config) })
 	}
 
 	for _, status := range statuses {

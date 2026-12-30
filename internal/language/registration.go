@@ -9,6 +9,7 @@ import (
 type Server struct {
 	Languages   []string   `json:"languages"`
 	RootMarkers [][]string `json:"rootMarkers"`
+	override    map[string]any
 }
 
 // Root 逐组查找项目标记，同组优先选择离文档最近的目录。空结果表示没有项目根目录。

@@ -310,6 +310,52 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
+// TestServerConfig 区分空对象与撤销覆盖，核对配置查询和实际通知使用相同的值。
+func TestServerConfig(t *testing.T) {
+	fixture := newServerFixture(t)
+	provider := fixture.provider("ready")
+	config := provider.Config()
+	config.Settings = map[string]any{"mode": "original"}
+	provider.Config = func() Config { return config }
+	fixture.services.SetConfig(provider.Server, map[string]any{"mode": "temporary"})
+	state := &editor.State{Buffer: editor.NewBuffer("")}
+	path := filepath.Join(t.TempDir(), "draft")
+	doc := fixture.bind(path, state, provider)
+	connection := doc.Connections()[0]
+	proc := connection.process
+	fixture.await(func() bool { return !connection.Restarting() })
+	check := func(want any) {
+		t.Helper()
+		items, err := configuration([]byte(`{"items":[{"section":"mode"}]}`), proc.settings.Load().Settings)
+
+		if err != nil || !reflect.DeepEqual(items, []any{want}) || connection.process != proc {
+			t.Fatalf("配置查询结果 %v，期望 %v，错误 %v，进程已更换 %v", items, want, err, connection.process != proc)
+		}
+	}
+	config.Settings = map[string]any{"mode": "saved"}
+	fixture.services.Bind(doc, state, path, Mode{ID: "demo"}, provider)
+	fixture.services.SetConfig(&Server{}, map[string]any{"mode": "unrelated"})
+	check("temporary")
+	fixture.services.SetConfig(provider.Server, map[string]any{})
+	check(nil)
+	fixture.services.SetConfig(provider.Server, nil)
+	check("saved")
+	doc.Close()
+	fixture.services.Wait()
+	var notifications []string
+
+	for _, entry := range fixture.log() {
+		if entry.Method == "workspace/didChangeConfiguration" {
+			notifications = append(notifications, string(entry.Params))
+		}
+	}
+	want := []string{`{"settings":{"mode":"temporary"}}`, `{"settings":{}}`, `{"settings":{"mode":"saved"}}`}
+
+	if !slices.Equal(notifications, want) {
+		t.Fatalf("配置通知 %v，期望 %v", notifications, want)
+	}
+}
+
 // TestInitializationOptions 只在握手时发送初始化参数，内容改变后重新握手。
 func TestInitializationOptions(t *testing.T) {
 	fixture := newServerFixture(t)

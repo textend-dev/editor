@@ -83,7 +83,8 @@ func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 			pending.languages = append(pending.languages, language.Mode{ID: id, Files: files, Language: grammar})
 			return nil
 		},
-		server: pending.registerServer,
+		server:    pending.registerServer,
+		configure: loader.OnServerConfig,
 	}
 }
 
