@@ -63,6 +63,7 @@ func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 // attachPicker 紧贴状态项上方打开选择器，最右侧的语言菜单向左展开。
 func (app *App) attachPicker(anchor ui.Element, label func() string, width int, build func(ui.Element)) {
 	kind := app.window.overlay.Peek()
+
 	// 缩窄后状态项可能已换到下一行，浮层不能继续留在屏幕上。
 	ui.Watch(anchor.InView(ui.InViewOptions{}).Get, func(isVisible, wasVisible bool) {
 		if wasVisible && !isVisible && app.window.overlay.Peek() == kind {
@@ -74,12 +75,32 @@ func (app *App) attachPicker(anchor ui.Element, label func() string, width int, 
 	if kind == overlayLanguage {
 		align = style.End
 	}
+	// MyGo 会把放不下的浮层移到侧栏上方，只有贴边时才共用分隔线。
+	size := ui.Current().Size()
+	border := func() style.Attr {
+		if kind != overlayServers && kind != overlayLanguage {
+			return style.BorderWidth(1)
+		}
+		space := size.Get().Width - app.window.sidebar.slotWidth() - float32(width)
+		isRight := app.isSidebarRight()
+
+		switch {
+		case space < 0:
+			return style.BorderWidth(1)
+		case !isRight && (kind == overlayServers || space == 0):
+			return style.BorderWidth(1, 1, 1, 0)
+		case isRight && (kind == overlayLanguage || space == 0):
+			return style.BorderWidth(1, 0, 1, 1)
+		default:
+			return style.BorderWidth(1)
+		}
+	}
 	ui.AttachTo(anchor, ui.Placement{Side: ui.SideTop, Align: align, EdgeMargin: -1}, func(panel ui.Element) {
 		panel.KeepFocus().Role(ui.RoleDialog).Label(label).
 			OnFocusLeave(app.closeOverlay).
 			OnPressOutside(app.closeOverlay).
 			OverlayShortcut(0, ui.KeyEscape, app.closeOverlay).
-			Style(style.Width(width), style.Padding(0), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+			Style(style.Width(width), style.Padding(0), style.Background(style.Palette.Surface), style.Dynamic(border), style.BorderColor(style.Palette.Border))
 		build(panel)
 	})
 }
