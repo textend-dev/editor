@@ -10,6 +10,20 @@
         "typescript": "^7.0.2",
       },
     },
+    "extensions/go": {
+      "name": "@textend/extension-go",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.3.0",
+      },
+      "peerDependencies": {
+        "@textend/extension-language-go": "^0.1.0",
+        "typescript": "^7.0.2",
+      },
+      "optionalPeers": [
+        "@textend/extension-language-go",
+      ],
+    },
     "extensions/json": {
       "name": "@textend/extension-json",
       "version": "0.2.0",
@@ -99,6 +113,8 @@
   },
   "packages": {
     "@textend/core": ["@textend/core@workspace:packages/core"],
+
+    "@textend/extension-go": ["@textend/extension-go@workspace:extensions/go"],
 
     "@textend/extension-json": ["@textend/extension-json@workspace:extensions/json"],
 

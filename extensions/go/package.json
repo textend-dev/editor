@@ -1,0 +1,30 @@
+{
+  "name": "@textend/extension-go",
+  "version": "0.1.0",
+  "description": "Code completion, diagnostics and navigation for Go.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "lsp", "go", "golang", "gopls"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/go"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "schema.json", "i18n"],
+  "textend": {
+    "id": "go",
+    "name": "Go"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.3.0"
+  },
+  "peerDependencies": {
+    "@textend/extension-language-go": "^0.1.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@textend/extension-language-go": { "optional": true }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "languageServerEnabled": "Enable Language Server",
+  "languageServerEnabledDescription": "Start a language server for Go. Install gopls to use the default command.",
+  "languageServerCommand": "Command",
+  "languageServerArguments": "Arguments",
+  "languageServerArgumentsDescription": "Enter each argument separately, in order.",
+  "languageServerTrace": "Trace",
+  "diagnostics": "Diagnostics",
+  "diagnosticsDelay": "Delay",
+  "diagnosticsDelayDescription": "How long to wait after an edit before showing diagnostics."
+}
