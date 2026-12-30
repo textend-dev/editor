@@ -85,6 +85,10 @@ type Document struct {
 	DiskChangePending bool
 	// HasPendingAccessWarning 表示尚未告知用户文件缺失或权限不足。
 	HasPendingAccessWarning bool
+
+	// 只记录上次与磁盘不符的正文和基线版本。新缓冲区的版本可以为零，首次 Load 后 ReloadVersion 从 1 开始。
+	checkedVersion  uint64
+	checkedBaseline uint64
 }
 
 // SetLanguage 只更新当前缓冲区的语言和编辑选项。关闭折叠标记之前先展开正文。
@@ -157,15 +161,25 @@ func (doc *Document) IsDirty() bool {
 	}
 	buffer := doc.Editor.Buffer
 
-	if doc.IsMarkedDirty {
-		if doc.Path != "" && doc.Stamp.MatchesText(buffer.Snapshot()) {
-			buffer.MarkSaved()
-			doc.IsMarkedDirty = false
-			return false
-		}
+	if !doc.IsMarkedDirty {
+		return buffer.Modified()
+	}
+	if doc.Path == "" {
 		return true
 	}
-	return buffer.Modified()
+	snapshot := buffer.Snapshot()
+
+	if doc.checkedBaseline != 0 && doc.checkedBaseline == doc.ReloadVersion && doc.checkedVersion == snapshot.Version() {
+		return true
+	}
+	if !doc.Stamp.MatchesText(snapshot) {
+		doc.checkedVersion = snapshot.Version()
+		doc.checkedBaseline = doc.ReloadVersion
+		return true
+	}
+	buffer.MarkSaved()
+	doc.IsMarkedDirty = false
+	return false
 }
 
 // IsBlankUntitled 判断文档是否无路径且正文为空。输入后删空仍可复用，保留撤销历史。
