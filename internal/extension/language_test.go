@@ -3,9 +3,13 @@ package extension
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/textend-dev/editor/internal/language"
 )
 
 const (
@@ -248,4 +252,70 @@ func TestLanguageOwnership(t *testing.T) {
 	if len(remaining) != 1 || remaining[0] != before || len(remaining[0].Languages()) != 1 {
 		t.Fatal("卸载后未保留另一扩展的同名模式")
 	}
+}
+
+// TestJSONSchemaStore 用同一个文件名验证用户和目录中的重复关联都交给服务器处理。
+func TestJSONSchemaStore(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	type update struct {
+		server   *language.Server
+		settings map[string]any
+	}
+	updates := make(chan update, 8)
+	loader.OnServerConfig = func(server *language.Server, settings map[string]any) {
+		updates <- update{server, settings}
+	}
+	settings := func(urls ...string) map[string]any {
+		var schemas []any
+
+		for _, url := range urls {
+			schemas = append(schemas, map[string]any{"fileMatch": []any{"manifest.json"}, "url": url})
+		}
+		return map[string]any{"json": map[string]any{"schemas": schemas}, "http": map[string]any{"proxyStrictSSL": true}}
+	}
+	const name = "@textend/extension-json"
+	save := func(value map[string]any) {
+		loader.SetExtensionSettings(name, map[string]any{"enabled": true, "settings": value})
+	}
+	save(settings("a"))
+	addSource(t, loader, "../../extensions/json", Development)
+	status := checkStatus(t, loader, name, Development, true, false)
+
+	if related := status.Selected().Related(); !slices.Equal(related, []string{"@textend/extension-language-json"}) {
+		t.Fatalf("JSON 的配套扩展应只有语言模式，实际为 %v", related)
+	}
+	check := func(want map[string]any) {
+		t.Helper()
+
+		select {
+		case got := <-updates:
+			if got.server != status.Server() || !reflect.DeepEqual(got.settings, want) {
+				t.Fatalf("服务器 %p 收到 %v，期望 %p 收到 %v", got.server, got.settings, status.Server(), want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("未收到 JSON 扩展的配置变更")
+		}
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "package.json", `{"name":"@textend/extension-schemastore","textend":{"id":"schemastore","name":"SchemaStore"}}`)
+	writeFile(t, dir, "index.ts", `export const schemas = ["a", "b"].map(url => ({fileMatch: ["manifest.json"], url}));`)
+	store := addSource(t, loader, dir, Development)
+	check(settings("a", "a", "b"))
+	save(settings("c"))
+	check(settings("c", "a", "b"))
+	writeFile(t, dir, "index.ts", `export const schemas = [{fileMatch: ["manifest.json"], url: "d"}];`)
+
+	if err := loader.Reload(t.Context(), store); err != nil {
+		t.Fatal(err)
+	}
+	check(settings("c", "d"))
+	save(map[string]any{"json": map[string]any{"schemas": nil}})
+	check(nil)
+	save(settings("e"))
+	check(settings("e", "d"))
+
+	if err := loader.Disable(store); err != nil {
+		t.Fatal(err)
+	}
+	check(nil)
 }

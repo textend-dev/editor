@@ -1,6 +1,6 @@
 {
   "name": "@textend/extension-json",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Code completion, diagnostics and formatting for JSON and JSONC.",
   "license": "MIT",
   "author": "Yuki <admin@yuki.sh>",
@@ -18,7 +18,8 @@
     "name": "JSON"
   },
   "devDependencies": {
-    "@textend/core": "^0.3.0"
+    "@textend/core": "^0.3.0",
+    "@textend/extension-schemastore": "^0.1.0"
   },
   "peerDependencies": {
     "@textend/extension-language-json": "^0.1.0",

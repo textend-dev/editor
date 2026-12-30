@@ -12,9 +12,10 @@
     },
     "extensions/json": {
       "name": "@textend/extension-json",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@textend/core": "^0.3.0",
+        "@textend/extension-schemastore": "^0.1.0",
       },
       "peerDependencies": {
         "@textend/extension-language-json": "^0.1.0",
