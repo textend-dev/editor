@@ -46,13 +46,13 @@ func TestSettingsPage(t *testing.T) {
 	tester.Type("Men")
 	tester.Type("lo")
 
-	if draft.Editor.Font.Family != "Menlo" || !tester.HasExactText("Restore Defaults") || !tester.Focused("Font Family") {
-		t.Fatalf("输入字体时控件失焦或配置未生效：%q，%v", draft.Editor.Font.Family, tester.Texts())
+	if draft.Editor.Font.Family != "" || !tester.Focused("Font Family") {
+		t.Fatalf("输入字体时控件失焦或配置提前生效：%q", draft.Editor.Font.Family)
 	}
 	clickSetting(t, tester, "Stop Scrolling at File End")
 
-	if !draft.Editor.NoScrollPastEnd {
-		t.Fatal("复选框未生效")
+	if !draft.Editor.NoScrollPastEnd || draft.Editor.Font.Family != "Menlo" || !tester.HasExactText("Restore Defaults") {
+		t.Fatal("字体框失焦或点击复选框后未生效")
 	}
 	dialogs.confirmResult.Button = 1
 	clickSetting(t, tester, "Restore Defaults")
@@ -647,6 +647,11 @@ func TestArraySettingsDraft(t *testing.T) {
 				clickSetting(t, tester, test.label+" item 2")
 				tester.Key(ui.Cmd, ui.KeyA)
 				tester.Type("c")
+
+				if doc.Editor.Buffer.String() != test.draft {
+					t.Fatal("回车前不应改写打开的 JSON 草稿")
+				}
+				tester.Key(0, ui.KeyEnter)
 				saved, err := os.ReadFile(config.path)
 				want := strings.Replace(test.draft, `"b"`, `"c"`, 1)
 
@@ -716,6 +721,7 @@ func TestArraySettingsSplit(t *testing.T) {
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type("fi")
 	tester.Type("nal")
+	tester.Key(0, ui.KeyEnter)
 
 	if config.value([]string{"tools"}).([]any)[0].(map[string]any)["name"] != "a" {
 		t.Fatal("排队写盘期间提前使用了草稿")
@@ -746,7 +752,11 @@ func TestSettingsPendingEdit(t *testing.T) {
 	tester.Key(ui.Cmd, ui.KeyComma)
 	clickSetting(t, tester, "Font Family")
 	tester.Type("Men")
-	tester.Type("lo")
+	tester.Key(0, ui.KeyEnter)
+	clickSetting(t, tester, "Font Family")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("Menlo")
+	tester.Key(0, ui.KeyEnter)
 
 	if app.settings.Current().Editor.FontFamily != "" {
 		t.Fatal("设置页同步阻塞了写盘队列")

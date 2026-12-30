@@ -39,7 +39,7 @@ func (config *extensionSettings) snapshot() map[string]any {
 	return config.values.Peek()
 }
 
-// serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
+// serverConfig 参数浮层内的修改尚未应用时，新文档和已有连接使用相同的参数。
 func (config *extensionSettings) serverConfig() language.Config {
 	if config == nil {
 		return language.Config{}

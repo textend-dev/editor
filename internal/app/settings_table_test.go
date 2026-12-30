@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 	"time"
@@ -58,12 +59,21 @@ func TestSettingsTableEditing(t *testing.T) {
 	if original[0].(map[string]any)["timeout"] != 30 {
 		t.Fatal("编辑单元格改动了原行")
 	}
+	want := maps.Clone(moved)
+	want["name"] = "Rebuild"
+	clickSetting(t, tester, "Name item 2")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("Rebuild")
+
+	if items.Peek()[1].(map[string]any)["name"] != "Build" {
+		t.Fatal("拖动前已保存文本草稿")
+	}
 	source, _ := tester.Find("Move item 2")
 	target, _ := tester.Find("Move item 3")
 	tester.Drag(source.Center(), target.Center())
 	tester.Frame()
 
-	if !reflect.DeepEqual(items.Peek()[2], moved) {
+	if !reflect.DeepEqual(items.Peek()[2], want) || items.Peek()[1].(map[string]any)["name"] != "Run" {
 		t.Fatalf("手柄拖动没有移动整行：%v", items.Peek())
 	}
 	clickSetting(t, tester, "Enabled item 3")
@@ -80,12 +90,17 @@ func TestSettingsTableEditing(t *testing.T) {
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type("--no-cache")
-	tester.Key(0, ui.KeyEscape)
-	tester.Frame()
+
+	if !reflect.DeepEqual(items.Peek()[2].(map[string]any)["arguments"], []any{"--cache"}) {
+		t.Fatal("嵌套数组在输入时提前保存")
+	}
+	tester.Key(0, ui.KeyEnter)
 
 	if !reflect.DeepEqual(items.Peek()[2].(map[string]any)["arguments"], []any{"--no-cache"}) {
 		t.Fatal("数组单元格未更新")
 	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	clickSetting(t, tester, "When item 3")
 	clickSetting(t, tester, "Open")
 

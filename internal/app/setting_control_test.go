@@ -9,7 +9,7 @@ import (
 	"github.com/textend-dev/editor/internal/settings"
 )
 
-// TestSettingControlText 验证逐次输入和外部修改走单向同步，长文本不挤动前后缀。
+// TestSettingControlText 验证文本仅在回车或失焦时提交，长文本不挤动前后缀。
 func TestSettingControlText(t *testing.T) {
 	field := settings.Field{Type: settings.String, Title: "Font Family", Prefix: "A", Suffix: "B"}
 	family := ui.NewSignal("")
@@ -40,21 +40,36 @@ func TestSettingControlText(t *testing.T) {
 	tester.Type("n")
 	tester.Type("x")
 
-	if family.Peek() != "Menxlo" || !tester.Focused(field.Title) || writes != 3 {
-		t.Fatalf("输入时失去光标位置或提交次数错误：%q，%d", family.Peek(), writes)
+	if draft, _ := tester.AccessNamed(field.Title); draft.Value != "Menxlo" || !draft.Focused || writes != 0 {
+		t.Fatalf("输入时丢失光标位置或提前提交：%+v，%d", draft, writes)
 	}
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type(strings.Repeat("W", 100))
+	tester.Key(0, ui.KeyEnter)
 
-	if next, _ := tester.AccessNamed(field.Title); next.Bounds != initial.Bounds || next.Value != family.Peek() {
+	if family.Peek() != "Menxlo" || writes != 1 {
+		t.Fatalf("回车后应只提交一次：%q，%d", family.Peek(), writes)
+	}
+	clickSetting(t, tester, field.Title)
+	tester.Key(ui.Cmd, ui.KeyA)
+	long := strings.Repeat("W", 100)
+	tester.Type(long)
+
+	if next, _ := tester.AccessNamed(field.Title); next.Bounds != initial.Bounds || next.Value != long {
 		t.Fatalf("长文本改变了输入框位置或宽度：%+v", next)
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, ui.KeyEnter)
+
+	if next, _ := tester.AccessNamed(field.Title); next.Value != "Menxlo" || writes != 1 {
+		t.Fatalf("取消后提交原值不应写入：%+v，%d", next, writes)
 	}
 	family.Set("Menlo")
 	tester.Frame()
+	clickSetting(t, tester, field.Title)
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type("Rejected")
+	tester.SetFocused(false)
 
-	if restored, _ := tester.AccessNamed(field.Title); restored.Value != "Menlo" || writes != 5 {
+	if restored, _ := tester.AccessNamed(field.Title); restored.Value != "Menlo" || writes != 2 {
 		t.Fatalf("外部更新触发了保存或写入失败后没有恢复：%+v，%d", restored, writes)
 	}
 }

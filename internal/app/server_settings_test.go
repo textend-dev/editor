@@ -98,9 +98,11 @@ func TestJSONServerSettings(t *testing.T) {
 	clickSetting(t, tester, "File Match item 1")
 	clickSetting(t, tester, "Add item")
 	tester.Type("*.config.json")
+	tester.Key(0, ui.KeyEnter)
 	tester.Key(0, ui.KeyEscape)
 	clickSetting(t, tester, "URL item 1")
 	tester.Type("file:///schema.json")
+	tester.Key(0, ui.KeyEnter)
 	want := map[string]any{"json": map[string]any{
 		"validate": map[string]any{"enable": true},
 		"schemas":  []any{map[string]any{"fileMatch": []any{"*.config.json"}, "url": "file:///schema.json"}},
@@ -169,7 +171,7 @@ func TestServerSettingsSchemaChange(t *testing.T) {
 	}
 }
 
-// TestServerSettings 命令与参数逐次写盘，在操作结束时才应用。其他设置即时生效。
+// TestServerSettings 命令只保存最终值，参数在浮层关闭时一起应用。
 func TestServerSettings(t *testing.T) {
 	var changes []language.Config
 	app, config := serverSettingsFixture(t, &changes)
@@ -178,11 +180,16 @@ func TestServerSettings(t *testing.T) {
 	tester.Key(ui.Cmd, ui.KeyComma)
 	clickSetting(t, tester, "Extensions")
 	clickSetting(t, tester, "Command")
+	original, err := os.ReadFile(config.path)
+
+	if err != nil {
+		t.Fatal(err)
+	}
 	tester.Type("go")
 	saved, err := os.ReadFile(config.path)
 
-	if err != nil || !strings.Contains(string(saved), `"go"`) || len(changes) != 0 || config.serverConfig().Command != "" {
-		t.Fatalf("命令输入应已保存但暂未生效：%v，%s，%+v", err, saved, changes)
+	if err != nil || string(saved) != string(original) || len(changes) != 0 || config.serverConfig().Command != "" {
+		t.Fatalf("命令草稿不应写盘或启动服务器：%v，%s，%+v", err, saved, changes)
 	}
 	tester.Type("pls")
 	tester.Key(0, ui.KeyEnter)
@@ -190,7 +197,9 @@ func TestServerSettings(t *testing.T) {
 	if len(changes) != 1 || changes[0].Command != "gopls" || changes[0].Trace != "off" || changes[0].DiagnosticDelay != 500*time.Millisecond {
 		t.Fatalf("提交命令未使用最终值或缺少默认值：%+v", changes)
 	}
-	tester.Type("2")
+	clickSetting(t, tester, "Command")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("gopls2")
 	clickSetting(t, tester, "--stdio")
 
 	if len(changes) != 2 || changes[1].Command != "gopls2" {
@@ -198,6 +207,7 @@ func TestServerSettings(t *testing.T) {
 	}
 	clickSetting(t, tester, "Add item")
 	tester.Type("a b")
+	tester.Key(0, ui.KeyEnter)
 
 	if len(changes) != 2 || !slices.Equal(config.serverConfig().Arguments, []string{"--stdio"}) {
 		t.Fatalf("参数浮层关闭前改变了服务器：%+v", changes)
@@ -235,7 +245,7 @@ func TestServerSettings(t *testing.T) {
 	}
 }
 
-// TestServerSettingsQueue 手动保存 JSON 立即生效，控件的多次后台保存只提交最后一份命令。
+// TestServerSettingsQueue 手动保存 JSON 和修改命令都在保存成功后生效。
 func TestServerSettingsQueue(t *testing.T) {
 	var changes []language.Config
 	app, config := serverSettingsFixture(t, &changes)
@@ -267,6 +277,10 @@ func TestServerSettingsQueue(t *testing.T) {
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type("go")
 	tester.Type("pls")
+
+	if app.session.files.hasWork() || !strings.Contains(doc.Editor.Buffer.String(), `"command":"first"`) {
+		t.Fatal("回车前不应提交保存或改写已打开的配置文件")
+	}
 	tester.Key(0, ui.KeyEnter)
 
 	if len(changes) != 1 || config.serverConfig().Command != "first" {

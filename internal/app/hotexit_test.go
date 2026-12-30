@@ -807,6 +807,30 @@ func TestSessionRestoresLockedContents(t *testing.T) {
 	}
 }
 
+// TestWindowCloseCommitsSetting 关窗和退出都要先提交焦点字段，等已打开的配置文件保存完毕。
+func TestWindowCloseCommitsSetting(t *testing.T) {
+	for _, action := range []string{"close", "quit"} {
+		t.Run(action, func(t *testing.T) {
+			app, _ := newTestApp(t)
+			if err := app.openSettingsFile(); err != nil {
+				t.Fatal(err)
+			}
+			doc := app.session.activeDoc()
+			app.session.files.dispatch = func(func()) {}
+			tester := ui.NewTester(app.View, 900, 720)
+			t.Cleanup(tester.Close)
+			tester.Key(ui.Cmd, ui.KeyComma)
+			clickSetting(t, tester, "Font Family")
+			tester.Type("Menlo")
+			app.onWindowClose(new(mygo.CloseEvent), action == "quit")
+
+			if app.settings.Current().Editor.FontFamily != "Menlo" || doc.IsDirty() || app.session.files.hasWork() {
+				t.Fatal("关闭窗口前没有保存输入框中的字体设置")
+			}
+		})
+	}
+}
+
 // TestWindowCloseCancelsThemePreview 验证成功关窗后复用 Esc 的清理，取消关窗时保留预览。
 func TestWindowCloseCancelsThemePreview(t *testing.T) {
 	for _, hotExit := range []string{"onExit", "onExitAndWindowClose"} {

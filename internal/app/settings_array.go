@@ -59,7 +59,7 @@ func newArrayActions(items func() []any, commit func(any), focus *ui.Signal[int]
 			}
 			column := max(0, focus.Peek()-1) % columns
 			focus.Set(to*columns + column + 1)
-			// 数字框失焦时才提交，移动前先让修改落到原行。
+			// 移动前先让失焦的输入框把修改提交到原行。
 			ui.Flush()
 
 			// MyGo 使用插入位置，向下拖动时插到目标行后。
@@ -149,8 +149,8 @@ func arrayControl(field settingField, value func() any, commit func(any), attrs 
 		ui.Icon(iconMore).Style(style.Size(tabIconSize, tabIconSize), style.NoShrink(true))
 	})
 
-	if field.Items.Type == settings.Integer || field.Items.Type == settings.Number {
-		// 点击浮层外时 MyGo 会先卸载输入框，提前移交焦点才能提交正在编辑的数字。
+	if field.Items.Type != settings.Boolean && len(field.Items.Choices) == 0 {
+		// 点击浮层外时 MyGo 会先卸载输入框，提前移交焦点才能提交草稿。
 		ui.Watch(isOpen.Get, func(open, wasOpen bool) {
 			if wasOpen && !open {
 				anchor.Focus(ui.FocusOptions{PreventScroll: true})

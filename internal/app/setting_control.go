@@ -85,19 +85,10 @@ func settingControl(field settingField, placeholder func() string, value func() 
 	})
 	box.Style(style.When(input.Focused, style.Hover())).Style(attrs...)
 
-	if field.Type == settings.String {
-		if placeholder != nil {
-			input.Placeholder(placeholder)
-		}
-		input.OnChange(func() { save(text.Peek()) })
-
-		if field.finish != nil {
-			input.OnSubmit(field.finish).OnFocusLeave(field.finish)
-			ui.OnCleanup(field.finish)
-		}
-	} else {
-		bindSettingNumber(field.Field, box, input, text, value, save)
+	if field.Type == settings.String && placeholder != nil {
+		input.Placeholder(placeholder)
 	}
+	bindSettingInput(field.Field, box, input, text, value, save)
 	return input.Element
 }
 
@@ -186,25 +177,32 @@ func settingSelect(field settingField, selected *ui.Signal[string], save func(an
 	return trigger
 }
 
-// bindSettingNumber 允许输入中间态，回车或失焦才提交，取消或校验失败则恢复原值。
-func bindSettingNumber(field settings.Field, box ui.Element, input *ui.TextInputElement, text *ui.Signal[string], value func() any, save func(any)) {
-	isInvalid := ui.NewMemo(func() bool {
-		_, ok := field.ParseNumber(text.Get())
-		return !ok
-	})
-	box.Invalid(isInvalid).Style(style.Dynamic(func() style.Attr {
-		colors := ui.Current().Theme()
-		return style.Invalid(style.Background(colors.Background.Mix(colors.Danger, 0.19)))
-	}))
+// bindSettingInput 让回车和失焦共用一次提交。没有草稿时，Esc 留给浮层处理。
+func bindSettingInput(field settings.Field, box ui.Element, input *ui.TextInputElement, text *ui.Signal[string], value func() any, save func(any)) {
+	if field.Type != settings.String {
+		isInvalid := ui.NewMemo(func() bool {
+			_, ok := field.ParseNumber(text.Get())
+			return !ok
+		})
+		box.Invalid(isInvalid).Style(style.Dynamic(func() style.Attr {
+			colors := ui.Current().Theme()
+			return style.Invalid(style.Background(colors.Background.Mix(colors.Danger, 0.19)))
+		}))
+		input.Invalid(isInvalid).Style(style.TextAlign(style.End))
+	}
 	input.OnTextKey(func(key ui.TextKey) bool {
-		if key.Key != ui.KeyEscape {
+		if key.Key != ui.KeyEscape || text.Peek() == fmt.Sprint(value()) {
 			return false
 		}
 		text.Set(fmt.Sprint(value()))
 		return true
-	}).OnSubmit(func() { box.Focus() }).Invalid(isInvalid).Style(style.TextAlign(style.End))
+	}).OnSubmit(func() { box.Focus() })
 	input.OnFocusLeave(func() {
-		if next, ok := field.ParseNumber(text.Peek()); ok && next != value() {
+		next, ok := any(text.Peek()), true
+		if field.Type != settings.String {
+			next, ok = field.ParseNumber(text.Peek())
+		}
+		if ok && next != value() {
 			save(next)
 		} else {
 			text.Set(fmt.Sprint(value()))

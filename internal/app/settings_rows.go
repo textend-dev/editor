@@ -176,11 +176,10 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 			return min(240, max(200, float32(math.Round(float64(width())/6)*2)))
 		}), style.When(stack, style.Width(style.Fill))).Children(func() {
 			edit := commit
-			isCommand := field.Key == "command" && field.Type == settings.String && len(field.Choices) == 0
 			isArguments := field.Key == "arguments" && field.Items != nil && field.Items.Type == settings.String
 
-			if group.config != nil && len(row.path) == 1 && (isCommand || isArguments) {
-				edit, field.finish = page.serverInput(group.config, commit)
+			if group.config != nil && len(row.path) == 1 && isArguments {
+				edit, field.finish = page.serverArguments(group.config, commit)
 			}
 			control = settingControl(field, placeholder, value, edit)
 		})

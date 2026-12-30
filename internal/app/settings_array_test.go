@@ -87,6 +87,7 @@ func TestArrayEditing(t *testing.T) {
 	}
 	tester.Frame()
 	tester.Type("one,two")
+	tester.Key(0, ui.KeyEnter)
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
 
@@ -103,6 +104,31 @@ func TestArrayEditing(t *testing.T) {
 
 	if _, ok := tester.Find("Arguments item 3"); !ok || !tester.Focused("Arguments item 1") {
 		t.Fatal("重新打开时没有恢复已修改的列表")
+	}
+}
+
+// TestArrayTextDraft 有草稿时 Esc 只取消输入，点击浮层外部时提交新值。
+func TestArrayTextDraft(t *testing.T) {
+	tester, values := testArrayEditor(t, settings.Field{Type: settings.String}, []any{"--stdio"})
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("--temp")
+
+	if values.Peek()[0] != "--stdio" {
+		t.Fatalf("输入中提前保存：%v", values.Peek())
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+
+	if input, _ := tester.AccessNamed("Arguments item 1"); !input.Focused || input.Value != "--stdio" || values.Peek()[0] != "--stdio" {
+		t.Fatalf("取消草稿后应在原输入框中恢复原值：%+v，%v", input, values.Peek())
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("--verbose")
+	tester.ClickAt(ui.Point{X: 300, Y: 300})
+	tester.Frame()
+
+	if values.Peek()[0] != "--verbose" || !tester.HasExactText("--verbose") {
+		t.Fatalf("关闭浮层时未提交文本：%v", values.Peek())
 	}
 }
 

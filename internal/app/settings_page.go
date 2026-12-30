@@ -114,8 +114,8 @@ func (app *App) newSettingsPage() *settingsPage {
 	return page
 }
 
-// serverInput 输入时照常保存，只有完成一轮编辑才把结果交给服务器。单项恢复直接走 commit。
-func (page *settingsPage) serverInput(config *extensionSettings, commit func(any)) (func(any), func()) {
+// serverArguments 一次可修改多个参数，关闭浮层时才让服务器使用整组参数。
+func (page *settingsPage) serverArguments(config *extensionSettings, commit func(any)) (func(any), func()) {
 	isEditing := false
 	edit := func(next any) {
 		if !isEditing {

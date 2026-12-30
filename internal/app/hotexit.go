@@ -256,9 +256,19 @@ func (app *App) onBeforeQuit(event *mygo.QuitEvent) {
 	}
 }
 
+// flushWindowEdits 关窗时焦点可能还在设置输入框内。先提交该项，再等待写盘并读取退出策略。
+func (app *App) flushWindowEdits() {
+	if current := app.session.layout.current(); current != nil && app.window.activeContent != nil {
+		if _, ok := current.content.(*settingsPage); ok {
+			app.window.activeContent.Focus()
+		}
+	}
+	app.session.files.flush()
+}
+
 // prepareQuit 处理应用退出。Windows/Linux 关窗时在窗口关闭前走同一流程。
 func (app *App) prepareQuit(isSessionEnding bool) bool {
-	app.session.files.flush()
+	app.flushWindowEdits()
 
 	if app.isSessionHandled {
 		return true
@@ -290,8 +300,7 @@ func (app *App) onWindowClose(event *mygo.CloseEvent, isAppQuit bool) {
 	if app.isSessionHandled {
 		return
 	}
-	// 先接纳已提交的设置，再确定本次关窗策略。逐项确认时保存的新设置只影响下一次关窗。
-	app.session.files.flush()
+	app.flushWindowEdits()
 	shouldSave := app.sessionStore != nil && app.hotExit() == "onExitAndWindowClose"
 
 	if !app.prepareSessionClose(shouldSave) {
