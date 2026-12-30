@@ -190,7 +190,7 @@ func TestServerDocumentLifecycle(t *testing.T) {
 		t.Fatal("扩展尚未启动时不应恢复连接")
 	}
 	next.extensions.start()
-	receiveExtension(t, onReady)
+	awaitStartup(t, next.extensions, onReady)
 	deliver()
 
 	if pageServer(t, active, "alpha") == pageServer(t, background, "alpha") || !active.doc.IsDirty() ||

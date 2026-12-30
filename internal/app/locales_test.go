@@ -293,8 +293,10 @@ func installChinesePack(t *testing.T) {
 	if err := packs.load(locales.Catalog, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := packs.refreshAll(loader.Statuses()); err != nil {
-		t.Fatal(err)
+	for _, status := range loader.Statuses() {
+		if err := packs.refresh(status.Selected().PackageName, status.DisplayLanguages()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(packs.close)
 }
@@ -365,7 +367,11 @@ func TestLanguagePackRestart(t *testing.T) {
 			t.Errorf("首屏 %s = %q，期望 %q", key, got, want)
 		}
 	}
-	if err := loader.LoadEnabled(t.Context()); err != nil {
+	ready := make(chan *extension.Activation, 1)
+	if loader.StartEnabled(t.Context(), func(task *extension.Activation) { ready <- task }) != 1 {
+		t.Fatal("未启动中文扩展")
+	}
+	if _, err := (<-ready).Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if err := loader.Disable(packageName); err != nil {
@@ -441,7 +447,7 @@ func TestLanguagePackHandoff(t *testing.T) {
 			}
 			callbacks := extensionCallbacks(host)
 			host.start()
-			receiveExtension(t, callbacks)
+			awaitStartup(t, host, callbacks)
 
 			if got := catalog.Format("zh", "menuSave", nil); got != order.next ||
 				len(host.locales.tags) != 1 || !slices.Equal(host.locales.tags["textend-extension-"+order.next], []string{"zh"}) {
@@ -501,8 +507,10 @@ func TestPartialDisplayLanguages(t *testing.T) {
 	if err := packs.load(catalog, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := packs.refreshAll(loader.Statuses()); err != nil {
-		t.Fatal(err)
+	for _, status := range loader.Statuses() {
+		if err := packs.refresh(status.Selected().PackageName, status.DisplayLanguages()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if !slices.Equal(catalog.Languages(), []string{"en", "zh"}) ||
 		catalog.Format("zh", "menuSave", nil) != "保存" || catalog.Format("zh", "menuFile", nil) != "File" {

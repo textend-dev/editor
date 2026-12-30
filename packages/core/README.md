@@ -41,7 +41,7 @@ Use `defineTheme()` for each theme variant and `defineLanguage()` for each docum
 
 Each extension can register one language server. Call `defineLanguageServer()` once with all supported language IDs in `languages` and optional `rootMarkers`. Textend discovers the server’s capabilities over LSP. Declare server options such as `enabled`, `command` and `arguments` as top-level properties in your extension’s `schema.json`.
 
-You can call the four declaration functions before or after a top-level `await` while the entry is loading. Textend applies each extension’s definitions together once its entry succeeds. If another active extension already owns a display language tag or theme ID, the entire registration fails.
+You can call the four declaration functions before or after a top-level `await` while the entry is loading. Textend starts enabled extensions concurrently and applies each extension’s definitions together once its entry succeeds. If another active extension already owns a display language tag or theme ID, the entire registration fails.
 
 ## Read settings and watch for changes
 

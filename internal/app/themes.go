@@ -24,6 +24,7 @@ func (app *App) restoreTheme() {
 			return
 		}
 		if variant.ID == id {
+			app.restoredThemeID = id
 			app.themes = append(app.themes, variant)
 			app.applyThemeVariant(id)
 			return
@@ -34,9 +35,21 @@ func (app *App) restoreTheme() {
 // refreshThemes 用本次入口的实际注册替换首屏记录。主题不可用时仅回退显示，保留设置。
 func (app *App) refreshThemes(statuses []extension.Status) {
 	next := theme.Builtins()
+	id := app.restoredThemeID
+	isPending := false
 
 	for _, status := range statuses {
 		next = append(next, status.Themes()...)
+
+		if id != "" && status.HasPendingTheme(id) {
+			isPending = true
+		}
+	}
+	// 其他扩展也可以先注册同一 ID。交接后不再恢复旧配色。
+	if isPending && next.ByID(id).ID != id {
+		next = append(next, app.themes.ByID(id))
+	} else {
+		app.restoredThemeID = ""
 	}
 	if slices.Equal(app.themes, next) {
 		return

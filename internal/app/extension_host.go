@@ -92,20 +92,34 @@ func (app *App) initExtensions(dataDir string) {
 	}
 }
 
-// start 完成静态恢复后在后台加载入口，后续管理操作沿用同一队列。
+// start 入口在各自的运行时执行，只将提交放入管理队列。首屏译文等全部入口交接后再撤销。
 func (host *extensionHost) start() {
 	if !slices.ContainsFunc(host.statuses.Peek(), func(status extension.Status) bool { return status.IsEnabled }) {
 		return
 	}
-	host.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
-		return "", loader.LoadEnabled(ctx)
-	}, func(err error) {
-		err = errors.Join(err, host.locales.refreshAll(host.statuses.Peek()))
-
+	remaining := 1
+	finish := func(err error) {
+		remaining--
+		if remaining == 0 {
+			err = errors.Join(err, host.locales.refresh("", nil))
+		}
 		if err != nil {
 			log.Printf("textend: %v", err)
 		}
-	})
+	}
+	host.run("", manageExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
+		remaining += loader.StartEnabled(ctx, func(task *extension.Activation) {
+			host.dispatch(func() {
+				if ctx.Err() != nil {
+					return
+				}
+				host.run("", manageExtension, func(context.Context, *extension.Loader) (string, error) {
+					return task.Commit()
+				}, finish)
+			})
+		})
+		return "", nil
+	}, finish)
 }
 
 // stop 先取消执行中的入口和在途任务，再等待加载器交回所有权并终止事件循环。
@@ -439,7 +453,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 			}
 		}
 
-		if !isInterrupted || hasPackageChange {
+		if packageName != "" && (!isInterrupted || hasPackageChange) {
 			if isRefreshNeeded {
 				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
 			}
@@ -472,7 +486,7 @@ func (host *extensionHost) publish(packageName string, before, statuses []extens
 	host.refreshThemes(statuses)
 	host.statuses.Set(statuses)
 	affectsLanguages := func(status extension.Status) bool {
-		return (len(status.Languages()) > 0 || status.Server() != nil) && (packageName == "" || status.Selected().PackageName == packageName)
+		return status.Selected().PackageName == packageName && (len(status.Languages()) > 0 || status.Server() != nil)
 	}
 
 	if slices.ContainsFunc(before, affectsLanguages) || slices.ContainsFunc(statuses, affectsLanguages) {

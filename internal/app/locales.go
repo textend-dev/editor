@@ -79,7 +79,8 @@ func (packs *localePacks) load(catalog *i18n.Catalog, statuses []extension.Statu
 			return err
 		}
 		if files != nil {
-			return packs.refresh(status.Selected().PackageName, files)
+			// 首屏译文暂不归属任何运行实例，允许其他包接管同一语言。
+			return packs.refresh("", files)
 		}
 	}
 	return nil
@@ -91,32 +92,6 @@ func (packs *localePacks) close() {
 		packs.catalog.Remove(tags...)
 	}
 	clear(packs.tags)
-}
-
-// refreshAll 启动时按本次注册更新语言归属，最后才撤销无人提供的首屏译文。
-func (packs *localePacks) refreshAll(statuses []extension.Status) error {
-	var remaining []string
-
-	for _, tags := range packs.tags {
-		remaining = append(remaining, tags...)
-	}
-	clear(packs.tags)
-	var err error
-
-	for _, status := range statuses {
-		files := status.DisplayLanguages()
-
-		if files == nil {
-			continue
-		}
-		var setErr error
-		remaining, setErr = packs.replace(status.Selected().PackageName, files, remaining)
-
-		if setErr != nil {
-			err = errors.Join(err, setErr)
-		}
-	}
-	return errors.Join(err, packs.remove(remaining))
 }
 
 // refresh 单包操作只能替换或撤销该扩展自己的译文。
@@ -142,13 +117,16 @@ func (packs *localePacks) replace(packageName string, languages fs.FS, previous 
 	for index, filename := range tags {
 		tag := strings.TrimSuffix(filename, ".json")
 
-		if slices.Contains(installed, tag) && !slices.Contains(previous, tag) {
+		if slices.Contains(installed, tag) && !slices.Contains(previous, tag) && !slices.Contains(packs.tags[""], tag) {
 			return previous, fmt.Errorf("display language %q is already installed", tag)
 		}
 		tags[index] = tag
 	}
 	if err := packs.catalog.Set(localeFiles{languages, packs.catalog}); err != nil {
 		return previous, err
+	}
+	if initial := packs.tags[""]; len(initial) != 0 && slices.Contains(tags, initial[0]) {
+		delete(packs.tags, "")
 	}
 	packs.tags[packageName] = tags
 	return slices.DeleteFunc(previous, func(tag string) bool {

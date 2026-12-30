@@ -66,16 +66,11 @@ func readDisplayFile(root *os.Root, tag, name string) (*fstest.MapFile, error) {
 }
 
 // registerLocale 只在当前入口加载期间收集注册，整个入口成功前不改动正在使用的译文。
-func (loader *Loader) registerLocale(root *os.Root, pending *resources, tag, name string) error {
+func (pending *resources) registerLocale(root *os.Root, tag, name string) error {
 	if pending.localePaths[tag] != "" {
 		return fmt.Errorf("display language %q is already registered", tag)
 	}
 
-	for packageName, other := range loader.entries {
-		if other.state != nil && other.resources != nil && other.resources.localePaths[tag] != "" {
-			return fmt.Errorf("display language %q is already registered by %q", tag, packageName)
-		}
-	}
 	file, err := readDisplayFile(root, tag, name)
 
 	if err != nil {

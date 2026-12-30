@@ -35,15 +35,38 @@ func (snapshot *resources) sameIndex(next *resources) bool {
 	return maps.Equal(snapshot.localePaths, next.localePaths) && slices.Equal(snapshot.definitions, next.definitions)
 }
 
+// checkResources 只与已提交的实例比较。首屏恢复的历史记录不占用语言或主题。
+func (loader *Loader) checkResources(pending *resources) error {
+	if len(pending.localePaths) == 0 && len(pending.definitions) == 0 {
+		return nil
+	}
+	for name, other := range loader.entries {
+		if other.state == nil || other.resources == nil {
+			continue
+		}
+		for tag := range pending.localePaths {
+			if other.resources.localePaths[tag] != "" {
+				return fmt.Errorf("display language %q is already registered by %q", tag, name)
+			}
+		}
+		for _, definition := range pending.definitions {
+			if _, exists := other.resources.findTheme(definition.ID); exists {
+				return fmt.Errorf("theme %q is already registered by %q", definition.ID, name)
+			}
+		}
+	}
+	return nil
+}
+
 // hooks 入口执行期间暂存全部注册，失败时一起丢弃。
 func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 	return registrations{
 		contexts: &loader.contexts,
 		locale: func(tag, name string) error {
-			return loader.registerLocale(root, pending, tag, name)
+			return pending.registerLocale(root, tag, name)
 		},
 		theme: func(definition theme.Definition) error {
-			return loader.registerTheme(root, pending, definition)
+			return pending.registerTheme(root, definition)
 		},
 		language: func(id, name, source string, files []string) error {
 			for _, mode := range pending.languages {
@@ -121,20 +144,12 @@ func (snapshot *resources) findTheme(id string) (theme.Definition, bool) {
 	return theme.Definition{}, false
 }
 
-// registerTheme 同一个扩展可按顺序注册多个变体，已运行的实例独占其主题 ID。
-func (loader *Loader) registerTheme(root *os.Root, pending *resources, definition theme.Definition) error {
+// registerTheme 一个入口可以注册多个变体，同一 ID 只能注册一次。
+func (pending *resources) registerTheme(root *os.Root, definition theme.Definition) error {
 	if _, exists := pending.findTheme(definition.ID); exists {
 		return fmt.Errorf("theme %q is already registered", definition.ID)
 	}
 
-	for name, other := range loader.entries {
-		if other.state == nil {
-			continue
-		}
-		if _, exists := other.resources.findTheme(definition.ID); exists {
-			return fmt.Errorf("theme %q is already registered by %q", definition.ID, name)
-		}
-	}
 	variant, err := definition.Load(root)
 
 	if err != nil {
@@ -151,6 +166,15 @@ func (status Status) Themes() []theme.Variant {
 		return nil
 	}
 	return status.resources.themes
+}
+
+// HasPendingTheme 判断扩展是否仍保留上次启动的变体定义，等待本次入口提交。
+func (status Status) HasPendingTheme(id string) bool {
+	if status.IsActive {
+		return false
+	}
+	_, found := status.resources.findTheme(id)
+	return found
 }
 
 // ReadTheme 在后台入口执行前只读取首屏所选变体。

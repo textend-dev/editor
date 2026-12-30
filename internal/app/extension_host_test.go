@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -14,9 +15,17 @@ import (
 
 // extensionCallbacks 让测试在主线程上接收后台结果，时机由调用方决定。
 func extensionCallbacks(host *extensionHost) <-chan func() {
-	callbacks := make(chan func(), 1)
+	callbacks := make(chan func(), len(host.statuses.Peek())+1)
 	host.dispatch = func(apply func()) { callbacks <- apply }
 	return callbacks
+}
+
+// awaitStartup 等待每个已启用的入口独立交付，执行入口本身不占用管理队列。
+func awaitStartup(t *testing.T, host *extensionHost, callbacks <-chan func()) {
+	t.Helper()
+	for host.isBusy.Peek() || slices.ContainsFunc(host.statuses.Peek(), func(s extension.Status) bool { return s.IsEnabled && !s.IsActive && !s.HasLoadError }) {
+		receiveExtension(t, callbacks)
+	}
 }
 
 // TestExtensionLifecycle 自动启用的扩展独立于页面、窗口和文档会话。重启后再执行一次入口。
@@ -145,7 +154,7 @@ func TestExtensionLifecycle(t *testing.T) {
 	`)
 	callbacks = extensionCallbacks(restarted.extensions)
 	restarted.extensions.start()
-	receiveExtension(t, callbacks)
+	awaitStartup(t, restarted.extensions, callbacks)
 
 	if got := restarted.extensions.statuses.Peek(); len(got) != 1 || got[0] != statuses[0] {
 		t.Fatalf("after startup activation: %+v", got)
@@ -180,7 +189,7 @@ func TestUninstallBeforeStartup(t *testing.T) {
 	}
 	app.extensions.stop()
 
-	// 如果仍启动 B，串行队列将停在它的入口，无法启动 C 或完成卸载。
+	// B 的入口永不返回，确认卸载后应跳过该入口。
 	writeExtensionFile(t, filepath.Join(dataDir, "extensions", "textend-extension-b"), "index.ts", "while (true) {}")
 	app.initExtensions(dataDir)
 	host := app.extensions
@@ -213,9 +222,7 @@ func TestUninstallBeforeStartup(t *testing.T) {
 	if !tester.HasExactText("Uninstalling…") {
 		t.Fatal(tester.Texts())
 	}
-	for host.isBusy.Peek() {
-		receiveExtension(t, callbacks)
-	}
+	awaitStartup(t, host, callbacks)
 	statuses := host.statuses.Peek()
 
 	if len(statuses) != 2 || statuses[0].Selected().ID != "a" || statuses[1].Selected().ID != "c" ||

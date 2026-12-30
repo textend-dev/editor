@@ -292,7 +292,7 @@ func TestThemeStartup(t *testing.T) {
 	if err := restarted.setTheme(nil, "dark"); err != nil {
 		t.Fatal(err)
 	}
-	receiveExtension(t, callbacks)
+	awaitStartup(t, restarted.extensions, callbacks)
 
 	if restarted.window.theme.ID != "dark" || restarted.menu().ItemByID("theme-ayu-mirage") == nil {
 		t.Fatal("后台注册改变了用户刚选中的主题")
@@ -307,5 +307,79 @@ func TestThemeStartup(t *testing.T) {
 
 	if missing.window.theme.ID != "light" || missing.committedThemeID() != "ayu-mirage" || missing.session.activeDoc().Editor.Theme != missing.window.theme.Editor {
 		t.Fatal("启动时缺少配色文件没有保留主题选择并回退到 Light")
+	}
+}
+
+// TestThemeHandoff 首屏配色仅在原提供方等待提交时保留，其他入口无需同时完成。
+func TestThemeHandoff(t *testing.T) {
+	for _, action := range []string{"disable", "failure", "removed", "takeover"} {
+		t.Run(action, func(t *testing.T) {
+			dataDir := t.TempDir()
+			previous, dialogs := newTestApp(t)
+			previous.initExtensions(dataDir)
+			folder := installTestTheme(t, previous, dialogs, extensionCallbacks(previous.extensions))
+			previous.extensions.stop()
+
+			app, _ := newTestApp(t)
+			app.initExtensions(dataDir)
+			defer app.extensions.stop()
+			loader := app.extensions.loader
+
+			if err := app.setTheme(nil, "ayu-mirage"); err != nil {
+				t.Fatal(err)
+			}
+			app.restoreTheme()
+			app.refreshThemes(loader.Statuses())
+
+			if app.window.theme.ID != "ayu-mirage" {
+				t.Fatal("其他扩展的刷新提前撤销了首屏配色")
+			}
+			switch action {
+			case "disable":
+				if err := loader.Disable(testThemePackage); err != nil {
+					t.Fatal(err)
+				}
+			case "failure":
+				writeExtensionFile(t, folder, "colors.json", "{")
+
+				if err := loader.Reload(t.Context(), testThemePackage); err == nil {
+					t.Fatal("加载损坏的配色文件应失败")
+				}
+			case "removed":
+				writeExtensionFile(t, folder, "main.ts", "export {}")
+
+				if err := loader.Reload(t.Context(), testThemePackage); err != nil {
+					t.Fatal(err)
+				}
+			case "takeover":
+				next := t.TempDir()
+				writeExtensionFile(t, next, "package.json", `{"name":"textend-extension-next","textend":{"id":"next","name":"Next"}}`)
+				writeExtensionFile(t, next, "index.ts", `import { defineTheme } from "@textend/core"
+					defineTheme({ id: "ayu-mirage", name: "Next", appearance: "dark", src: import.meta.resolve("./colors.json") })`)
+				writeExtensionFile(t, next, "colors.json", `{"ui":{"background":"#345"}}`)
+				name, err := loader.Add(t.Context(), next, extension.Development)
+
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := loader.Enable(t.Context(), name); err != nil {
+					t.Fatal(err)
+				}
+				app.refreshThemes(loader.Statuses())
+
+				if app.window.theme.UI.Background != style.Hex("#345") || len(app.themes) != 3 {
+					t.Fatal("同 ID 的正式注册未替换首屏配色")
+				}
+				if err := loader.Disable(name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app.refreshThemes(loader.Statuses())
+
+			if app.window.theme.ID != "light" || app.committedThemeID() != "ayu-mirage" ||
+				app.menu().ItemByID("theme-ayu-mirage") != nil || app.session.activeDoc().Editor.Theme != app.window.theme.Editor {
+				t.Fatal("主题失效后应立即撤销菜单项，窗口和文档显示 Light 并保留原选择")
+			}
+		})
 	}
 }

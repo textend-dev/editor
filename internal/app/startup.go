@@ -38,6 +38,7 @@ type App struct {
 	hasPendingSettingsError bool
 	isResolvingSettings     bool
 	themes                  theme.List
+	restoredThemeID         string
 	dialogs                 dialogs
 	sessionStore            *hotexit.Store
 	isSessionHandled        bool

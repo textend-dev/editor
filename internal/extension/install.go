@@ -137,7 +137,7 @@ func (loader *Loader) replaceRelease(ctx context.Context, directory *os.Root, so
 	var loadErr error
 
 	if current.IsEnabled {
-		loadErr = loader.load(ctx, current, false)
+		loadErr = loader.load(ctx, current)
 	}
 	return name, errors.Join(loadErr, directory.RemoveAll(previous))
 }

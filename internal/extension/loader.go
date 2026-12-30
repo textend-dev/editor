@@ -70,6 +70,7 @@ type instance interface {
 type entry struct {
 	Installation
 	state        instance
+	startup      *Activation
 	hasLoadError bool
 	resources    *resources
 }
@@ -137,7 +138,7 @@ func (loader *Loader) attach(ctx context.Context, candidate Package, source Sour
 	return packageName, loader.changeSource(ctx, packageName, current, next)
 }
 
-// packageNames 让本地资源和入口按相同顺序加载。
+// packageNames 让状态快照和语言服务优先级不受启动完成顺序影响。
 func (loader *Loader) packageNames() []string {
 	return slices.Sorted(maps.Keys(loader.entries))
 }
@@ -178,22 +179,7 @@ func (loader *Loader) Enable(ctx context.Context, packageName string) error {
 	if current.IsEnabled {
 		return fmt.Errorf("extension %q is already enabled", packageName)
 	}
-	if err := loader.load(ctx, current, false); err != nil {
-		return err
-	}
-	// 在写入启用选择前响应取消，释放刚完成初始化的实例。
-	err = ctx.Err()
-
-	if err == nil {
-		err = loader.saveIndex(packageName, &current.Installation)
-	}
-	if err != nil {
-		current.stop()
-		current.IsEnabled = false
-		return err
-	}
-	loader.contexts.publish(packageName, current)
-	return nil
+	return loader.load(ctx, current)
 }
 
 // Disable 停止当前实例并清除本次加载失败标记，保留两个来源。
@@ -239,7 +225,7 @@ func (loader *Loader) Reload(ctx context.Context, packageName string) error {
 	if !current.IsEnabled {
 		return fmt.Errorf("extension %q is disabled", packageName)
 	}
-	return loader.load(ctx, current, false)
+	return loader.load(ctx, current)
 }
 
 // Switch 先切换到已关联的目标来源，仅在启用时重载，失败也不切回原来源。
@@ -269,8 +255,9 @@ func (loader *Loader) changeSource(ctx context.Context, packageName string, curr
 	}
 	if previous == next.Source {
 		// 切回原版或解除关联时，只恢复被切换中断的启动，不重启已有实例或重试加载失败的入口。
-		if current.IsEnabled && current.state == nil && !current.hasLoadError {
-			return loader.load(ctx, current, false)
+		starting := current.startup != nil && current.startup.ctx.Err() == nil
+		if current.IsEnabled && !starting && current.state == nil && !current.hasLoadError {
+			return loader.load(ctx, current)
 		}
 		return nil
 	}
@@ -280,7 +267,7 @@ func (loader *Loader) changeSource(ctx context.Context, packageName string, curr
 		current.hasLoadError = false
 		return nil
 	}
-	return loader.load(ctx, current, false)
+	return loader.load(ctx, current)
 }
 
 // Close 结束所有实例并释放目录句柄。
@@ -333,66 +320,141 @@ func (installation *Installation) origin(source Source) *Package {
 	}
 }
 
-// load 在同一把锁内检查启动项并登记取消函数，避免两步之间漏掉中断。
-func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) (err error) {
+// Activation 的入口只写本次注册。启动时交给宿主排队提交，管理操作在原任务里直接提交。
+type Activation struct {
+	loader  *Loader
+	current *entry
+	name    string
+	ctx     context.Context
+	done    chan struct{}
+	pending *resources
+	state   instance
+	err     error
+}
+
+// load 手动操作先终止旧实例，保留上一次注册记录用于比较索引。
+func (loader *Loader) load(ctx context.Context, current *entry) error {
+	task, run := loader.prepare(ctx, current, false)
+	run()
+	_, err := task.Commit()
+	return err
+}
+
+// prepare 在加载器上串行校验来源和 ID，入口只接触自己的目录与清单快照。
+func (loader *Loader) prepare(ctx context.Context, current *entry, startup bool) (*Activation, func()) {
 	target := current.origin(current.Source)
+	name := target.PackageName
 	loader.mu.Lock()
+	previous, ok := loader.loading[name]
 
-	if _, ok := loader.loading[target.PackageName]; isStartup && !ok {
+	if startup && !ok {
 		loader.mu.Unlock()
-		return nil
+		return nil, nil
 	}
-	activationCtx, cancel := context.WithCancel(ctx)
-	loader.loading[target.PackageName] = cancel
+	runCtx, cancel := context.WithCancel(ctx)
+	loader.loading[name] = cancel
 	loader.mu.Unlock()
-	defer loader.Interrupt(target.PackageName)
 
-	if current.IsEnabled {
-		// 首次启用时连同启用选择一起保存，重载时仅在注册信息变化时写索引。
-		defer loader.contexts.publish(target.PackageName, current)
-		previous := current.resources
-		current.stop()
-		defer func() {
-			if ctx.Err() == nil && !previous.sameIndex(current.resources) {
-				err = errors.Join(err, loader.saveIndex(target.PackageName, &current.Installation))
-			}
-		}()
+	// 先登记新入口的取消函数，旧实例退出期间也能响应用户的禁用操作。
+	if previous != nil {
+		previous()
 	}
-	root, manifest, err := loader.openPackage(target.Directory, current.Source, target.PackageName)
+	current.stopInstance()
+	task := &Activation{loader: loader, current: current, name: name, ctx: runCtx, pending: &resources{}}
+	root, manifest, err := loader.openPackage(target.Directory, current.Source, name)
 
 	if err != nil {
-		current.hasLoadError = true
-		return err
+		task.err = err
+		return task, func() {}
 	}
 	target.Manifest = manifest
 
-	if current.IsEnabled && !isStartup && loader.BeforeReload != nil {
+	if current.IsEnabled && !startup && loader.BeforeReload != nil {
 		loader.BeforeReload(*target, root.FS())
 	}
-	var pending resources
-	state, err := loader.run(activationCtx, root, target.Manifest, loader.hooks(root, &pending))
-
-	current.hasLoadError = err != nil && !errors.Is(err, context.Canceled)
-
-	if err != nil {
-		return fmt.Errorf("load extension %q: %w", target.Directory, err)
+	run := loader.run
+	return task, func() {
+		task.state, task.err = run(runCtx, root, manifest, loader.hooks(root, task.pending))
 	}
-	if len(pending.files) != 0 || len(pending.themes) != 0 || len(pending.languages) != 0 || pending.server != nil {
-		current.resources = &pending
-	}
-	current.state = state
-	current.IsEnabled = true
-	return nil
 }
 
-// stop 释放实例和注册资源，保留所选来源和启用状态。
-func (current *entry) stop() {
-	current.resources = nil
+// Commit 仅由宿主串行调用。途中被替换的启动结果不能中断新入口，也不能覆盖它的状态。
+func (task *Activation) Commit() (string, error) {
+	loader, current, name := task.loader, task.current, task.name
 
+	if task.done != nil {
+		if current.startup != task {
+			return "", nil
+		}
+		current.startup = nil
+	}
+	cancelErr := task.ctx.Err()
+	if !loader.Interrupt(name) && cancelErr == nil {
+		cancelErr = context.Canceled
+	}
+	err := task.err
+	if err == nil {
+		err = cancelErr
+	}
+	if err == nil {
+		err = loader.checkResources(task.pending)
+	}
+	if err != nil && task.state != nil {
+		task.state.Close()
+	}
+	if cancelErr != nil && task.done != nil {
+		return "", nil
+	}
+	previous := current.resources
+	current.resources = nil
+	current.hasLoadError = err != nil && !errors.Is(err, context.Canceled)
+	wasEnabled := current.IsEnabled
+	if err != nil {
+		err = fmt.Errorf("load extension %q: %w", current.Selected().Directory, err)
+	} else {
+		current.IsEnabled = true
+		current.state = task.state
+		pending := task.pending
+		if len(pending.files)+len(pending.themes)+len(pending.languages) != 0 || pending.server != nil {
+			current.resources = pending
+		}
+	}
+	if current.IsEnabled && cancelErr == nil && (!wasEnabled || !previous.sameIndex(current.resources)) {
+		if saveErr := loader.saveIndex(name, &current.Installation); saveErr != nil {
+			current.stop()
+			current.IsEnabled = wasEnabled
+			current.hasLoadError = wasEnabled
+			err = errors.Join(err, saveErr)
+		}
+	}
+	if current.IsEnabled {
+		loader.contexts.publish(name, current)
+	}
+	return name, err
+}
+
+// stopInstance 即使入口已完成、提交还在排队，也要同步回收该实例。
+func (current *entry) stopInstance() {
+	if task := current.startup; task != nil {
+		current.startup = nil
+		<-task.done
+		if task.state != nil {
+			task.state.Close()
+		}
+	}
 	if current.state != nil {
 		current.state.Close()
 		current.state = nil
 	}
+}
+
+// stop 释放实例和注册资源，保留所选来源和启用状态。
+func (current *entry) stop() {
+	if task := current.startup; task != nil {
+		task.loader.Interrupt(task.name)
+	}
+	current.stopInstance()
+	current.resources = nil
 }
 
 // openPackageRoot 将正式版限制在安装目录内，防止作用域目录的软链接指向外部。

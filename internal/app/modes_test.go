@@ -195,7 +195,7 @@ func TestLanguageModeHotExit(t *testing.T) {
 		t.Fatal("运行扩展入口前不应从会话索引恢复语言")
 	}
 	restarted.extensions.start()
-	receiveExtension(t, onReady)
+	awaitStartup(t, restarted.extensions, onReady)
 
 	if current := draft.Editor.Buffer.Language(); current == nil || current.Name != "Lua" || !draft.IsDirty() ||
 		draft.Editor.Buffer.String() != first.Editor.Buffer.String() || draft.Editor.Selection() != first.Editor.Selection() {

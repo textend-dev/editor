@@ -122,28 +122,32 @@ func (loader *Loader) restore(packageName string, record indexEntry) {
 	}
 }
 
-// LoadEnabled 在启动时串行执行已启用的入口。执行前重新打开所选目录并核对清单。
-// 单个入口失败不阻止后续加载，退出时由调用方取消并在返回后关闭加载器。
-func (loader *Loader) LoadEnabled(ctx context.Context) error {
-	var failures []error
-
-	for _, packageName := range loader.packageNames() {
+// StartEnabled 并发执行已启用的入口。submit 只负责投递，宿主在管理队列中调用 Commit。
+// 返回实际启动的入口数，每个入口完成后调用一次 submit。
+func (loader *Loader) StartEnabled(ctx context.Context, submit func(*Activation)) int {
+	count := 0
+	for _, name := range loader.packageNames() {
 		if ctx.Err() != nil {
 			break
 		}
-		current := loader.entries[packageName]
-
+		current := loader.entries[name]
 		if !current.IsEnabled {
 			continue
 		}
-		if err := loader.load(ctx, current, true); err != nil && !errors.Is(err, context.Canceled) {
-			failures = append(failures, fmt.Errorf("restore extension %q: %w", packageName, err))
+		task, run := loader.prepare(ctx, current, true)
+		if task == nil {
+			continue
 		}
+		count++
+		current.startup = task
+		task.done = make(chan struct{})
+		go func() {
+			run()
+			close(task.done)
+			submit(task)
+		}()
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return errors.Join(failures...)
+	return count
 }
 
 // discoverRelease 补全开发版对应的正式版。单独发现的有效扩展默认禁用。

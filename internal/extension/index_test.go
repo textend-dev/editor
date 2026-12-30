@@ -10,6 +10,18 @@ import (
 	"testing"
 )
 
+// LoadEnabled 在测试线程按收到的顺序提交所有入口，收集各自的错误。
+func (loader *Loader) LoadEnabled(ctx context.Context) error {
+	results := make(chan *Activation, len(loader.entries))
+	n := loader.StartEnabled(ctx, func(task *Activation) { results <- task })
+	var err error
+	for range n {
+		_, loadErr := (<-results).Commit()
+		err = errors.Join(err, loadErr)
+	}
+	return errors.Join(err, ctx.Err())
+}
+
 // openTestLoader 每次都从磁盘恢复，避免复用上一次加载器的内存记录。
 func openTestLoader(t *testing.T, directory string) *Loader {
 	t.Helper()
@@ -354,5 +366,104 @@ func TestIndexWriteFailure(t *testing.T) {
 	}
 	if _, ok := loader.Status("textend-extension-other"); ok {
 		t.Fatal("unsaved extension was left running")
+	}
+
+	loader.run = runBackground
+	writeLanguagePack(t, source, registerChinese)
+	if err := loader.Reload(ctx, packageName); err == nil {
+		t.Fatal("Reload published new resources without saving")
+	}
+	failed := checkStatus(t, loader, packageName, Development, true, true)
+	if failed.resources != nil || loader.contexts.sources[packageName].instance != nil {
+		t.Fatal("索引写入失败后仍发布了资源或实例")
+	}
+}
+
+// TestStartupConflicts 按指定顺序提交两个都已执行成功的入口，历史记录和包名不能改变归属。
+func TestStartupConflicts(t *testing.T) {
+	for _, conflict := range []string{registerChinese, mirage} {
+		dir := t.TempDir()
+		loader := openPackages(t, dir)
+		old, next := extensionDir(t, "alpha", ""), extensionDir(t, "beta", "")
+
+		for _, path := range []string{old, next} {
+			writeLanguagePack(t, path, "")
+			writeFile(t, path, "night.json", "{}")
+		}
+		writeFile(t, old, "main.ts", localeImport+themeImport+registerChinese+mirage)
+		loser := addSource(t, loader, old, Development)
+		winner := addSource(t, loader, next, Development)
+		loader.Close()
+		writeFile(t, next, "main.ts", localeImport+themeImport+conflict)
+
+		loader = openPackages(t, dir)
+		results := make(chan *Activation, 2)
+		if n := loader.StartEnabled(t.Context(), func(task *Activation) { results <- task }); n != 2 {
+			t.Fatalf("启动了 %d 个扩展，期望 2 个", n)
+		}
+		first, second := <-results, <-results
+		if first.name == loser {
+			first, second = second, first
+		}
+		if first.err != nil || second.err != nil {
+			t.Fatalf("提交前发生冲突：%v, %v", first.err, second.err)
+		}
+		if name, err := first.Commit(); err != nil || name != winner {
+			t.Fatalf("先提交 %q：%v", name, err)
+		}
+		if name, err := second.Commit(); err == nil || name != loser {
+			t.Fatalf("未拒绝冲突的 %q：%v", name, err)
+		}
+		checkStatus(t, loader, winner, Development, true, false)
+		failed := checkStatus(t, loader, loser, Development, true, true)
+		if failed.resources != nil || loader.contexts.sources[loser].instance != nil {
+			t.Fatal("提交失败后仍发布了资源或实例")
+		}
+		if _, err := second.state.(*background).root.Stat("main.ts"); !errors.Is(err, os.ErrClosed) {
+			t.Fatalf("冲突实例的目录未释放：%v", err)
+		}
+		checkLanguageIndex(t, loader, loser, nil)
+	}
+}
+
+// TestPendingStartup 入口已返回、提交仍在排队时，后续操作直接释放旧结果。
+func TestPendingStartup(t *testing.T) {
+	dir := t.TempDir()
+	loader := openTestLoader(t, dir)
+	name := addSource(t, loader, extensionDir(t, "git", ""), Development)
+	loader.Close()
+
+	for _, op := range []string{"switch", "reload", "close", "disable"} {
+		loader = openPackages(t, dir)
+		loader.run = startEntry
+		results := make(chan *Activation, 1)
+		if loader.StartEnabled(t.Context(), func(task *Activation) { results <- task }) != 1 {
+			t.Fatal("未启动已启用的扩展")
+		}
+		task := <-results
+		var err error
+
+		switch op {
+		case "switch":
+			// 用户切换来源，又在排队期间切回原版。
+			loader.Interrupt(name)
+			err = loader.Switch(t.Context(), name, Development)
+		case "reload":
+			err = loader.Reload(t.Context(), name)
+		case "disable":
+			err = loader.Disable(name)
+		case "close":
+			loader.Close()
+		}
+		if err != nil || !task.state.(*testInstance).closed {
+			t.Fatalf("%s 未释放排队中的结果：%v", op, err)
+		}
+		if changed, err := task.Commit(); changed != "" || err != nil {
+			t.Fatalf("%s 后发布了旧结果：%q, %v", op, changed, err)
+		}
+		if op != "close" {
+			checkStatus(t, loader, name, Development, op != "disable", false)
+		}
+		loader.Close()
 	}
 }
