@@ -54,6 +54,16 @@
         "typescript": "^7.0.2",
       },
     },
+    "extensions/schemastore": {
+      "name": "@textend/extension-schemastore",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.3.0",
+      },
+      "peerDependencies": {
+        "typescript": "^7.0.2",
+      },
+    },
     "extensions/typescript": {
       "name": "@textend/extension-typescript",
       "version": "0.1.0",
@@ -86,6 +96,8 @@
     "@textend/extension-language-typescript": ["@textend/extension-language-typescript@workspace:extensions/language-typescript"],
 
     "@textend/extension-locale-zh": ["@textend/extension-locale-zh@workspace:extensions/locale-zh"],
+
+    "@textend/extension-schemastore": ["@textend/extension-schemastore@workspace:extensions/schemastore"],
 
     "@textend/extension-typescript": ["@textend/extension-typescript@workspace:extensions/typescript"],
 

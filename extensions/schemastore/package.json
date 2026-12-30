@@ -1,0 +1,26 @@
+{
+  "name": "@textend/extension-schemastore",
+  "version": "0.1.0",
+  "description": "File patterns and schema URLs from SchemaStore for language extensions.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "schemastore", "json-schema", "json", "yaml"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/schemastore"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "NOTICE"],
+  "textend": {
+    "id": "schemastore",
+    "name": "SchemaStore"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.3.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

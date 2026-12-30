@@ -7,5 +7,5 @@
     "emitDeclarationOnly": true,
     "outDir": "./node_modules/.cache/tsc"
   },
-  "include": ["scripts", "packages/*/tests/*.test.ts", "extensions/*/tests/*.test.ts", "mygo.json", "package.json"]
+  "include": ["scripts", "extensions/*/scripts", "packages/*/tests/*.test.ts", "extensions/*/tests/*.test.ts", "mygo.json", "package.json"]
 }

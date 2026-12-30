@@ -15,18 +15,6 @@ tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
 filter_unconventional = true
 commit_parsers = [
   { field = "scope", pattern = "^(core|extensions)$", skip = true },
-  # Lua 运行时和扩展图标已在首次发布前移除。
-  { sha = "41ec1c709efe9cd7182379c17b19c5d23c6aef93", skip = true },
-  { sha = "c6c865b7cd42410b3331ba6d748a01d2eb78c534", skip = true },
-  # v0.3.0 之前的 Core 和官方扩展提交尚未标注 scope。
-  { sha = "4df5bc91fca1cdf5eaee6c4d4766bd27e2b79621", skip = true },
-  { sha = "eb0693040822916112f57c2f235450c7cc2d58ad", skip = true },
-  { sha = "ed9c0a94ea003acdfbb8bffcb1761014fbd33481", skip = true },
-  { sha = "6bacb4444304a78e882a62691e77ec25ce65ede4", skip = true },
-  { sha = "69b95a8fb851f6f184303bdb0f797ef0c44f5554", skip = true },
-  { sha = "03d5086268f6709deccaac790da3559e909acf6f", skip = true },
-  { sha = "377a7f42da70dbdae41bece329c3e1b5f9df8c58", skip = true },
-  { sha = "ccf3efc72fc36096a84697fd147f8567b8cdd351", skip = true },
   { field = "breaking", pattern = "true", group = "Breaking" },
   { message = '^feat\b', group = "Added" },
   { message = '^(perf|refactor)\b', group = "Improved" },
