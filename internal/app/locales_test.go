@@ -134,6 +134,29 @@ func TestLocalizedErrorMessage(t *testing.T) {
 	}
 }
 
+func TestInvalidSettingsInChinese(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	installChinesePack(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	t.Cleanup(tester.Close)
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+
+	if err := os.WriteFile(app.settings.Path, []byte(`{"files":{"hotExit":"Off"},"tabs":{"width":0}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.settings.Load(); err == nil || !app.resolveSettingsError(err) {
+		t.Fatalf("恢复默认设置后应继续启动：%v", err)
+	}
+	prompt := dialogs.confirmOptions
+
+	if prompt.Message != "设置无效" || !slices.Equal(prompt.Buttons, []string{"恢复默认设置", "退出 Textend"}) ||
+		!strings.Contains(prompt.Detail, `files.hotExit 的值 "Off" 无效`) || !strings.Contains(prompt.Detail, `"off"`) ||
+		!strings.Contains(prompt.Detail, "不小于 1 的整数") {
+		t.Fatalf("启动设置提示：%+v", prompt)
+	}
+}
+
 // TestLocalizedMenus 检查语言选项、最近文件位置和只读文件的保存权限。
 func TestLocalizedMenus(t *testing.T) {
 	app, _ := newTestApp(t)
