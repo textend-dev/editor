@@ -133,7 +133,9 @@ func (app *App) queueSave(window *mygo.Window, doc *text.Document, saveAsPath, e
 	} else if encodingID != "" {
 		request.title = locales.ErrorSaveWithEncoding()
 	}
+	// 取快照时结束撤销分组，避免合并保存前和写盘期间的输入。
 	bufferSnapshot := doc.Editor.Buffer.Snapshot()
+	doc.Editor.Buffer.EndGroup()
 	version := doc.ReloadVersion
 	return app.session.files.submit(func() error {
 		if !app.session.contains(doc) {
@@ -210,7 +212,9 @@ func (app *App) prepareSave(request saveRequest) error {
 				return err
 			}
 			if result == diskCheckSynced {
-				// 当前正文已与磁盘一致，丢弃早于同步的快照。
+				// 核对期间的输入已与磁盘一致，撤销应能回到这份正文。
+				doc.Editor.Buffer.EndGroup()
+
 				if isOrdinary {
 					return nil
 				}

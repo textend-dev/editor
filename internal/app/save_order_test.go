@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/textend-dev/editor/internal/text"
 )
 
@@ -22,6 +23,63 @@ func openQueuedDocument(t *testing.T) (*App, *fakeDialogs, *text.Document) {
 	}
 	app.session.files.dispatch = func(func()) {}
 	return app, dialogs, app.session.activeDoc()
+}
+
+// TestUndoAcrossSave 保存前后的连续输入分开撤销，即使写盘时仍在输入。
+func TestUndoAcrossSave(t *testing.T) {
+	app, _, doc := openQueuedDocument(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.Type("a")
+	tester.Key(ui.Cmd, ui.KeyS)
+	tester.Type("b")
+	app.session.files.flush()
+
+	if disk, err := os.ReadFile(doc.Path); err != nil || string(disk) != "aA" {
+		t.Fatalf("disk=%q, err=%v", disk, err)
+	}
+	check := func(want string, wantDirty bool) {
+		t.Helper()
+		got, isDirty := doc.Editor.Buffer.String(), doc.IsDirty()
+
+		if got != want || isDirty != wantDirty {
+			t.Fatalf("text=%q dirty=%t, want %q dirty=%t", got, isDirty, want, wantDirty)
+		}
+	}
+	check("abA", true)
+	tester.Key(ui.Cmd, ui.KeyZ)
+	check("aA", false)
+	tester.Key(ui.Cmd, ui.KeyZ)
+	check("A", true)
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	check("aA", false)
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	check("abA", true)
+}
+
+// TestUndoAfterSaveMatchesDisk 保存前核对磁盘时，后续输入已让正文与外部版本一致。
+func TestUndoAfterSaveMatchesDisk(t *testing.T) {
+	app, _, doc := openQueuedDocument(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.Type("a")
+
+	if err := os.WriteFile(doc.Path, []byte("abA"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(ui.Cmd, ui.KeyS)
+	tester.Type("b")
+	app.session.files.flush()
+
+	if doc.IsDirty() {
+		t.Fatal("expected the matching disk version to be accepted")
+	}
+	tester.Type("c")
+	tester.Key(ui.Cmd, ui.KeyZ)
+
+	if got := doc.Editor.Buffer.String(); got != "abA" || doc.IsDirty() {
+		t.Fatalf("undo returned to %q, dirty=%t", got, doc.IsDirty())
+	}
 }
 
 // TestQueuedSaveAfterDiskChange 监听开始读取外部版本后按下保存，旧快照不得覆盖已接纳的版本。
