@@ -31,6 +31,28 @@ func TestIsDirtyComparesOriginalLineEndings(t *testing.T) {
 	}
 }
 
+// TestRestoredUntitledDirty 清空恢复的未命名草稿后，撤销和重做仍按正文是否为空判断修改状态。
+func TestRestoredUntitledDirty(t *testing.T) {
+	doc := Document{Editor: &editor.State{}}
+	doc.Load(Content{Text: "draft", Dirty: true}, nil)
+
+	if !doc.IsDirty() {
+		t.Fatal("restored text should be unsaved")
+	}
+	buffer := doc.Editor.Buffer
+	buffer.Edit(editor.Edit{End: buffer.Len()})
+
+	if doc.IsDirty() {
+		t.Fatal("clearing an untitled draft should leave a clean tab")
+	}
+	if !buffer.Undo() || buffer.String() != "draft" || !doc.IsDirty() {
+		t.Fatal("undo should restore the unsaved draft")
+	}
+	if !buffer.Redo() || doc.IsDirty() {
+		t.Fatal("redo should leave a clean tab")
+	}
+}
+
 // TestDraftDirtyCheck 同一草稿重复查询不再分配摘要缓冲区。磁盘基线变化时，即使正文没变也要重新核对。
 func TestDraftDirtyCheck(t *testing.T) {
 	doc := Document{Editor: &editor.State{}}

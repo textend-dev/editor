@@ -165,7 +165,7 @@ func (doc *Document) IsDirty() bool {
 		return buffer.Modified()
 	}
 	if doc.Path == "" {
-		return true
+		return !doc.IsBlankUntitled()
 	}
 	snapshot := buffer.Snapshot()
 
