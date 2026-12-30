@@ -29,6 +29,17 @@ func (app *App) renderPalette() {
 	matches := ui.NewMemoFunc(func() paletteResolution {
 		return app.resolvePalette(filter.Get(), context.Get())
 	}, nil)
+	window := app.window
+	window.previewThemeID = func() string {
+		index := selected.Peek()
+		resolution := matches.Peek()
+
+		if resolution.Command == "theme" && index >= 0 && index < len(resolution.Items) {
+			return resolution.Items[index].ID
+		}
+		return ""
+	}
+	ui.OnCleanup(func() { window.previewThemeID = nil })
 	var input *ui.TextInputElement
 	isReplacingQuery := false
 

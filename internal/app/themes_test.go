@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/locales"
 )
 
 const testThemePackage = "@textend/extension-theme-ayu"
@@ -151,6 +152,96 @@ func TestPaletteThemeIdentity(t *testing.T) {
 
 	if id := app.committedThemeID(); id != "ayu-mirage" {
 		t.Fatalf("预览 ayu-mirage，回车却保存了 %q", id)
+	}
+}
+
+// TestPaletteThemeRecovery 回退显示和主动预览都可能是 Light，扩展恢复时只保留后者。
+func TestPaletteThemeRecovery(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	callbacks := extensionCallbacks(app.extensions)
+	installTestTheme(t, app, dialogs, callbacks)
+	app.openExtensions(nil)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	app.menu().ItemByID("theme-ayu-mirage").Click(nil, nil)
+
+	for _, preview := range []bool{false, true} {
+		clickExtension(t, tester, "Enabled")
+		clickExtension(t, tester, "Disable")
+		receiveExtension(t, callbacks)
+		tester.Frame()
+
+		if app.window.theme.ID != "light" || app.committedThemeID() != "ayu-mirage" {
+			t.Fatal("禁用后应显示 Light 并保留 Ayu Mirage 设置")
+		}
+		clickExtension(t, tester, "Disabled")
+		clickExtension(t, tester, "Enable")
+		tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+		tester.Type("theme ")
+		want := "ayu-mirage"
+
+		if preview {
+			tester.Key(0, ui.KeyTab)
+			want = "light"
+		}
+		receiveExtension(t, callbacks)
+		tester.Frame()
+
+		if app.window.theme.ID != want || app.committedThemeID() != "ayu-mirage" {
+			t.Fatalf("扩展恢复后显示 %q，期望 %q，设置为 %q", app.window.theme.ID, want, app.committedThemeID())
+		}
+		if !tester.HasExactText(locales.CommandTheme("Ayu Mirage")) || !app.menu().ItemByID("theme-ayu-mirage").IsChecked() {
+			t.Fatal("命令说明与菜单应显示已恢复的设置")
+		}
+		tester.Key(0, ui.KeyEscape)
+
+		if app.window.theme.ID != "ayu-mirage" {
+			t.Fatal("关闭面板后未恢复 Ayu Mirage")
+		}
+	}
+}
+
+func TestPaletteThemeExternalSettings(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	installTestTheme(t, app, dialogs, extensionCallbacks(app.extensions))
+	hub := newFakeWatcherHub()
+	app.session.watcher.watchFile = hub.watch
+	app.watchSettings()
+	defer app.session.watcher.stopSettings()
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	state := app.session.activeDoc().Editor
+	write := func(source string) {
+		t.Helper()
+		path := app.session.watcher.settings.path
+
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hub.notify(t, path)
+		tester.Frame()
+	}
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tester.Type("theme dark")
+	tester.Key(0, ui.KeyTab)
+	write(`{"editor":{"lineNumbers":"off"}}`)
+
+	if app.window.theme.ID != "dark" || state.Theme != app.window.theme.Editor || state.LineNumbers != editor.LineNumbersOff || app.committedThemeID() != "light" {
+		t.Fatalf("关闭行号后显示 %q，行号为 %v，已保存 %q", app.window.theme.ID, state.LineNumbers, app.committedThemeID())
+	}
+	write(`{"theme":"ayu-mirage","editor":{"lineNumbers":"off"}}`)
+
+	if app.window.theme.ID != "dark" || !tester.HasExactText(locales.CommandTheme("Ayu Mirage")) || !app.menu().ItemByID("theme-ayu-mirage").IsChecked() {
+		t.Fatal("外部切换主题应更新命令说明和菜单勾选，保留 Dark 预览")
+	}
+	tester.Key(0, ui.KeyEscape)
+
+	if app.window.theme.ID != "ayu-mirage" || state.Theme != app.window.theme.Editor || state.LineNumbers != editor.LineNumbersOff {
+		t.Fatal("取消预览后未恢复最新保存的配色和编辑器选项")
 	}
 }
 

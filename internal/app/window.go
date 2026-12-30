@@ -13,6 +13,7 @@ type window struct {
 	native           *mygo.Window
 	activeContent    *ui.Element
 	theme            theme.Variant
+	previewThemeID   func() string
 	revision         *ui.Signal[uint64]
 	overlay          *ui.Signal[overlayKind]
 	hasFocus         func() bool

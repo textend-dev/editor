@@ -41,17 +41,27 @@ func (app *App) refreshThemes(statuses []extension.Status) {
 	if slices.Equal(app.themes, next) {
 		return
 	}
-	id := app.committedThemeID()
-
-	// 扩展在后台完成加载时，用户可能正在预览另一套主题。
-	if preview := app.window.theme.ID; app.window.overlay.Peek() == overlayPalette &&
-		preview != app.themes.ByID(id).ID && next.ByID(preview).ID == preview {
-		id = preview
-	}
 	app.themes = next
-	app.applyThemeVariant(id)
+	current := app.displayTheme()
 
+	// 预览配色不变时，命令说明仍需反映设置中的主题已恢复或失效。
+	if app.window.theme == current {
+		app.invalidateWindow()
+	} else {
+		app.applyEditorSettings(app.settings.Current().Editor, current)
+	}
 	if app.window.native != nil {
 		mygo.App.SetMenu(app.menu())
 	}
+}
+
+func (app *App) displayTheme() theme.Variant {
+	if preview := app.window.previewThemeID; preview != nil {
+		id := preview()
+
+		if variant := app.themes.ByID(id); variant.ID == id {
+			return variant
+		}
+	}
+	return app.themes.ByID(app.committedThemeID())
 }
