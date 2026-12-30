@@ -16,6 +16,27 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+// watchSettings 在没有文本标签时也监听设置。打开后沿用文档的冲突处理。
+func (app *App) watchSettings() {
+	path, err := fileio.ResolveTarget(app.settings.Path)
+
+	if err == nil {
+		err = app.session.watcher.subscribeSettings(path, func() {
+			if doc := app.session.byStoredPath(path); doc != nil {
+				app.handleDiskChange(doc, doc.Path)
+				return
+			}
+			_ = app.session.files.submit(func() error {
+				app.reloadSettings()
+				return nil
+			})
+		}, "")
+	}
+	if err != nil {
+		log.Printf("textend: watch settings: %v", err)
+	}
+}
+
 // resolveSettingsError 只有用户确认回退后才覆盖文件，启动时没有可用原文则恢复默认设置。
 func (app *App) resolveSettingsError(loadErr error) bool {
 	for loadErr != nil {

@@ -123,7 +123,7 @@ func (watcher *fileWatcher) receiveDirectoryEvents(key string, watch *directoryW
 
 			for _, subscription := range subscriptions {
 				if watchedFileChanged(root, subscription.path, events) {
-					watcher.onChange(subscription.document, subscription.path)
+					subscription.onChange()
 				}
 			}
 		})
@@ -138,6 +138,17 @@ func (watcher *fileWatcher) endDirectoryWatch(key string, watch *directoryWatch,
 	delete(watcher.directoryWatches, key)
 
 	for subscription := range watch.subscriptions {
+		retry := watchRoot != "" || (errors.Is(err, mygo.ErrWatchLimit) && key != subscription.path)
+
+		if watcher.settings == subscription {
+			watcher.stopSettings()
+
+			if retry {
+				_ = watcher.subscribeSettings(subscription.path, subscription.onChange, watchRoot)
+				subscription.onChange()
+			}
+			continue
+		}
 		doc := subscription.document
 
 		if watcher.entries[doc] != subscription {
@@ -146,8 +157,7 @@ func (watcher *fileWatcher) endDirectoryWatch(key string, watch *directoryWatch,
 		delete(watcher.entries, doc)
 
 		// 祖先监听下的目录重建后也可能超限，重新注册会走现有的单文件回退。
-		if (watchRoot != "" || (errors.Is(err, mygo.ErrWatchLimit) && key != subscription.path)) &&
-			doc.Path == subscription.path {
+		if retry && doc.Path == subscription.path {
 			watcher.subscribe(doc, watchRoot)
 		}
 	}

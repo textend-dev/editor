@@ -184,6 +184,11 @@ func (app *App) openAt(window *mygo.Window, path, errorTitle string, locate func
 					return app.showError(window, errorTitle, err)
 				}
 				finish(app.session.attach(content, blank))
+
+				// 刚打开的正文可能已包含尚未送达的外部修改，之后的磁盘核对会判定内容相同。
+				if entry := app.session.watcher.settings; entry != nil && fileio.SameTarget(target, entry.path) {
+					app.reloadSettings()
+				}
 				return nil
 			}
 		})

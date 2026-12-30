@@ -10,10 +10,11 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-// fileWatcher 随会话释放，文件和父目录订阅共用一份记录。
+// fileWatcher 让会话中的文档和应用设置共享父目录监听。
 type fileWatcher struct {
 	onChange         func(*text.Document, string)
 	entries          map[*text.Document]*watchEntry
+	settings         *watchEntry
 	directoryWatches map[string]*directoryWatch
 	watchFile        watchFunc
 	readFile         func(string) ([]byte, error)
@@ -33,6 +34,7 @@ type watchFunc func(path string, onChange func()) (stop func(), err error)
 type watchEntry struct {
 	document *text.Document
 	path     string
+	onChange func()
 	stop     func()
 }
 
@@ -59,6 +61,34 @@ const (
 	diskCheckStopSave
 )
 
+// subscribeSettings 在恢复会话前订阅，关闭文档和重建会话都保留这份监听。
+func (watcher *fileWatcher) subscribeSettings(path string, onChange func(), watchRoot string) error {
+	entry := &watchEntry{path: path, onChange: onChange}
+	watcher.settings = entry
+	err := watcher.start(entry, watchRoot)
+
+	if watcher.settings != entry {
+		entry.close()
+	} else if err != nil || entry.stop == nil {
+		watcher.stopSettings()
+	}
+	return err
+}
+
+func (watcher *fileWatcher) stopSettings() {
+	watcher.settings.close()
+	watcher.settings = nil
+}
+
+func (watcher *fileWatcher) start(entry *watchEntry, watchRoot string) (err error) {
+	if watcher.watchFile == nil {
+		entry.stop, err = watcher.watchNativeFile(entry, watchRoot)
+	} else {
+		entry.stop, err = watcher.watchFile(entry.path, entry.onChange)
+	}
+	return err
+}
+
 // add 监听文档路径。另存为改变路径后，先建立新监听，再释放旧监听。
 func (watcher *fileWatcher) add(doc *text.Document) {
 	watcher.subscribe(doc, "")
@@ -78,26 +108,23 @@ func (watcher *fileWatcher) subscribe(doc *text.Document, watchRoot string) {
 	if watchRoot != "" {
 		defer watcher.onChange(doc, path)
 	}
-
-	// WatchFiles 等待初始快照时会分发主线程事件。先记录订阅，避免重入时重复启动。
-	entry := &watchEntry{document: doc, path: path}
-	watcher.entries[doc] = entry
-	var err error
-
-	if watcher.watchFile == nil {
-		entry.stop, err = watcher.watchNativeFile(entry, watchRoot)
-	} else {
-		entry.stop, err = watcher.watchFile(path, func() { watcher.onChange(doc, path) })
-	}
-	previous.close()
-
-	if watcher.entries[doc] != entry {
-		entry.close()
-		return
-	}
-	if err != nil || entry.stop == nil || doc.Path != path {
+	if watcher.settings != nil && fileio.SameTarget(path, watcher.settings.path) {
 		watcher.remove(doc)
-		return
+	} else {
+		// WatchFiles 等待初始快照时会分发主线程事件。先记录订阅，避免重入时重复启动。
+		entry := &watchEntry{document: doc, path: path, onChange: func() { watcher.onChange(doc, path) }}
+		watcher.entries[doc] = entry
+		err := watcher.start(entry, watchRoot)
+		previous.close()
+
+		if watcher.entries[doc] != entry {
+			entry.close()
+			return
+		}
+		if err != nil || entry.stop == nil || doc.Path != path {
+			watcher.remove(doc)
+			return
+		}
 	}
 	if watchRoot != "" {
 		return

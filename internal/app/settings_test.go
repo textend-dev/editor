@@ -205,6 +205,140 @@ func TestSaveInvalidSettings(t *testing.T) {
 	}
 }
 
+func TestWatchSettingsWithoutTab(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	watcher := newFakeWatcherHub()
+	app.session.watcher.watchFile = watcher.watch
+	app.watchSettings()
+	defer app.session.watcher.stopSettings()
+	path := app.session.watcher.settings.path
+	write := func(source string) {
+		t.Helper()
+
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const valid = `{"tabs":{"width":240},"other":1}`
+	const invalid = `{"tabs":{"width":300},"files":{"hotExit":"Off"}}`
+	write(valid)
+	watcher.notify(t, path)
+
+	if app.settings.Current().Tabs.Width != 240 || app.session.byPath(path) != nil {
+		t.Fatal("external update must take effect without opening a tab")
+	}
+	write(invalid)
+	watcher.notify(t, path)
+
+	if app.settings.Current().Tabs.Width != 240 || dialogs.confirmOptions.Message != "" || !app.hasPendingSettingsError {
+		t.Fatal("invalid settings in the background should wait for focus")
+	}
+	write(`{"tabs":{"width":260}}`)
+	app.window.hasFocus = func() bool { return true }
+	app.checkActiveFile()
+
+	if app.settings.Current().Tabs.Width != 260 || dialogs.confirmOptions.Message != "" || app.hasPendingSettingsError {
+		t.Fatal("a correction before focus must supersede the obsolete warning")
+	}
+	write(invalid)
+	dialogs.beforeConfirm = func() { write(valid) }
+	watcher.notify(t, path)
+
+	if data, err := os.ReadFile(path); err != nil || string(data) != valid || app.settings.Current().Tabs.Width != 240 {
+		t.Fatalf("revert overwrote a newer file: %q, %v", data, err)
+	}
+	prompts := 0
+	dialogs.beforeConfirm = func() { prompts++ }
+	write(invalid)
+	watcher.notify(t, path)
+	watcher.notify(t, path)
+
+	if data, err := os.ReadFile(path); err != nil || string(data) != valid || prompts != 1 || app.settings.Current().Tabs.Width != 240 {
+		t.Fatalf("external revert: file = %q, prompts = %d, err = %v", data, prompts, err)
+	}
+}
+
+func TestSettingsOpenedBeforeNotification(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.window.hasFocus = func() bool { return true }
+	hub := newFakeWatcherHub()
+	app.session.watcher.watchFile = hub.watch
+	app.watchSettings()
+	defer app.session.watcher.stopSettings()
+	path := app.session.watcher.settings.path
+	write := func(source string) {
+		t.Helper()
+
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"tabs":{"width":256}}`)
+
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	hub.notify(t, path)
+
+	if app.settings.Current().Tabs.Width != 256 {
+		t.Errorf("document loaded before the watcher notified, got width %d", app.settings.Current().Tabs.Width)
+	}
+
+	const draft = `{"tabs":{"width":300}}`
+	doc.Editor.Buffer.Set(draft)
+	dialogs.diskChangeChoices = []diskChangeChoice{diskChangeKeepChanges, diskChangeReload}
+	write(`{"tabs":{"width":280}}`)
+	hub.notify(t, path)
+
+	if dialogs.diskChangePrompts != 1 || doc.Editor.Buffer.String() != draft || !doc.IsDirty() || app.settings.Current().Tabs.Width != 256 {
+		t.Errorf("Keep Changes: draft=%q, width=%d, prompts=%d", doc.Editor.Buffer.String(), app.settings.Current().Tabs.Width, dialogs.diskChangePrompts)
+	}
+	write(`{"tabs":{"width":290}}`)
+	hub.notify(t, path)
+
+	if dialogs.diskChangePrompts != 2 || doc.IsDirty() || app.settings.Current().Tabs.Width != 290 {
+		t.Fatalf("Reload: width=%d, prompts=%d", app.settings.Current().Tabs.Width, dialogs.diskChangePrompts)
+	}
+	if err := app.closeActiveTab(nil); err != nil {
+		t.Fatal(err)
+	}
+	write(draft)
+	hub.notify(t, path)
+
+	if app.settings.Current().Tabs.Width != 300 || app.session.byPath(path) != nil {
+		t.Fatal("closing the tab stopped the settings subscription")
+	}
+}
+
+func TestSettingsRevertRestoresEncoding(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.window.hasFocus = func() bool { return true }
+	app.watchSettings()
+	defer app.session.watcher.stopSettings()
+	const source = `{"theme":"light","custom":"中文"}` + "\r\n"
+	if err := os.WriteFile(app.settings.Path, []byte(testUTF8BOM+source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tester.Type("save-encoding utf16le")
+	tester.Key(0, ui.KeyEnter)
+
+	doc := app.session.activeDoc()
+	if dialogs.confirmOptions.Message != locales.ErrorInvalidSettings() || !tester.HasExactText("UTF-8 BOM") {
+		t.Fatalf("prompt = %q, encoding = %q", dialogs.confirmOptions.Message, text.EncodingLabel(doc))
+	}
+	assertUTF8BOMDiskText(t, doc.Path, testUTF8BOM+source)
+	if got := text.WithLineEndings(doc.Editor.Buffer); got != source || doc.IsDirty() {
+		t.Fatalf("reverted text = %q, dirty = %v", got, doc.IsDirty())
+	}
+}
+
 func TestSettingsRevertPreservesLaterInput(t *testing.T) {
 	app, dialogs := newTestApp(t)
 	app.window.hasFocus = func() bool { return true }

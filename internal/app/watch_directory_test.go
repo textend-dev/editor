@@ -6,7 +6,60 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/textend-dev/editor/internal/text"
 )
+
+// TestSettingsWatchLifetime 验证设置未打开、已打开和会话重建时都只保留一份监听。
+func TestSettingsWatchLifetime(t *testing.T) {
+	hub := newFakeWatcherHub()
+	watcher := newFileWatcher(nil)
+	watcher.watchFile = hub.watch
+	path := filepath.Join(t.TempDir(), "settings.json")
+	doc := &text.Document{Path: path, Missing: true}
+	changes := 0
+	onChange := func() { changes++ }
+
+	if err := watcher.subscribeSettings(path, onChange, ""); err != nil {
+		t.Fatal(err)
+	}
+	hub.notify(t, path)
+	watcher.add(doc)
+	hub.notify(t, path)
+	watcher.close()
+	hub.notify(t, path)
+
+	if changes != 3 || hub.unwatched[path] != 0 {
+		t.Fatalf("changes=%d stops=%d, want 3 0", changes, hub.unwatched[path])
+	}
+
+	watcher.stopSettings()
+
+	if len(hub.callbacks) != 0 || hub.unwatched[path] != 1 {
+		t.Fatal("quitting should release the settings watch once")
+	}
+}
+
+func TestRootWatchLossReregistersSettings(t *testing.T) {
+	hub := newFakeWatcherHub()
+	watcher := newFileWatcher(nil)
+	watcher.watchFile = hub.watch
+	directory := t.TempDir()
+	path := filepath.Join(directory, "settings.json")
+	changes := 0
+
+	if err := watcher.subscribeSettings(path, func() { changes++ }, ""); err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stopSettings()
+	watch := &directoryWatch{subscriptions: map[*watchEntry]struct{}{watcher.settings: {}}}
+	watcher.directoryWatches[directory] = watch
+	watcher.endDirectoryWatch(directory, watch, filepath.Dir(directory), nil)
+	hub.notify(t, path)
+
+	if changes != 2 {
+		t.Fatalf("changes=%d, want 2 after directory removal and a later write", changes)
+	}
+}
 
 // TestDocumentWatchReentry 验证启动监听期间再次打开并关闭同一文件不会重复注册或留下订阅。
 func TestDocumentWatchReentry(t *testing.T) {

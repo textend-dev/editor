@@ -114,6 +114,7 @@ func (app *App) onReady() {
 		settingsErr = fmt.Errorf("settings: locate settings.json: %w", settingsErr)
 	} else {
 		app.setDataDir(dataDir)
+		app.watchSettings()
 		settingsErr = app.settings.Load()
 	}
 	if !app.resolveSettingsError(settingsErr) {
@@ -134,6 +135,7 @@ func (app *App) onReady() {
 	mygo.App.OnBeforeQuit(app.onBeforeQuit)
 	mygo.App.OnQuit(func() {
 		app.session.releaseServers()
+		app.session.watcher.stopSettings()
 		app.session.watcher.close()
 		app.session.services.Wait()
 	})
