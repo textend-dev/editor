@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/go-json-experiment/json"
 	"go.lsp.dev/jsonrpc2"
@@ -144,7 +146,7 @@ func TestCompletion(t *testing.T) {
 		{"label":"multiple lines","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":2,"character":0}}}}
 	]}`)
 	query.snapshot = editor.NewBuffer("a\n中🙂re!\nb").Snapshot()
-	batch, err := query.completion(t.Context(), input)
+	batch, err := query.completion(t.Context(), input, "cpp")
 	items := batch.items
 
 	if err != nil || len(items) != 6 {
@@ -167,11 +169,87 @@ func TestCompletion(t *testing.T) {
 		}
 	}
 	query = featureRequest(t, "completion", cursorJSON, `[{"label":"read","documentation":"file"}]`)
-	batch, err = query.completion(t.Context(), input)
+	batch, err = query.completion(t.Context(), input, "cpp")
 	items = batch.items
 
 	if err != nil || len(items) != 1 || items[0].Insert != "read" || items[0].Documentation != "file" || items[0].Range != nil {
 		t.Errorf("array response: items %+v, error %v", items, err)
+	}
+}
+
+// TestJSONCompletionCaret 同一范围可以同时收到普通字符串和指定停靠点的片段。
+func TestJSONCompletionCaret(t *testing.T) {
+	const response = `[
+		{"label":"port","insertTextFormat":2,"textEdit":{"newText":"\"port\"","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":8}}}},
+		{"label":"point","insertTextFormat":2,"textEdit":{"newText":"\"po$0int\"","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":8}}}},
+		{"label":"policy","textEdit":{"newText":"\"policy\"","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":8}}}},
+		{"label":"position","insertTextFormat":2,"textEdit":{"newText":"\"position\": \"$1\"","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":8}}}},
+		{"label":"empty","filterText":"po","textEdit":{"newText":"\"\"","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":8}}}}
+	]`
+
+	for _, test := range []struct {
+		mode, before, want string
+		item               int
+	}{
+		{"json", "{\n  \"post\": 2\n}", `"port|"`, 0},
+		{"json", "{\n  \"post\": 2\n}", `"po|int"`, 1},
+		{"jsonc", "[\n  \"post\"\n]", `"policy|"`, 2},
+		{"jsonc", "{\n  \"post\"\n}", `"position": "|"`, 3},
+		{"json", "[\n  \"post\"\n]", `"|"`, 4},
+		{"typescript", "[\n  \"post\"\n]", `"port"|`, 0},
+	} {
+		t.Run(test.mode+"/"+test.want, func(t *testing.T) {
+			state := &editor.State{Buffer: editor.NewBuffer(test.before)}
+			tester := focusedEditor(t, state)
+			caret := strings.Index(test.before, "st")
+			query := featureRequest(t, "completion", cursorJSON, response)
+			query.snapshot = state.Buffer.Snapshot()
+			batch, err := query.completion(t.Context(), editor.CompletionRequest{Offset: caret, Prefix: "po"}, test.mode)
+
+			if err != nil || len(batch.items) != 5 {
+				t.Fatalf("候选 %v，错误 %v", batch.items, err)
+			}
+			state.Select(caret, caret)
+			state.ShowCompletions(-1, batch.items[test.item:test.item+1])
+			tester.Frame()
+			tester.Key(0, ui.KeyTab)
+			want := strings.Replace(test.before, `"post"`, test.want, 1)
+			pos := strings.IndexByte(want, '|')
+
+			if state.Buffer.String() != strings.Replace(want, "|", "", 1) || state.Selection() != (editor.Selection{Anchor: pos, Head: pos}) {
+				t.Fatalf("期望 %s，得到 %q，选区 %v", want, state.Buffer.String(), state.Selection())
+			}
+			state.Run(editor.Undo)
+
+			if state.Buffer.String() != test.before || state.Selection().Head != caret {
+				t.Fatal("撤销没有恢复正文和光标")
+			}
+		})
+	}
+}
+
+// TestJSONCompletionPartialEscape 输入中的转义尚未写完时，补全仍应保留两侧引号。
+func TestJSONCompletionPartialEscape(t *testing.T) {
+	const before = "[\n\"C:\\u\"\n]"
+	input := editor.CompletionRequest{Offset: strings.IndexByte(before, 'u') + 1, Prefix: "u"}
+
+	for _, mode := range []string{"json", "jsonc"} {
+		query := featureRequest(t, "completion", cursorJSON, `[{
+			"label":"\"C:\\\\Users\"","insertTextFormat":2,
+			"textEdit":{"newText":"\"C:\\\\\\\\Users\"","range":{"start":{"line":1,"character":0},"end":{"line":1,"character":6}}}
+		}]`)
+		query.snapshot = editor.NewBuffer(before).Snapshot()
+		batch, err := query.completion(t.Context(), input, mode)
+
+		if err != nil || len(batch.items) != 1 {
+			t.Fatalf("%s 候选 %v，错误 %v", mode, batch.items, err)
+		}
+		item := batch.items[0]
+		want := editor.Range{Start: len("[\n\""), End: input.Offset}
+
+		if item.Range == nil || *item.Range != want || item.Insert != `C:\\Users` {
+			t.Errorf("%s 替换范围 %v，内容 %q", mode, item.Range, item.Insert)
+		}
 	}
 }
 

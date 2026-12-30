@@ -118,7 +118,7 @@ func (items *completionList) UnmarshalJSONFrom(decoder *jsontext.Decoder) error 
 }
 
 // completion 只提交 MyGo 能完整应用的候选。多处编辑不能只执行其中一部分。
-func (query request) completion(ctx context.Context, input editor.CompletionRequest) (completionBatch, error) {
+func (query request) completion(ctx context.Context, input editor.CompletionRequest, modeID string) (completionBatch, error) {
 	batch := completionBatch{source: query.source}
 	params := query.at(input.Offset)
 	var items completionList
@@ -131,12 +131,20 @@ func (query request) completion(ctx context.Context, input editor.CompletionRequ
 	offset := editOffsets(query.snapshot)
 	batch.items = make([]editor.Completion, 0, len(items))
 	batch.ranges = make(map[span]*editor.Range)
+	isJSON := modeID == "json" || modeID == "jsonc"
+	var quoted *editor.Range
 	rangeFor := func(r span) *editor.Range {
 		if cached := batch.ranges[r]; cached != nil {
 			return cached
 		}
 		target := &editor.Range{Start: offset(r.Start), End: offset(r.End)}
 		batch.ranges[r] = target
+
+		// 输入中的转义可能尚未写完，只校验候选的 JSON 语法。
+		if isJSON && target.Start < input.Offset && input.Offset < target.End &&
+			hasDoubleQuotes(query.snapshot.Slice(target.Start, target.End)) {
+			quoted = target
+		}
 		return target
 	}
 
@@ -178,11 +186,54 @@ func (query request) completion(ctx context.Context, input editor.CompletionRequ
 			}
 			result.Snippet = snippet
 		}
+
+		// 同一范围也可能用于插入整个属性。只补全字符串时保留引号，让 MyGo 停在闭引号前。
+		if quoted != nil && result.Range == quoted {
+			if text, ok := stringContent(result); ok {
+				r := item.TextEdit.Range
+				r.Start.Character++
+				r.End.Character--
+				result.Range = rangeFor(r)
+				result.Insert, result.Snippet = text, nil
+
+				// 空 Insert 会使用 Label，清空内容需提交空片段。
+				if text == "" {
+					result.Snippet = &editor.Snippet{}
+				}
+			}
+		}
 		batch.items = append(batch.items, result)
 	}
 	return batch, nil
 }
 
+func hasDoubleQuotes(text string) bool {
+	return len(text) >= 2 && text[0] == '"' && text[len(text)-1] == '"'
+}
+
+// 片段里的转义由 MyGo 解析，保留服务器指定的停靠点。
+func stringContent(item editor.Completion) (string, bool) {
+	text := item.Insert
+
+	if item.Snippet != nil {
+		for i := 0; i < len(text); i++ {
+			switch text[i] {
+			case '$':
+				return "", false
+			case '\\':
+				i++
+			}
+		}
+		text = item.Snippet.Text()
+	}
+
+	if !hasDoubleQuotes(text) || !jsontext.Value(text).IsValid() {
+		return "", false
+	}
+	return text[1 : len(text)-1], true
+}
+
+// completionKind 将 LSP 的 CompletionItemKind 归入 MyGo 支持的候选类型。
 func completionKind(kind int) editor.CompletionKind {
 	switch kind {
 	case 2:

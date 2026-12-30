@@ -178,13 +178,14 @@ func (doc *Binding) complete(input editor.CompletionRequest) {
 	if input.Version != doc.buffer.Version() {
 		return
 	}
+	modeID := doc.modeID
 	doc.query("completion", doc.providers("completion"), func(ctx context.Context, queries []request) func() {
 		results := make([]completionBatch, len(queries))
 		var group sync.WaitGroup
 
 		for index, query := range queries {
 			group.Go(func() {
-				results[index], _ = query.completion(ctx, input)
+				results[index], _ = query.completion(ctx, input, modeID)
 			})
 		}
 		group.Wait()
