@@ -47,9 +47,7 @@ func (doc *Binding) uses(source *process) bool {
 
 // query 在主线程固定每个请求的来源和文档版本，后台执行后回到主线程应用。
 func (doc *Binding) query(feature string, providers []*process, execute func(context.Context, []request) func()) {
-	if cancel := doc.pending[feature]; cancel != nil {
-		cancel()
-	}
+	doc.cancelQuery(feature)
 	ctx, cancel := context.WithCancel(context.Background())
 	doc.pending[feature] = cancel
 	snapshot := doc.buffer.Snapshot()
@@ -114,6 +112,13 @@ func (doc *Binding) refresh() {
 	}
 }
 
+func (doc *Binding) cancelQuery(feature string) {
+	if cancel := doc.pending[feature]; cancel != nil {
+		cancel()
+		delete(doc.pending, feature)
+	}
+}
+
 // cancelQueries 编辑或解绑后，基于旧文档快照的请求全部失效。
 func (doc *Binding) cancelQueries() {
 	for _, cancel := range doc.pending {
@@ -144,10 +149,7 @@ func (doc *Binding) refreshRanges(hasEdits bool) {
 // ranges 当前版本尚无结果时，编辑器照常使用基础分词和原生折叠。
 func (doc *Binding) ranges(feature string, proc *process) {
 	if proc == nil {
-		if cancel := doc.pending[feature]; cancel != nil {
-			cancel()
-			delete(doc.pending, feature)
-		}
+		doc.cancelQuery(feature)
 		return
 	}
 	doc.query(feature, []*process{proc}, func(ctx context.Context, queries []request) func() {
@@ -171,7 +173,7 @@ func (doc *Binding) ranges(feature string, proc *process) {
 	})
 }
 
-// complete 并发请求，按注册顺序确定替换起点，不能共用同一替换范围的候选不加入列表。
+// complete 并发请求，按注册顺序合并仍在服务当前文档的候选。
 func (doc *Binding) complete(input editor.CompletionRequest) {
 	if input.Version != doc.buffer.Version() {
 		return
@@ -182,8 +184,7 @@ func (doc *Binding) complete(input editor.CompletionRequest) {
 
 		for index, query := range queries {
 			group.Go(func() {
-				start, items, _ := query.completion(ctx, input)
-				results[index] = completionBatch{source: query.source, start: start, items: items}
+				results[index], _ = query.completion(ctx, input)
 			})
 		}
 		group.Wait()
@@ -191,21 +192,17 @@ func (doc *Binding) complete(input editor.CompletionRequest) {
 			if selection := doc.state.Selection(); selection.Head != input.Offset || selection.Anchor != input.Offset {
 				return
 			}
-			batches := results[:0]
 			var hasSource bool
-
-			for _, batch := range results {
+			batches := slices.DeleteFunc(results, func(batch completionBatch) bool {
 				if !doc.uses(batch.source) {
-					continue
+					return true
 				}
 				hasSource = true
+				return len(batch.items) == 0
+			})
 
-				if len(batch.items) > 0 && (len(batches) == 0 || batch.start == batches[0].start) {
-					batches = append(batches, batch)
-				}
-			}
 			if hasSource {
-				clear(results[len(batches):])
+				doc.completionCaret = input.Offset
 				doc.showCompletions(batches)
 			}
 		}

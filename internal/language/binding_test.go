@@ -219,12 +219,7 @@ func TestRebindLanguage(t *testing.T) {
 	if rebound.Language() != next.Language {
 		t.Fatal("重载后仍绑定旧规则")
 	}
-	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
-	defer tester.Close()
-
-	if err := tester.Focus("Editor"); err != nil {
-		t.Fatal(err)
-	}
+	tester := focusedEditor(t, state)
 	tester.Key(ui.Cmd, ui.KeySlash)
 
 	if got := state.Buffer.String(); got != "# alpha\nbeta\n" {
@@ -287,24 +282,36 @@ func TestResultSources(t *testing.T) {
 	}
 }
 
-// TestCompletionAfterRestart 失效的首批候选不能决定另一台服务器的替换范围。
+func focusedEditor(t *testing.T, state *editor.State) *ui.Tester {
+	t.Helper()
+	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
+	t.Cleanup(tester.Close)
+
+	if err := tester.Focus("Editor"); err != nil {
+		t.Fatal(err)
+	}
+	return tester
+}
+
+// TestCompletionAfterRestart 交付前重启的服务器不能贡献旧候选。
 func TestCompletionAfterRestart(t *testing.T) {
 	fixture := newServerFixture(t)
 	state := &editor.State{Buffer: editor.NewBuffer("s")}
 	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("suffix"), fixture.provider("second"))
 	fixture.await(func() bool { return len(doc.providers("completion")) == 2 && len(doc.reports) == 1 })
-	tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
-	defer tester.Close()
-	if err := tester.Focus("Editor"); err != nil {
-		t.Fatal(err)
-	}
+	tester := focusedEditor(t, state)
 	state.Select(1, 1)
 	doc.complete(editor.CompletionRequest{Version: state.Buffer.Version(), Offset: 1, Prefix: "s", Explicit: true})
 	complete := fixture.next()
 	doc.connections[0].Restart()
 	complete()
 	tester.Frame()
+
+	if tester.HasExactText("suffix") || !tester.HasExactText("second") {
+		t.Fatal("旧进程的候选未被排除", tester.Texts())
+	}
 	tester.Key(0, ui.KeyEnter)
+
 	if got := state.Buffer.String(); got != "second" {
 		t.Fatalf("接受补全后得到 %q，期望 second", got)
 	}
@@ -329,13 +336,8 @@ func TestCompletionWithdrawal(t *testing.T) {
 			state := &editor.State{Buffer: editor.NewBuffer("")}
 			providers := []Provider{fixture.provider("ready"), fixture.provider("result")}
 			doc := fixture.bind(filepath.Join(t.TempDir(), "example.demo"), state, providers[:test.servers]...)
-			tester := ui.NewTester(func() { editor.View(state).Label("Editor") }, 640, 480)
-			defer tester.Close()
 			fixture.await(func() bool { return len(doc.providers("completion")) == test.servers })
-
-			if err := tester.Focus("Editor"); err != nil {
-				t.Fatal(err)
-			}
+			tester := focusedEditor(t, state)
 			tester.Type(test.prefix)
 			fixture.await(func() bool { return doc.pending["completion"] != nil })
 			fixture.await(func() bool { return doc.pending["completion"] == nil })
@@ -364,6 +366,77 @@ func TestCompletionWithdrawal(t *testing.T) {
 
 			if got := state.Buffer.String(); got != test.want {
 				t.Fatalf("按 Enter 后正文为 %q，期望 %q", got, test.want)
+			}
+		})
+	}
+}
+
+// TestCompletionRanges 两行同时输入，撤回一台服务器后，另一台的替换范围仍应跟随两个光标的编辑。
+func TestCompletionRanges(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		restart     int
+		backspace   bool
+		label, want string
+	}{
+		{"replace", 1, false, "port", `{"port": 0}`},
+		{"insert", 0, false, "ort", `{"port"}`},
+		{"replace after backspace", 1, true, "port", `{"port": 0}`},
+		{"insert after backspace", 0, true, "ort", `{"port"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newServerFixture(t)
+			state := &editor.State{Buffer: editor.NewBuffer("{\"p\"}\n{\"p\"}")}
+			doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("property"), fixture.provider("insert"))
+			fixture.await(func() bool { return len(doc.providers("completion")) == 2 })
+			tester := focusedEditor(t, state)
+			state.SetSelections(editor.Selection{Anchor: 3, Head: 3}, editor.Selection{Anchor: 9, Head: 9})
+			tester.Key(ui.Ctrl, ui.KeySpace)
+			fixture.await(func() bool { return doc.pending["completion"] != nil })
+			fixture.await(func() bool { return doc.pending["completion"] == nil })
+			tester.Frame()
+			tester.Type("o")
+
+			if !tester.HasExactText("port") || !tester.HasExactText("ort") || tester.HasExactText("factor") {
+				t.Fatal("输入后候选错误", tester.Texts())
+			}
+
+			if test.backspace {
+				tester.Key(0, ui.KeyBackspace)
+			}
+			before, selections := state.Buffer.String(), state.Selections()
+			doc.connections[test.restart].Restart()
+			tester.Frame()
+
+			if doc.completionMenu == nil {
+				t.Fatal("重启后菜单已关闭")
+			}
+
+			if items := doc.completionMenu.Items(); len(items) != 1 || items[0].Label != test.label {
+				t.Fatalf("重启后剩余候选为 %v", items)
+			}
+			tester.Key(0, ui.KeyTab)
+
+			if got := state.Buffer.String(); got != test.want+"\n"+test.want {
+				t.Fatalf("接受 %q 后得到 %q", test.label, got)
+			}
+			state.Run(editor.Undo)
+
+			if state.Buffer.String() != before || !slices.Equal(state.Selections(), selections) {
+				t.Fatal("撤销补全没有恢复原文和光标")
+			}
+			doc.Close()
+			fixture.services.Wait()
+			var requests int
+
+			for _, entry := range fixture.log() {
+				if entry.Method == "textDocument/completion" {
+					requests++
+				}
+			}
+
+			if requests != 2 {
+				t.Fatalf("两台服务器应各收到一次补全请求，实际共 %d 次", requests)
 			}
 		})
 	}

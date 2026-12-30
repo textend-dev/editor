@@ -20,6 +20,7 @@ type Binding struct {
 	off                     func()
 	pending                 map[string]context.CancelFunc
 	completions             []completionBatch
+	completionCaret         int
 	completionMenu          *editor.CompletionMenu
 	reports                 map[*Connection]*diagnosticReport
 	edited                  time.Time
@@ -166,6 +167,7 @@ func (doc *Binding) open(connection *Connection) {
 // changed 同一批编辑按旧文档的偏移倒序发送，避免前一次替换改变后续位置。
 func (doc *Binding) changed(old, current editor.Snapshot, changes []editor.Change) {
 	doc.folding.edit(old, current, changes)
+	doc.moveCompletions(changes)
 	doc.edited = time.Now()
 
 	for _, connection := range doc.connections {

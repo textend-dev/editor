@@ -3,6 +3,8 @@ package language
 import (
 	"cmp"
 	"context"
+	"slices"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -24,29 +26,68 @@ type completionItem struct {
 
 type completionBatch struct {
 	source *process
-	start  int
 	items  []editor.Completion
+	ranges map[span]*editor.Range
 }
 
-// showCompletions 只保留本次合入菜单的批次。最后一个来源退出时由 MyGo 收起菜单。
+// showCompletions 只在有多个来源时保留重建菜单所需的候选。
 func (doc *Binding) showCompletions(batches []completionBatch) {
-	var start int
 	var items []editor.Completion
 
 	for index, batch := range batches {
 		if index == 0 {
-			start, items = batch.start, batch.items
+			// 首批可能留有被过滤候选的空位，避免追加后继续引用其他来源已撤回的候选。
+			items = slices.Clip(batch.items)
 		} else {
 			items = append(items, batch.items...)
 		}
 	}
-	doc.state.ShowCompletions(start, items)
+	doc.state.ShowCompletions(-1, items)
 	doc.state.Refresh()
 
 	// MyGo 会过滤掉不匹配当前前缀的候选，未显示的列表不能在断连时重新弹出。
 	if doc.completionMenu != nil {
+		if len(batches) == 1 {
+			batches[0] = completionBatch{source: batches[0].source}
+		}
 		doc.completions = batches
 	}
+}
+
+// MyGo 只更新菜单内部的范围副本。撤回某个来源时，其余批次必须使用编辑后的偏移。
+func (doc *Binding) moveCompletions(changes []editor.Change) {
+	if len(doc.completions) < 2 {
+		return
+	}
+	move := func(offset int, right bool) int {
+		i := sort.Search(len(changes), func(i int) bool {
+			start := changes[i].OldStart
+			return start > offset || !right && start == offset
+		})
+
+		if i == 0 {
+			return offset
+		}
+		change := changes[i-1]
+
+		if offset >= change.OldEnd {
+			return offset + change.NewEnd - change.OldEnd
+		}
+
+		if right {
+			return change.NewEnd
+		}
+		return change.NewStart
+	}
+
+	for _, batch := range doc.completions {
+		for _, r := range batch.ranges {
+			// 光标处的插入归入替换范围，光标后的右边界不吸收边界处的插入。
+			r.Start = move(r.Start, false)
+			r.End = max(r.Start, move(r.End, r.End <= doc.completionCaret))
+		}
+	}
+	doc.completionCaret = move(doc.completionCaret, true)
 }
 
 // renderCompletions 继续输入时 MyGo 会重建候选列表，只有当前菜单关闭时才释放来源。
@@ -76,36 +117,31 @@ func (items *completionList) UnmarshalJSONFrom(decoder *jsontext.Decoder) error 
 	return json.UnmarshalDecode(decoder, (*[]completionItem)(items))
 }
 
-// completion 只向 MyGo 提交能用同一段光标前文本替换的候选。需要同时编辑其他位置的候选不能只执行一部分。
-func (query request) completion(ctx context.Context, input editor.CompletionRequest) (int, []editor.Completion, error) {
+// completion 只提交 MyGo 能完整应用的候选。多处编辑不能只执行其中一部分。
+func (query request) completion(ctx context.Context, input editor.CompletionRequest) (completionBatch, error) {
+	batch := completionBatch{source: query.source}
 	params := query.at(input.Offset)
 	var items completionList
 
 	if err := query.call(ctx, "textDocument/completion", params, &items); err != nil {
-		return 0, nil, err
+		return batch, err
 	}
-	prefix := params.Position
-	prefix.Character -= ui.UTF16Len(input.Prefix)
-	start := prefix
-	results := make([]editor.Completion, 0, len(items))
+	caret := params.Position
+	word := input.Offset - len(input.Prefix)
+	offset := editOffsets(query.snapshot)
+	batch.items = make([]editor.Completion, 0, len(items))
+	batch.ranges = make(map[span]*editor.Range)
+	rangeFor := func(r span) *editor.Range {
+		if cached := batch.ranges[r]; cached != nil {
+			return cached
+		}
+		target := &editor.Range{Start: offset(r.Start), End: offset(r.End)}
+		batch.ranges[r] = target
+		return target
+	}
 
 	for _, item := range items {
 		if item.Label == "" || len(item.AdditionalTextEdits) != 0 {
-			continue
-		}
-		from := prefix
-		insert := cmp.Or(item.InsertText, item.Label)
-
-		if edit := item.TextEdit; edit != nil {
-			from = edit.Range.Start
-
-			if edit.Range.End != params.Position || edit.NewText == "" ||
-				from.Line != params.Position.Line || from.Character > params.Position.Character {
-				continue
-			}
-			insert = edit.NewText
-		}
-		if len(results) > 0 && from != start {
 			continue
 		}
 		result := editor.Completion{
@@ -114,27 +150,39 @@ func (query request) completion(ctx context.Context, input editor.CompletionRequ
 			Detail:        item.Detail,
 			FilterText:    item.FilterText,
 			Documentation: string(item.Documentation),
-			Insert:        insert,
+		}
+
+		if edit := item.TextEdit; edit != nil {
+			r := edit.Range
+
+			if edit.NewText == "" || r.Start.Line != caret.Line || r.End.Line != caret.Line ||
+				r.Start.Character > caret.Character || r.End.Character < caret.Character {
+				continue
+			}
+			result.Insert = edit.NewText
+			result.Range = rangeFor(r)
+
+			// MyGo 用整个词筛选，补齐该候选保留的词首，不改变实际插入内容。
+			if start := result.Range.Start; start > word {
+				result.FilterText = input.Prefix[:start-word] + cmp.Or(item.FilterText, item.Label)
+			}
+		} else {
+			result.Insert = cmp.Or(item.InsertText, item.Label)
 		}
 
 		if item.InsertTextFormat == 2 {
-			snippet, err := editor.ParseSnippet(insert)
+			snippet, err := editor.ParseSnippet(result.Insert)
 
 			if err != nil {
 				continue
 			}
 			result.Snippet = snippet
 		}
-		start = from
-		results = append(results, result)
+		batch.items = append(batch.items, result)
 	}
-	if start == prefix {
-		return input.Offset - len(input.Prefix), results, nil
-	}
-	return offsetAt(query.snapshot, start), results, nil
+	return batch, nil
 }
 
-// completionKind 将 LSP 的 CompletionItemKind 归入 MyGo 支持的候选类型。
 func completionKind(kind int) editor.CompletionKind {
 	switch kind {
 	case 2:

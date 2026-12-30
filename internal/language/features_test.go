@@ -136,22 +136,42 @@ func TestCompletion(t *testing.T) {
 		{"label":"read","kind":3,"insertText":"read($1)","insertTextFormat":2,"documentation":{"kind":"plaintext","value":"read file"}},
 		{"label":"requires import","additionalTextEdits":[{"newText":"import x"}]},
 		{"label":"different start","textEdit":{"newText":"x","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":5}}}},
-		{"label":"different end","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":6}}}}
+		{"label":"different end","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":6}}}},
+		{"label":"partial","filterText":"ead","textEdit":{"newText":"ead","range":{"start":{"line":1,"character":4},"end":{"line":1,"character":5}}}},
+		{"label":"ad","textEdit":{"newText":"ad","range":{"start":{"line":1,"character":5},"end":{"line":1,"character":5}}}},
+		{"label":"before","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":4}}}},
+		{"label":"after","textEdit":{"newText":"x","range":{"start":{"line":1,"character":6},"end":{"line":1,"character":6}}}},
+		{"label":"multiple lines","textEdit":{"newText":"x","range":{"start":{"line":1,"character":3},"end":{"line":2,"character":0}}}}
 	]}`)
-	start, items, err := query.completion(t.Context(), input)
+	query.snapshot = editor.NewBuffer("a\n中🙂re!\nb").Snapshot()
+	batch, err := query.completion(t.Context(), input)
+	items := batch.items
 
-	if err != nil || start != len("a\n中🙂") || len(items) != 2 {
-		t.Fatalf("start %d, items %+v, error %v", start, items, err)
+	if err != nil || len(items) != 6 {
+		t.Fatalf("items %+v, error %v", items, err)
 	}
+
 	if items[0].Kind != editor.CompletionKeyword || items[0].FilterText != "return" || items[0].Insert != "return" ||
-		items[1].Kind != editor.CompletionFunction || items[1].Documentation != "read file" || items[1].Snippet == nil || items[1].Snippet.Text() != "read()" {
+		items[1].Kind != editor.CompletionFunction || items[1].Documentation != "read file" || items[1].Snippet == nil || items[1].Snippet.Text() != "read()" ||
+		items[1].Range != nil || items[4].FilterText != "read" || items[5].FilterText != "read" || items[5].Insert != "ad" {
 		t.Errorf("unexpected completions %+v", items)
 	}
-	query = featureRequest(t, "completion", cursorJSON, `[{"label":"read","documentation":"file"}]`)
-	start, items, err = query.completion(t.Context(), input)
+	caret := input.Offset
 
-	if err != nil || start != len("a\n中🙂") || len(items) != 1 || items[0].Insert != "read" || items[0].Documentation != "file" {
-		t.Errorf("array response: start %d, items %+v, error %v", start, items, err)
+	for i, want := range map[int]editor.Range{
+		0: {Start: caret - 2, End: caret}, 2: {Start: len("a\n中"), End: caret},
+		3: {Start: caret - 2, End: caret + 1}, 4: {Start: caret - 1, End: caret}, 5: {Start: caret, End: caret},
+	} {
+		if got := items[i].Range; got == nil || *got != want {
+			t.Errorf("%s range = %v, want %v", items[i].Label, got, want)
+		}
+	}
+	query = featureRequest(t, "completion", cursorJSON, `[{"label":"read","documentation":"file"}]`)
+	batch, err = query.completion(t.Context(), input)
+	items = batch.items
+
+	if err != nil || len(items) != 1 || items[0].Insert != "read" || items[0].Documentation != "file" || items[0].Range != nil {
+		t.Errorf("array response: items %+v, error %v", items, err)
 	}
 }
 

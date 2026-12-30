@@ -30,7 +30,7 @@ func offsetAt(snapshot editor.Snapshot, point position) int {
 	return snapshot.LineStart(point.Line) + ui.UTF16ByteOffset(snapshot.Line(point.Line), point.Character)
 }
 
-// editOffsets 在一批格式化结果中复用当前行。服务器可以按任意顺序返回编辑。
+// editOffsets 在一批编辑中复用当前行。服务器可以按任意顺序返回编辑。
 func editOffsets(snapshot editor.Snapshot) func(position) int {
 	line := -1
 	var text string

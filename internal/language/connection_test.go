@@ -124,7 +124,12 @@ func serverResponse(mode, method string) (string, error) {
 	case "textDocument/foldingRange":
 		return `[{"startLine":0,"endLine":1}]`, nil
 	case "textDocument/completion":
-		if mode == "suffix" {
+		switch mode {
+		case "property":
+			return `[{"label":"port","filterText":"\"port\"","insertTextFormat":2,"textEdit":{"newText":"\"port\": ${1:0}","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":4}}}},{"label":"factor"}]`, nil
+		case "insert":
+			return `[{"label":"ort","textEdit":{"newText":"ort","range":{"start":{"line":1,"character":3},"end":{"line":1,"character":3}}}}]`, nil
+		case "suffix":
 			return `[{"label":"suffix","textEdit":{"newText":"uffix","range":{"start":{"line":0,"character":1},"end":{"line":0,"character":1}}}}]`, nil
 		}
 		return fmt.Sprintf(`[{"label":%q}]`, mode), nil
