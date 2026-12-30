@@ -30,6 +30,50 @@ func offsetAt(snapshot editor.Snapshot, point position) int {
 	return snapshot.LineStart(point.Line) + ui.UTF16ByteOffset(snapshot.Line(point.Line), point.Character)
 }
 
+// editOffsets 在一批格式化结果中复用当前行。服务器可以按任意顺序返回编辑。
+func editOffsets(snapshot editor.Snapshot) func(position) int {
+	line := -1
+	var text string
+	var start, offset, column int
+
+	return func(point position) int {
+		if point.Line >= snapshot.LineCount() {
+			return snapshot.Len()
+		}
+		if point.Line != line {
+			line = point.Line
+			start, text = snapshot.LineStart(line), snapshot.Line(line)
+			offset, column = 0, 0
+		} else if point.Character < column {
+			offset, column = 0, 0
+		}
+		next := offset + ui.UTF16ByteOffset(text[offset:], point.Character-column)
+		// 列号落在代理对中间或超出行末时，按实际跨过的文本推进。
+		column += ui.UTF16Len(text[offset:next])
+		offset = next
+		return start + offset
+	}
+}
+
+// changePositions 按 MyGo 给出的旧正文偏移顺序前进，只计算相邻端点之间的 UTF-16 长度。
+func changePositions(snapshot editor.Snapshot) func(int) position {
+	var point position
+	var offset int
+
+	return func(end int) position {
+		if line := snapshot.LineOf(end); line != point.Line {
+			point = position{Line: line}
+			offset = snapshot.LineStart(line)
+		}
+		snapshot.Chunks(offset, end, func(text string) bool {
+			point.Character += ui.UTF16Len(text)
+			return true
+		})
+		offset = end
+		return point
+	}
+}
+
 // Location 在目标文档打开后才能换算成字节偏移。
 type Location struct {
 	URI             string

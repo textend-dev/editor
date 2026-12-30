@@ -30,6 +30,27 @@ func TestPosition(t *testing.T) {
 	}
 }
 
+// TestBatchPositions 逐点核对批量换算，包含重复端点、逆序编辑、代理对和越界列。
+func TestBatchPositions(t *testing.T) {
+	snapshot := editor.NewBuffer("中🙂a\né\n").Snapshot()
+	offset := editOffsets(snapshot)
+
+	for _, point := range []position{
+		{0, 1}, {0, 2}, {0, 3}, {0, 3}, {0, 90}, {0, 1}, {1, 1}, {0, 4}, {2, 0}, {3, 0},
+	} {
+		if got, want := offset(point), offsetAt(snapshot, point); got != want {
+			t.Fatalf("offset at %v = %d, want %d", point, got, want)
+		}
+	}
+	point := changePositions(snapshot)
+
+	for _, end := range []int{0, 3, 7, 7, 8, 9, 11, 12} {
+		if got, want := point(end), positionAt(snapshot, end); got != want {
+			t.Fatalf("position at %d = %v, want %v", end, got, want)
+		}
+	}
+}
+
 const (
 	documentJSON = `{"textDocument":{"uri":"file:///src"}}`
 	cursorJSON   = `{"textDocument":{"uri":"file:///src"},"position":{"line":1,"character":5}}`
@@ -159,11 +180,13 @@ func TestHoverAndDefinition(t *testing.T) {
 	}
 }
 
-// TestFormat 验证服务器的多个替换可一次撤销，修改位置使用编辑前的 UTF-16 坐标。
+// TestFormat 服务器可以逆序返回编辑，同一位置的插入保持原顺序，整批修改一次撤销。
 func TestFormat(t *testing.T) {
 	query := featureRequest(t, "formatting", `{"textDocument":{"uri":"file:///src"},"options":{"tabSize":4,"insertSpaces":false}}`, `[
-		{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"first"},
-		{"range":{"start":{"line":1,"character":3},"end":{"line":1,"character":5}},"newText":"read"}
+		{"range":{"start":{"line":1,"character":3},"end":{"line":1,"character":5}},"newText":"read"},
+		{"range":{"start":{"line":1,"character":1},"end":{"line":1,"character":1}},"newText":"a"},
+		{"range":{"start":{"line":1,"character":1},"end":{"line":1,"character":1}},"newText":"b"},
+		{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"first"}
 	]`)
 	edits, err := query.format(t.Context(), 4, false)
 
@@ -173,7 +196,7 @@ func TestFormat(t *testing.T) {
 	buffer := editor.NewBuffer(query.snapshot.String())
 	buffer.Edit(edits...)
 
-	if buffer.String() != "first\n中🙂read\nb\nc" || !buffer.Undo() || buffer.String() != query.snapshot.String() {
+	if buffer.String() != "first\n中ab🙂read\nb\nc" || !buffer.Undo() || buffer.String() != query.snapshot.String() {
 		t.Fatalf("invalid formatting or undo: %+v", edits)
 	}
 }

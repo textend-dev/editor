@@ -137,12 +137,13 @@ func (query request) format(ctx context.Context, tabSize int, insertSpaces bool)
 	if err := query.call(ctx, "textDocument/formatting", params, &changes); err != nil {
 		return nil, err
 	}
+	offset := editOffsets(query.snapshot)
 	edits := make([]editor.Edit, len(changes))
 
 	for index, change := range changes {
 		edits[index] = editor.Edit{
-			Start: offsetAt(query.snapshot, change.Range.Start),
-			End:   offsetAt(query.snapshot, change.Range.End),
+			Start: offset(change.Range.Start),
+			End:   offset(change.Range.End),
 			Text:  change.NewText,
 		}
 	}

@@ -178,11 +178,14 @@ func (doc *Binding) changed(old, current editor.Snapshot, changes []editor.Chang
 			var edits []map[string]any
 
 			if proc.sync.Change == 2 {
-				for _, change := range slices.Backward(changes) {
-					edits = append(edits, map[string]any{
-						"range": span{Start: positionAt(old, change.OldStart), End: positionAt(old, change.OldEnd)},
+				point := changePositions(old)
+				edits = make([]map[string]any, len(changes))
+
+				for index, change := range changes {
+					edits[len(changes)-1-index] = map[string]any{
+						"range": span{Start: point(change.OldStart), End: point(change.OldEnd)},
 						"text":  current.Slice(change.NewStart, change.NewEnd),
-					})
+					}
 				}
 			} else {
 				edits = []map[string]any{{"text": current.String()}}
