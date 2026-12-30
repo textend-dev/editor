@@ -19,6 +19,7 @@ import (
 
 // registrations 只在后台入口执行期间接收本次启用的资源。
 type registrations struct {
+	contexts *contexts
 	locale   func(string, string) error
 	theme    func(theme.Definition) error
 	language func(id, name, source string, files []string) error
@@ -27,9 +28,10 @@ type registrations struct {
 
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
 type background struct {
-	root   *os.Root
-	loop   *eventloop.Loop
-	cancel context.CancelFunc
+	contexts *contexts
+	root     *os.Root
+	loop     *eventloop.Loop
+	cancel   context.CancelFunc
 }
 
 // runBackground 只在启动期间接受启用或重载任务的取消信号。
@@ -39,7 +41,7 @@ func runBackground(ctx context.Context, root *os.Root, manifest Manifest, hooks 
 		return nil, err
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	state := &background{root: root, cancel: cancel}
+	state := &background{root: root, cancel: cancel, contexts: hooks.contexts}
 	stop := context.AfterFunc(ctx, cancel)
 	err := state.load(lifetime, manifest, hooks)
 
@@ -110,6 +112,9 @@ func (state *background) load(ctx context.Context, manifest Manifest, hooks regi
 	var runtime *moejs.Runtime
 	importer := &moejs.Importer{Resolve: resolve, Meta: func(realm *moejs.Realm, module *moejs.Module, meta *moejs.Object) error {
 		if module == modules[core.Name] {
+			if err := state.bindContexts(runtime, realm, meta, manifest.PackageName); err != nil {
+				return err
+			}
 			return hooks.bind(runtime, realm, meta, prefix)
 		}
 		resolvePath := runtime.Function("resolve", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
@@ -243,5 +248,8 @@ func (state *background) Close() {
 	if state.loop != nil {
 		state.loop.Terminate()
 	}
+	state.contexts.mu.Lock()
+	delete(state.contexts.views, state)
+	state.contexts.mu.Unlock()
 	state.root.Close()
 }

@@ -38,6 +38,7 @@ func (snapshot *resources) sameIndex(next *resources) bool {
 // hooks 入口执行期间暂存全部注册，失败时一起丢弃。
 func (loader *Loader) hooks(root *os.Root, pending *resources) registrations {
 	return registrations{
+		contexts: &loader.contexts,
 		locale: func(tag, name string) error {
 			return loader.registerLocale(root, pending, tag, name)
 		},

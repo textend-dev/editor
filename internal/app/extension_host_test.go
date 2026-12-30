@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/extension"
+	"github.com/textend-dev/editor/internal/settings"
 )
 
 // extensionCallbacks 让测试在主线程上接收后台结果，时机由调用方决定。
@@ -26,8 +27,13 @@ func TestExtensionLifecycle(t *testing.T) {
 
 	for file, contents := range map[string]string{
 		"package.json": `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":"./main.ts"}`,
-		"main.ts":      `const loaded: boolean = true`,
-		"schema.json":  `{"type":"object","properties":{"blame":{"type":"boolean","title":"Blame","default":true}}}`,
+		"main.ts": `
+			import { useApp, useExtension } from '@textend/core';
+			if (useApp().settings().tabs.width !== 160 || !useExtension().settings()?.blame) {
+				throw Error('missing initial settings');
+			}
+		`,
+		"schema.json": `{"type":"object","properties":{"blame":{"type":"boolean","title":"Blame","default":true}}}`,
 	} {
 		if err := os.WriteFile(filepath.Join(development, file), []byte(contents), 0600); err != nil {
 			t.Fatal(err)
@@ -70,8 +76,14 @@ func TestExtensionLifecycle(t *testing.T) {
 		}
 	}
 	writeExtensionFile(t, development, "package.json", `{"name":"@textend/extension-git","textend":{"id":"git","name":"Git"},"exports":{".":"./lib/background/start.ts"}}`)
-	writeExtensionFile(t, dir, "start.ts", "export {}")
-	writeExtensionFile(t, development, "schema.json", `{"type":"object","properties":{"blame":{"type":"boolean","title":"t:blame","default":true}}}`)
+	writeExtensionFile(t, dir, "start.ts", `
+		import { useExtension } from '@textend/core';
+		if (!useExtension().settings()?.history) throw Error('outdated schema');
+	`)
+	writeExtensionFile(t, development, "schema.json", `{"type":"object","properties":{
+		"blame":{"type":"boolean","title":"t:blame","default":true},
+		"history":{"type":"boolean","title":"History","default":true}
+	}}`)
 	writeExtensionFile(t, development, "i18n/en.json", `{"blame":"Show blame"}`)
 	app.extensions.run(name, reloadExtension, func(ctx context.Context, loader *extension.Loader) (string, error) {
 		return name, loader.Reload(ctx, name)
@@ -80,10 +92,17 @@ func TestExtensionLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	receiveExtension(t, callbacks)
+	// 重载已读取声明，设置页在接收结果之前又保存了一次。
+	apply = <-callbacks
+	changes := []settings.Change{{Path: []string{"blame"}, Value: false}}
+
+	if _, err := app.writeSettings(nil, app.extensions.settings[name], changes, ""); err != nil {
+		t.Fatal(err)
+	}
+	apply()
 	statuses = app.extensions.statuses.Peek()
 
-	if config := app.extensions.settings[name]; config == nil || config.text(config.fields[0].Title) != "Show blame" {
+	if config := app.extensions.settings[name]; config == nil || config.value([]string{"blame"}) != false || config.text(config.fields[0].Title) != "Show blame" {
 		t.Fatal("重载后未读取包根目录中更新的设置和私有译文")
 	}
 	app.extensions.stop()
@@ -120,7 +139,10 @@ func TestExtensionLifecycle(t *testing.T) {
 	if len(restored) != 1 || restored[0].Installation != statuses[0].Installation || restored[0].IsActive || restarted.extensions.isBusy.Peek() {
 		t.Fatalf("after restart: %+v", restored)
 	}
-	writeExtensionFile(t, dir, "start.ts", "export {}")
+	writeExtensionFile(t, dir, "start.ts", `
+		import { useExtension } from '@textend/core';
+		if (useExtension().settings()?.blame !== false) throw Error('missing saved settings');
+	`)
 	callbacks = extensionCallbacks(restarted.extensions)
 	restarted.extensions.start()
 	receiveExtension(t, callbacks)

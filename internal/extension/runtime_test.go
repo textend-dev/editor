@@ -95,11 +95,11 @@ func TestBackgroundCore(t *testing.T) {
 
 		const names = Object.getOwnPropertyNames(core).sort().join(",")
 
-		if (names !== "defineLanguage,defineLanguageServer,defineLocale,defineTheme") {
+		if (names !== "defineLanguage,defineLanguageServer,defineLocale,defineTheme,useApp,useExtension") {
 			throw new Error("unexpected SDK exports: " + names)
 		}
 
-		for (const key of ["registerLocale", "registerTheme", "registerLanguage", "registerLanguageServer"]) {
+		for (const key of ["app", "extension", "registerLocale", "registerTheme", "registerLanguage", "registerLanguageServer"]) {
 			if (key in import.meta || key in globalThis) throw new Error("exposed host binding: " + key)
 		}
 	`)

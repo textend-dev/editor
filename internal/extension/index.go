@@ -42,6 +42,7 @@ func Open(directory string) (*Loader, error) {
 	}
 	loader := &Loader{
 		directory: directory,
+		contexts:  contexts{sources: make(map[string]contextSource), views: make(map[*background]map[string]*contextView)},
 		run:       runBackground,
 		entries:   make(map[string]*entry, len(index)),
 		loading:   make(map[string]context.CancelFunc),
@@ -52,6 +53,7 @@ func Open(directory string) (*Loader, error) {
 
 		if record.IsEnabled {
 			loader.loading[packageName] = nil
+			loader.contexts.sources[packageName] = contextSource{enabled: true}
 		}
 	}
 	if err := loader.scanReleases(""); err != nil {

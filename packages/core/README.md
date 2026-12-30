@@ -43,6 +43,26 @@ Each extension can register one language server. Call `defineLanguageServer()` o
 
 All four functions return `void`. Textend applies the definitions together once the entry finishes successfully and removes them when the extension stops.
 
+## Read settings and watch for changes
+
+Use `useApp()` for application settings and `useExtension<T>()` for your own extension. To read another extension’s settings, pass its full npm package name. The type `T` describes that extension’s settings and defaults to `unknown`.
+
+```ts
+import { useApp, useExtension } from '@textend/core';
+
+const app = useApp();
+const json = useExtension<{ command: string }>('@textend/extension-json');
+
+const font = app.settings().editor.fontFamily;
+const command = json.settings()?.command;
+```
+
+Both contexts provide `onSettingsChange((current, previous) => …)`. Read the initial snapshot with `settings()`. The callback runs only when the effective settings change. By then, `settings()` returns `current`. Treat snapshots and their nested objects and arrays as read-only. Textend reuses each snapshot as `previous` on the next change.
+
+An extension’s settings remain readable when it’s disabled. If settings are unavailable, `settings()` returns `undefined`. Use `enabled()` to check the user’s choice and `active()` to check whether the background instance is running.
+
+Subscribe with `onChange(callback)` to receive `ready` for an active instance and each successful replacement, or `unavailable` when it stops without a replacement. The subscription takes effect immediately. Events arrive asynchronously. All subscriptions end when your extension stops.
+
 ## Build the SDK locally
 
 In the editor repository, TypeScript resolves `@textend/core` directly to `packages/core/src/index.ts`. After `bun ci`, you can edit the SDK and run `bun run typecheck` without building it first.
@@ -51,13 +71,13 @@ To try the SDK in a separate extension, run these commands from the repository r
 
 ```sh
 bun ci
-bun scripts/pack.ts @textend/core@0.2.0
+bun scripts/pack.ts @textend/core@0.3.0
 ```
 
 In your extension directory, install the archive from the editor’s `build/` directory.
 
 ```sh
-bun add --dev /path/to/editor/build/textend-core-0.2.0.tgz
+bun add --dev /path/to/editor/build/textend-core-0.3.0.tgz
 ```
 
 ## License

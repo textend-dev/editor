@@ -66,6 +66,7 @@ func (loader *Loader) remove(packageName string, current *entry) error {
 	}
 	current.stop()
 	delete(loader.entries, packageName)
+	loader.contexts.publish(packageName, nil)
 	return nil
 }
 

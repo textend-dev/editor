@@ -46,8 +46,53 @@ export interface LanguageServerOptions {
   rootMarkers?: (string | string[])[];
 }
 
+type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+
+/** Effective application settings, including defaults for omitted fields. */
+export type AppSettings = DeepReadonly<{
+  editor: {
+    fontFamily: string;
+    lineNumbers: 'on' | 'relative' | 'off';
+    noScrollPastEnd: boolean;
+  };
+  files: { hotExit: 'onExit' | 'onExitAndWindowClose' | 'off' };
+  tabs: { position: 'left' | 'right'; width: number };
+  theme: string;
+}>;
+
+interface SettingsContext<T> {
+  /** Returns the current settings snapshot. */
+  readonly settings: () => T;
+  /**
+   * Runs after the effective settings change. Read the initial value with
+   * `settings()`. Events are delivered asynchronously, even while the caller awaits
+   * initialization. The subscription ends when the caller stops.
+   */
+  readonly onSettingsChange: (callback: (current: T, previous: T) => void) => void;
+}
+
+/** Provides access to the editor's application settings. */
+export type AppContext = SettingsContext<AppSettings>;
+
+/** Settings remain readable while the extension is disabled. Unavailable settings are `undefined`. */
+export interface ExtensionContext<T = unknown> extends SettingsContext<DeepReadonly<T> | undefined> {
+  /** Whether the user has enabled the extension. */
+  readonly enabled: () => boolean;
+  /** Whether the extension has an active background instance. */
+  readonly active: () => boolean;
+  /**
+   * Receives `ready` for an active instance and each successful replacement.
+   * Receives `unavailable` when the instance stops without a replacement.
+   * Events are delivered asynchronously, even while the caller awaits
+   * initialization. The subscription ends when the caller stops.
+   */
+  readonly onChange: (callback: (event: 'ready' | 'unavailable') => void | Promise<void>) => void;
+}
+
 // 宿主只在 SDK 模块的 import.meta 上注入这些绑定。
 interface HostBindings {
+  app(): AppContext;
+  extension<T>(packageName?: string): ExtensionContext<T>;
   registerLocale(id: string, src: string): void;
   registerTheme(id: string, name: string, appearance: ThemeOptions['appearance'], src: string): void;
   registerLanguage(id: string, name: string, src: string, ...files: string[]): void;
@@ -55,6 +100,19 @@ interface HostBindings {
 }
 
 const host = import.meta as ImportMeta & HostBindings;
+
+/** Returns the application context. */
+export function useApp(): AppContext {
+  return host.app();
+}
+
+/**
+ * Returns the current extension's context or that of another extension by
+ * its full npm package name. Pass its settings type as `T`.
+ */
+export function useExtension<T = unknown>(packageName?: string): ExtensionContext<T> {
+  return host.extension<T>(packageName);
+}
 
 /** Adds a display language to the editor during extension activation. */
 export function defineLocale({ id, src }: LocaleOptions): void {

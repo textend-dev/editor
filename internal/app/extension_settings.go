@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,12 +22,21 @@ import (
 
 // extensionSettings 随所选版本替换，界面只订阅当前值。包名用于安装，ID 用于配置文件。
 type extensionSettings struct {
+	packageName  string
 	path         string
 	documentPath string // 标签持有的路径。打开后移走配置并留下软链接时，标签仍保留原路径。
 	fields       []settings.Field
 	catalog      *i18n.Catalog
 	values       *ui.Signal[map[string]any]
 	beforeEdit   map[string]any
+}
+
+// snapshot 没有设置声明时，SDK 读到 undefined。
+func (config *extensionSettings) snapshot() map[string]any {
+	if config == nil {
+		return nil
+	}
+	return config.values.Peek()
 }
 
 // serverConfig 命令或参数仍在编辑时，新文档和已有连接使用相同的已生效值。
@@ -101,26 +111,34 @@ func (config *extensionSettings) text(label string) string {
 
 // refreshSettings 安装和更新时补齐缺项。切换版本时沿用已有文件，不改写其内容。
 func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDefaults bool) error {
-	previous := host.settings[pkg.PackageName]
-	delete(host.settings, pkg.PackageName)
+	var config *extensionSettings
+	var err error
 
-	if pkg.ID == "" || pkg.Directory == "" {
-		return nil
-	}
-	root, err := os.OpenRoot(pkg.Directory)
+	if pkg.ID != "" && pkg.Directory != "" {
+		var root *os.Root
+		root, err = os.OpenRoot(pkg.Directory)
 
-	if err != nil {
-		return fmt.Errorf("%s: %w", pkg.PackageName, err)
+		if err == nil {
+			defer root.Close()
+			config, err = host.readSettings(pkg, root.FS(), shouldWriteDefaults)
+		} else {
+			err = fmt.Errorf("%s: %w", pkg.PackageName, err)
+		}
 	}
-	defer root.Close()
-	files := root.FS()
+	host.loader.SetExtensionSettings(pkg.PackageName, config.snapshot())
+	host.applySettings(pkg.PackageName, config)
+	return err
+}
+
+// readSettings 重载时由加载任务读取，入口与设置页使用同一份声明和初值。
+func (host *extensionHost) readSettings(pkg extension.Package, files fs.FS, shouldWriteDefaults bool) (*extensionSettings, error) {
 	fields, err := settings.ReadSchema(files)
 
 	if err != nil {
-		return fmt.Errorf("%s: %w", pkg.PackageName, err)
+		return nil, fmt.Errorf("%s: %w", pkg.PackageName, err)
 	}
 	if len(fields) == 0 {
-		return nil
+		return nil, nil
 	}
 	catalog, err := extension.ReadPrivateCatalog(files)
 
@@ -130,10 +148,8 @@ func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDef
 	configPath := host.settingsPath(pkg.ID)
 	values, missing, err := settings.ReadValues(configPath, fields)
 	config := &extensionSettings{
-		path: configPath, fields: fields, catalog: catalog, values: ui.NewSignalFunc(values, nil),
+		packageName: pkg.PackageName, path: configPath, fields: fields, catalog: catalog, values: ui.NewSignalFunc(values, nil),
 	}
-	// 声明仍然可用。用户修复 JSON 并保存后，原有控件即可显示新值。
-	host.settings[pkg.PackageName] = config
 
 	if err == nil && len(missing) > 0 {
 		if !shouldWriteDefaults {
@@ -145,13 +161,23 @@ func (host *extensionHost) refreshSettings(pkg extension.Package, shouldWriteDef
 		}
 	}
 	config.documentPath, _ = fileio.ResolveTarget(configPath)
+	return config, err
+}
+
+func (host *extensionHost) applySettings(name string, config *extensionSettings) {
+	previous := host.settings[name]
+
+	if config == nil {
+		delete(host.settings, name)
+		return
+	}
+	host.settings[name] = config
 
 	// 重载扩展不会重新打开配置标签。原路径仍指向同一目标时保留草稿关联。
 	if previous != nil && previous.documentPath != "" && previous.documentPath != config.documentPath &&
 		fileio.ResolvesTo(previous.documentPath, config.documentPath) {
 		config.documentPath = previous.documentPath
 	}
-	return err
 }
 
 // settingsPath 正式版、开发版及卸载操作共用扩展 ID 对应的配置文件。
@@ -192,6 +218,11 @@ func (config *extensionSettings) reload(host *extensionHost) {
 	}
 	previous := config.values.Peek()
 	config.values.Set(values)
+
+	if host != nil && config.packageName != "" {
+		host.settingsChanged = true
+		host.loader.SetExtensionSettings(config.packageName, values)
+	}
 
 	if config.beforeEdit == nil {
 		host.refreshServerSettings(config, previous)

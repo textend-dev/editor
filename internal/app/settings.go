@@ -162,6 +162,9 @@ func (app *App) configureEditor(state *editor.State, config settings.EditorConfi
 }
 
 func (app *App) onSettingChanged(previous, current settings.Config) {
+	if app.extensions != nil {
+		app.extensions.loader.SetAppSettings(current)
+	}
 	if previous.Editor != current.Editor || previous.Theme != current.Theme {
 		app.applyEditorSettings(current.Editor, app.displayTheme())
 	} else {

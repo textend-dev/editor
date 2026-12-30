@@ -14,7 +14,7 @@
       "name": "@textend/extension-json",
       "version": "0.1.0",
       "devDependencies": {
-        "@textend/core": "^0.2.0",
+        "@textend/core": "^0.3.0",
       },
       "peerDependencies": {
         "@textend/extension-language-json": "^0.1.0",
@@ -28,7 +28,7 @@
       "name": "@textend/extension-language-json",
       "version": "0.1.0",
       "devDependencies": {
-        "@textend/core": "^0.2.0",
+        "@textend/core": "^0.3.0",
       },
       "peerDependencies": {
         "typescript": "^7.0.2",
@@ -38,7 +38,7 @@
       "name": "@textend/extension-language-typescript",
       "version": "0.1.0",
       "devDependencies": {
-        "@textend/core": "^0.2.0",
+        "@textend/core": "^0.3.0",
       },
       "peerDependencies": {
         "typescript": "^7.0.2",
@@ -48,7 +48,7 @@
       "name": "@textend/extension-locale-zh",
       "version": "0.1.2",
       "devDependencies": {
-        "@textend/core": "^0.2.0",
+        "@textend/core": "^0.3.0",
       },
       "peerDependencies": {
         "typescript": "^7.0.2",
@@ -58,7 +58,7 @@
       "name": "@textend/extension-typescript",
       "version": "0.1.0",
       "devDependencies": {
-        "@textend/core": "^0.2.0",
+        "@textend/core": "^0.3.0",
       },
       "peerDependencies": {
         "@textend/extension-language-typescript": "^0.1.0",
@@ -70,7 +70,7 @@
     },
     "packages/core": {
       "name": "@textend/core",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "peerDependencies": {
         "typescript": "^7.0.2",
       },

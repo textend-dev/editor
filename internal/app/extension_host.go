@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -20,21 +21,22 @@ import (
 
 // extensionHost 由进程持有。主线程维护展示状态，后台执行任务期间独占加载器。
 type extensionHost struct {
-	loader        *extension.Loader
-	statuses      *ui.Signal[[]extension.Status]
-	isBusy        *ui.Signal[bool]
-	locales       localePacks
-	refreshThemes func([]extension.Status)
-	refreshModes  func()
-	settingsDir   string
-	settings      map[string]*extensionSettings
-	listings      map[string]marketplace.Listing
-	progress      *ui.Signal[map[string]*extensionJob]
-	queue         []*extensionJob
-	dispatch      func(func())
-	ctx           context.Context
-	cancel        context.CancelFunc
-	pending       sync.WaitGroup
+	loader          *extension.Loader
+	statuses        *ui.Signal[[]extension.Status]
+	isBusy          *ui.Signal[bool]
+	locales         localePacks
+	refreshThemes   func([]extension.Status)
+	refreshModes    func()
+	settingsDir     string
+	settingsChanged bool // 任务执行期间主线程接纳了新的扩展设置。
+	settings        map[string]*extensionSettings
+	listings        map[string]marketplace.Listing
+	progress        *ui.Signal[map[string]*extensionJob]
+	queue           []*extensionJob
+	dispatch        func(func())
+	ctx             context.Context
+	cancel          context.CancelFunc
+	pending         sync.WaitGroup
 }
 
 // extensionAction 返回受影响的完整包名。
@@ -51,6 +53,7 @@ func (app *App) initExtensions(dataDir string) {
 		log.Printf("textend: %v", err)
 		return
 	}
+	loader.SetAppSettings(app.settings.Current())
 	statuses := loader.Statuses()
 	ctx, cancel := context.WithCancel(context.Background())
 	app.extensions = &extensionHost{
@@ -227,6 +230,7 @@ func (host *extensionHost) advance() {
 		job.cancel = nil
 		host.progress.Notify()
 	}
+	host.settingsChanged = false
 	job.turn <- host.statuses.Peek()
 }
 
@@ -372,6 +376,14 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 	}
 	var packageName string
 	var err error
+	var prepared *extensionSettings
+	var settingsErr error
+	var didPrepare bool
+	host.loader.BeforeReload = func(pkg extension.Package, files fs.FS) {
+		didPrepare = true
+		prepared, settingsErr = host.readSettings(pkg, files, job.operation == updateRelease)
+		host.loader.SetExtensionSettings(pkg.PackageName, prepared.snapshot())
+	}
 
 	if job.isDisabling {
 		packageName = job.packageName
@@ -379,6 +391,7 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 	} else {
 		packageName, err = action(ctx, host.loader)
 	}
+	host.loader.BeforeReload = nil
 	statuses := host.loader.Statuses()
 	isNew := len(statuses) > len(before)
 	// 连续重载失败时，扩展状态相同，磁盘上的设置声明和译文仍可能变化。
@@ -414,13 +427,20 @@ func (host *extensionHost) execute(ctx context.Context, job *extensionJob, actio
 		// 中断只停止入口。已写盘的来源或版本必须在放行下一个任务前同步到界面和设置。
 		isInterrupted := job.packageName != "" && host.progress.Peek()[job.packageName] != job
 
+		// 即使入口被中断，设置页仍需接收已提供给 SDK 的声明。期间有保存则以新文件为准。
+		if didPrepare && !host.settingsChanged {
+			host.applySettings(packageName, prepared)
+			err = errors.Join(err, settingsErr)
+		} else if isRefreshNeeded && (hasPackageChange || isReload || didPrepare) {
+			if current.Source == "" {
+				delete(host.settings, packageName)
+			} else {
+				err = errors.Join(err, host.refreshSettings(current.Selected(), isNew || job.operation == updateRelease))
+			}
+		}
+
 		if !isInterrupted || hasPackageChange {
 			if isRefreshNeeded {
-				if current.Source == "" {
-					delete(host.settings, packageName)
-				} else if hasPackageChange || isReload {
-					err = errors.Join(err, host.refreshSettings(current.Selected(), isNew || job.operation == updateRelease))
-				}
 				err = errors.Join(err, host.locales.refresh(packageName, current.DisplayLanguages()))
 			}
 			host.publish(packageName, before, statuses)

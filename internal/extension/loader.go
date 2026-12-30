@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -35,9 +36,12 @@ type Status struct {
 
 // Loader 按包名管理两个来源。宿主串行调用，耗时的入口可通过 context 取消。
 type Loader struct {
-	directory string
-	run       func(context.Context, *os.Root, Manifest, registrations) (instance, error)
-	entries   map[string]*entry
+	// BeforeReload 在替换实例前提供新包的文件，供宿主读取设置声明。
+	BeforeReload func(Package, fs.FS)
+	directory    string
+	run          func(context.Context, *os.Root, Manifest, registrations) (instance, error)
+	entries      map[string]*entry
+	contexts     contexts
 
 	// 只有入口的取消操作跨线程。已排队的启动项值为 nil，开始加载时换成取消函数。
 	mu      sync.Mutex
@@ -188,6 +192,7 @@ func (loader *Loader) Enable(ctx context.Context, packageName string) error {
 		current.IsEnabled = false
 		return err
 	}
+	loader.contexts.publish(packageName, current)
 	return nil
 }
 
@@ -218,6 +223,7 @@ func (loader *Loader) DisableAt(packageName string, source Source) error {
 		}
 		current.stop()
 		current.Installation = next
+		loader.contexts.publish(packageName, current)
 	}
 	current.hasLoadError = false
 	return nil
@@ -283,6 +289,7 @@ func (loader *Loader) Close() {
 		current.stop()
 	}
 	clear(loader.entries)
+	clear(loader.contexts.sources)
 }
 
 // register 为新安装的扩展创建一条记录，尚未执行入口。
@@ -342,6 +349,7 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 
 	if current.IsEnabled {
 		// 首次启用时连同启用选择一起保存，重载时仅在注册信息变化时写索引。
+		defer loader.contexts.publish(target.PackageName, current)
 		previous := current.resources
 		current.stop()
 		defer func() {
@@ -358,6 +366,9 @@ func (loader *Loader) load(ctx context.Context, current *entry, isStartup bool) 
 	}
 	target.Manifest = manifest
 
+	if current.IsEnabled && !isStartup && loader.BeforeReload != nil {
+		loader.BeforeReload(*target, root.FS())
+	}
 	var pending resources
 	state, err := loader.run(activationCtx, root, target.Manifest, loader.hooks(root, &pending))
 
