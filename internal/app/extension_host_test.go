@@ -550,3 +550,60 @@ func TestExtensionQuit(t *testing.T) {
 	app.extensions.stop()
 	(<-callbacks)()
 }
+
+// TestIndependentStartup 首个入口一直等待时，其余扩展仍能相互调用并生效，用户也能重载前者。
+func TestIndependentStartup(t *testing.T) {
+	dataDir := t.TempDir()
+	app := New()
+	app.initExtensions(dataDir)
+	slow, client, provider := t.TempDir(), t.TempDir(), t.TempDir()
+	const name = "textend-extension-alpha"
+
+	for id, folder := range map[string]string{"alpha": slow, "beta": client, "gamma": provider} {
+		writeExtensionFile(t, folder, "package.json", `{"name":"textend-extension-`+id+`","textend":{"id":"`+id+`","name":"`+id+`"}}`)
+		writeExtensionFile(t, folder, "index.ts", "export {}")
+		loader := app.extensions.loader
+		pkg, err := loader.Add(t.Context(), folder, extension.Development)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := loader.Enable(t.Context(), pkg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app.extensions.stop()
+	writeExtensionFile(t, slow, "index.ts", "await new Promise(() => {})")
+	writeExtensionFile(t, provider, "index.ts", "export async function read() { return 42 }")
+	writeExtensionFile(t, client, "index.ts", `
+		import { useExtension } from '@textend/core';
+		const provider = useExtension('textend-extension-gamma');
+		await new Promise(resolve => provider.onChange(resolve));
+		const { read } = await import('textend-extension-gamma');
+		if (await read() !== 42) throw Error('unexpected result');
+	`)
+	app.initExtensions(dataDir)
+	host := app.extensions
+	defer host.stop()
+	callbacks := extensionCallbacks(host)
+	host.start()
+	for !host.statuses.Peek()[1].IsActive {
+		receiveExtension(t, callbacks)
+		if statuses := host.statuses.Peek(); statuses[1].HasLoadError || statuses[2].HasLoadError {
+			t.Fatalf("启动期间跨扩展调用失败：%+v", statuses)
+		}
+	}
+	if status := host.statuses.Peek()[0]; status.IsActive || status.HasLoadError || host.isBusy.Peek() {
+		t.Fatalf("等待中的入口不应占用管理队列：%+v", status)
+	}
+
+	writeExtensionFile(t, slow, "index.ts", "export {}")
+	host.run(name, reloadExtension, reloadAction(name), func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	awaitStartup(t, host, callbacks)
+	if statuses := host.statuses.Peek(); !statuses[0].IsActive || !statuses[1].IsActive {
+		t.Fatalf("重载后状态错误：%+v", statuses)
+	}
+}

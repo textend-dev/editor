@@ -306,6 +306,7 @@ func TestBackgroundTimerInterrupt(t *testing.T) {
 func TestBackgroundAwaitReady(t *testing.T) {
 	loader := openPackages(t, t.TempDir())
 	store := extensionDir(t, "store", "")
+	writeFile(t, store, "main.ts", `export async function read() { return 'ready'; }`)
 	addSource(t, loader, store, Development)
 	dir := extensionDir(t, "client", "")
 	writeModes(t, dir, `
@@ -318,7 +319,8 @@ func TestBackgroundAwaitReady(t *testing.T) {
 			resolve(value);
 		}));
 		if (self.active() || !store.active()) throw Error('invalid activation state');
-		if (event !== 'ready') throw Error('unexpected notification');
+		const { read } = await import('textend-extension-store');
+		if (event !== await read()) throw Error('unexpected notification');
 		export function run() { return count + ':' + self.active(); }
 	`+registerJavaScript)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

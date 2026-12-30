@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moejs"
@@ -84,6 +85,10 @@ func (state *background) load(manifest Manifest, hooks registrations) error {
 		if err != nil {
 			return nil, err
 		}
+		// 动态载入的包内模块也可能静态导入其他扩展。
+		if slices.ContainsFunc(module.Requests(), validPackageName) {
+			return nil, fmt.Errorf("%s: use import() to load another extension", name)
+		}
 		modules[name] = module
 		return module, nil
 	}
@@ -118,8 +123,17 @@ func (state *background) load(manifest Manifest, hooks registrations) error {
 		if from == entryImport {
 			return state.entry, nil
 		}
+		if validPackageName(specifier) {
+			return state.proxy(modules, specifier)
+		}
 		return resolve(from, specifier)
 	}, Meta: func(realm *moejs.Realm, module *moejs.Module, meta *moejs.Object) error {
+		if name, ok := strings.CutPrefix(module.Name(), "extension:"); ok {
+			read := runtime.Function("read", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+				return state.importValues(name)
+			})
+			return meta.SetProp(realm, realm.KeyFromGoString("read"), read)
+		}
 		if module == modules[core.Name] {
 			if err := state.bindContexts(runtime, realm, meta, manifest.PackageName); err != nil {
 				return err
@@ -142,6 +156,7 @@ func (state *background) load(manifest Manifest, hooks registrations) error {
 	}}
 	runtime = moejs.NewRuntime(moejs.Options{Importer: importer})
 	state.loop, err = eventloop.New(runtime, eventloop.Options{
+		OnIdle:  runtime.Realm().ReleaseScratch,
 		OnError: func(err error) { log.Printf("textend: %s: %v", manifest.PackageName, err) },
 	})
 
@@ -285,6 +300,10 @@ func (state *background) Close() {
 	}
 	state.contexts.mu.Lock()
 	delete(state.contexts.views, state)
+
+	for _, src := range state.contexts.sources {
+		delete(src.imports, state)
+	}
 	state.contexts.mu.Unlock()
 	state.root.Close()
 }

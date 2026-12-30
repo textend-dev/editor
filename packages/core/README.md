@@ -63,6 +63,18 @@ An extension’s settings remain readable when it’s disabled. If settings are 
 
 Subscribe with `onChange(callback)` to receive `ready` for an active instance and each successful replacement, or `unavailable` when it stops without a replacement. The subscription takes effect immediately. Events arrive asynchronously, even while your entry is suspended at a top-level `await`. All subscriptions end when your extension stops.
 
+## Call another extension
+
+Extensions can export named async functions and constants. Use a dynamic `import()` with the provider’s full npm package name. For type hints, add the provider to your workspace or install it as a development dependency. TypeScript reads its exports directly.
+
+At runtime, Textend calls the active instance of the provider. If it hasn’t started yet or has stopped, imports and calls reject. Subscribe to `onChange()` to find out when the provider becomes available. Textend never installs or enables it automatically.
+
+Pass JSON values for arguments, results and constants. Each side gets its own copy. An async function can also return nothing (`Promise<void>`). Keep callbacks local to your extension.
+
+Repeated imports from the same provider instance share one snapshot. When `onChange()` reports `ready` after a reload, call `import()` again to see the current exports. Constants you already hold keep their previous values.
+
+Pending calls reject when the provider stops. Saved function references use the new instance once it’s ready.
+
 ## Build the SDK locally
 
 In the editor repository, TypeScript resolves `@textend/core` directly to `packages/core/src/index.ts`. After `bun ci`, you can edit the SDK and run `bun run typecheck` without building it first.

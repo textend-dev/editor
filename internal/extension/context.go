@@ -22,6 +22,7 @@ type contextSource struct {
 	settings any
 	enabled  bool
 	instance instance
+	imports  map[*background]moejs.Value
 }
 
 // contextView 的 JS 对象、设置快照和回调只在订阅方的 Runtime 中使用。
@@ -77,6 +78,9 @@ func (c *contexts) update(name string, next contextSource) {
 
 	if !settingsChanged && !instanceChanged && before.enabled == next.enabled {
 		return
+	}
+	if instanceChanged {
+		next.imports = nil
 	}
 	if !next.enabled && next.settings == nil {
 		delete(c.sources, name)
