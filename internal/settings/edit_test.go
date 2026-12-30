@@ -7,6 +7,28 @@ import (
 	"testing"
 )
 
+// TestEditIncompleteDraft 应用设置保留未写完的内容，扩展配置仍要求完整的 JSON。
+func TestEditIncompleteDraft(t *testing.T) {
+	const source = `{"theme":"light","tabs":{"width":`
+	changes := []Change{{Path: []string{"theme"}, Value: "dark"}}
+	service := newTestService(t)
+	replacement, err := service.Edit(source, changes)
+
+	if err != nil || replacement.apply(source) != `{"theme":"dark","tabs":{"width":` {
+		t.Fatalf("应只替换完整的目标值：%+v，%v", replacement, err)
+	}
+	if _, err := Edit(source, changes); err == nil {
+		t.Fatal("扩展设置不应改写未完成的 JSON")
+	}
+	for _, draft := range []string{`{"tabs":{"width":`, `{"theme":"li`, `[]`} {
+		replacement, err := service.Edit(draft, changes)
+
+		if err != nil || replacement.Changes(draft) {
+			t.Fatalf("无法定位目标时应原样保存 %q：%+v，%v", draft, replacement, err)
+		}
+	}
+}
+
 // TestEditNestedKeys 验证路径按层匹配，重复父键和叶子均以最后一个为准。
 func TestEditNestedKeys(t *testing.T) {
 	source := jsonUTF8BOM + `{"tabs.width":1,"tabs":{"width":2},"t\u0061bs":{"width":3,"width" : 42,"other":"原文"}}`

@@ -32,18 +32,20 @@ const (
 
 // App 组装进程服务，窗口关闭后会话和扩展仍可继续运行。
 type App struct {
-	session           *session
-	window            *window
-	settings          *settings.Service
-	themes            theme.List
-	dialogs           dialogs
-	sessionStore      *hotexit.Store
-	isSessionHandled  bool
-	isQuitting        bool
-	extensions        *extensionHost
-	isCheckingUpdates bool
-	updateWindow      *mygo.Window
-	addRecentDocument func(string) error
+	session                 *session
+	window                  *window
+	settings                *settings.Service
+	hasPendingSettingsError bool
+	isResolvingSettings     bool
+	themes                  theme.List
+	dialogs                 dialogs
+	sessionStore            *hotexit.Store
+	isSessionHandled        bool
+	isQuitting              bool
+	extensions              *extensionHost
+	isCheckingUpdates       bool
+	updateWindow            *mygo.Window
+	addRecentDocument       func(string) error
 }
 
 // New 创建进程服务，窗口控件在 Run 中挂载。
@@ -114,7 +116,7 @@ func (app *App) onReady() {
 		app.setDataDir(dataDir)
 		settingsErr = app.settings.Load()
 	}
-	if settingsErr != nil && !app.restoreStartupSettings(settingsErr) {
+	if !app.resolveSettingsError(settingsErr) {
 		mygo.App.Quit()
 		return
 	}
@@ -138,6 +140,11 @@ func (app *App) onReady() {
 	mygo.App.OnQuitCanceled(func() {
 		app.isSessionHandled = false
 		app.isQuitting = false
+
+		if app.isResolvingSettings {
+			app.isResolvingSettings = false
+			app.reloadSettings()
+		}
 	})
 	restored, restoreErr := app.restoreSession()
 

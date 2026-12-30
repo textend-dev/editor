@@ -102,7 +102,8 @@ func TestThemeMenuTracksSavedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := app.session.activeDoc()
-	doc.Editor.Buffer.Set(`{"theme":`)
+	doc.Editor.Buffer.Set(`{"theme":"light"}`)
+	doc.SetAccessLocked(true)
 	dark := menu.ItemByID("theme-dark")
 	light := menu.ItemByID("theme-light")
 	dark.SetChecked(true)
@@ -111,6 +112,7 @@ func TestThemeMenuTracksSavedSelection(t *testing.T) {
 	if !light.IsChecked() || dark.IsChecked() || len(dialogs.errors) != 1 || !doc.IsDirty() || app.committedThemeID() != "light" {
 		t.Fatal("a failed save must preserve the draft and restore the menu checkmark")
 	}
+	doc.SetAccessLocked(false)
 	doc.Editor.Buffer.Set(`{"theme":"dark","tabs":{"width":188}}`)
 	dark.SetChecked(true)
 	dark.Click(dark, nil)

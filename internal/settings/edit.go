@@ -32,31 +32,26 @@ type Change struct {
 
 // Edit 将多项扩展设置合并为一次修改。空文件按传入的配置项初始化。
 func Edit(source string, changes []Change) (TextEdit, error) {
-	return edit(source, changes, nil)
+	return editDraft(source, changes, nil)
 }
 
-// edit 将一次操作涉及的多个值合并为一段可撤销的修改，保留未修改的原始字节。
-func edit(source string, changes []Change, initial *Config) (TextEdit, error) {
+// editDraft 将一次操作合并为一段可撤销的修改。已打开的应用设置即使没写完也要整份保存。
+func editDraft(source string, changes []Change, current *Config) (TextEdit, error) {
 	if len(changes) == 0 {
 		return TextEdit{}, nil
 	}
 	body := strings.TrimPrefix(source, jsonUTF8BOM)
 
 	if strings.TrimSpace(body) == "" {
-		var values any = initial
+		values, err := changedConfig(current, changes)
 
-		if initial == nil {
-			patch, err := changedValues(changes)
-
-			if err != nil {
-				return TextEdit{}, err
-			}
-			values = patch
+		if err != nil {
+			return TextEdit{}, err
 		}
 		data, err := canonical(values)
 		return TextEdit{Start: len(source) - len(body), End: len(source), Text: string(data)}, err
 	}
-	if !jsontext.Value(body).IsValid(jsontext.AllowDuplicateNames(true)) {
+	if current == nil && !jsontext.Value(body).IsValid(jsontext.AllowDuplicateNames(true)) {
 		return TextEdit{}, errors.New("settings: invalid JSON")
 	}
 	text := body
@@ -86,8 +81,8 @@ func edit(source string, changes []Change, initial *Config) (TextEdit, error) {
 	}, nil
 }
 
-// changedValues 用分段路径组装本次修改包含的字段，不复制未参与操作的配置。
-func changedValues(changes []Change) (map[string]any, error) {
+// changedConfig 只在空文件中组装初始内容。应用设置保留当前值，扩展设置只写本次修改。
+func changedConfig(current *Config, changes []Change) (any, error) {
 	root := make(map[string]any)
 
 	for _, change := range changes {
@@ -107,10 +102,26 @@ func changedValues(changes []Change) (map[string]any, error) {
 		}
 		parent[change.Path[len(change.Path)-1]] = change.Value
 	}
-	return root, nil
+	if current == nil {
+		return root, nil
+	}
+	data, err := json.Marshal(root)
+
+	if err != nil {
+		return nil, err
+	}
+	next := *current
+
+	if err := json.Unmarshal(data, &next); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(next.Theme) == "" {
+		return nil, errors.New("settings: empty theme ID")
+	}
+	return next, nil
 }
 
-// editMember 在已校验的 JSON 中定位成员。重复键与读取规则一致，以最后一个为准。
+// editMember 重复键以最后一个为准。草稿中遇到语法错误时，只替换此前已读完的值。
 func editMember(text string, path []string, value any) (TextEdit, error) {
 	if len(path) == 0 {
 		return TextEdit{}, errors.New("settings: missing JSON path")
@@ -119,21 +130,32 @@ func editMember(text string, path []string, value any) (TextEdit, error) {
 	opening, _ := decoder.ReadToken()
 
 	if opening.Kind() != '{' {
-		return TextEdit{}, errors.New("settings: expected a JSON object")
+		return TextEdit{}, errNotObject
 	}
 	first := int(decoder.InputOffset())
 	last := first
 	var target TextEdit
 
 	for decoder.PeekKind() != '}' {
-		key, _ := decoder.ReadToken()
+		key, err := decoder.ReadToken()
+
+		if err != nil {
+			break
+		}
 		isTarget := key.String() == path[0]
-		raw, _ := decoder.ReadValue()
+		raw, err := decoder.ReadValue()
+
+		if err != nil {
+			break
+		}
 		last = int(decoder.InputOffset())
 
 		if isTarget {
 			target = TextEdit{Start: last - len(raw), End: last}
 		}
+	}
+	if target.End == 0 && decoder.PeekKind() != '}' {
+		return TextEdit{}, nil
 	}
 	if target.End != 0 && len(path) > 1 {
 		nested, err := editMember(text[target.Start:target.End], path[1:], value)

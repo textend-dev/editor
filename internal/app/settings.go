@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -15,24 +16,90 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-// restoreStartupSettings 只有用户选择恢复且写入成功时才允许继续启动。
-func (app *App) restoreStartupSettings(loadErr error) bool {
-	log.Printf("textend: %v", loadErr)
-	isRestoreSelected, err := app.dialogs.ShowSettingsError(locales.ErrorLoadSettings(), loadErr, app.settings.CanRestoreDefaults())
+// resolveSettingsError 只有用户确认回退后才覆盖文件，启动时没有可用原文则恢复默认设置。
+func (app *App) resolveSettingsError(loadErr error) bool {
+	for loadErr != nil {
+		options := mygo.MessageOptions{
+			Parent: app.window.native, Type: mygo.MessageWarning, Title: "Textend", Message: locales.ErrorLoadSettings(),
+			Detail: loadErr.Error(), Buttons: []string{locales.DialogQuit()},
+		}
+		_, invalid := errors.AsType[settings.ValidationError](loadErr)
 
-	if err != nil {
-		log.Printf("textend: show settings error: %v", err)
-		return false
-	}
-	if !isRestoreSelected {
-		return false
-	}
-	if err := app.settings.RestoreDefaults(); err != nil {
-		log.Printf("textend: %v", err)
-		_, _ = app.dialogs.ShowSettingsError(locales.ErrorRestoreDefaults(), err, false)
-		return false
+		if invalid {
+			action, warning := locales.DialogRestoreDefaults(), locales.DialogRestoreDefaultsWarning()
+
+			if app.settings.HasLastValid() {
+				action, warning = locales.DialogRevert(), locales.DialogRevertSettings()
+			}
+			options.Message = locales.ErrorInvalidSettings()
+			options.Detail += "\n\n" + warning
+			options.Buttons = []string{action, locales.DialogQuit()}
+			options.DefaultButton = -1
+			options.CancelButton = 1
+			options.DestructiveButtons = []int{0}
+		}
+		result, err := app.dialogs.Confirm(options)
+
+		if err != nil {
+			log.Printf("textend: show settings error: %v", err)
+			return false
+		}
+		if !invalid || result.Button != 0 {
+			return false
+		}
+		loadErr = app.settings.Revert()
+
+		if errors.Is(loadErr, fileio.ErrTargetChanged) {
+			// 确认期间外部可能已修正文件。
+			loadErr = app.settings.Load()
+		} else if loadErr != nil {
+			app.showError(nil, locales.ErrorRevertSettings(), loadErr)
+			return false
+		}
 	}
 	return true
+}
+
+func (app *App) reloadSettings() {
+	if app.isResolvingSettings || app.isQuitting {
+		return
+	}
+	app.hasPendingSettingsError = false
+
+	if err := app.settings.Load(); err != nil {
+		app.handleSettingsError(err)
+	}
+}
+
+func (app *App) handleSettingsError(err error) {
+	if !app.window.hasFocus() {
+		app.hasPendingSettingsError = true
+		return
+	}
+	app.isResolvingSettings = true
+
+	if !app.resolveSettingsError(err) {
+		mygo.App.Quit()
+		return
+	}
+	defer func() { app.isResolvingSettings = false }()
+
+	if doc := app.session.byPath(app.settings.Path); doc != nil {
+		content, err := text.Read(doc.Path, "")
+
+		if err != nil {
+			app.showError(nil, locales.ErrorLoadSettings(), err)
+			return
+		}
+		// 用户可能在后台保存期间继续输入，只更新这份草稿的磁盘基线。
+		choice := diskChangeReload
+
+		if doc.IsDirty() {
+			choice = diskChangeKeepChanges
+		}
+		doc.Encoding, doc.BOM = content.Encoding, content.BOM
+		app.acceptDiskChange(doc, content.Text, content.Stamp, choice)
+	}
 }
 
 // committedThemeID 返回设置中的主题 ID，命令面板的实时预览不改变它。
@@ -106,6 +173,11 @@ func (app *App) writeSettings(window *mygo.Window, config *extensionSettings, ch
 
 		if config == nil {
 			err = app.settings.Set(changes)
+
+			if _, invalid := errors.AsType[settings.ValidationError](err); invalid {
+				app.handleSettingsError(err)
+				return nil, err
+			}
 		} else {
 			err = settings.Write(path, changes)
 
@@ -158,12 +230,10 @@ func (app *App) documentTarget(doc *text.Document) (target string, isSettings bo
 func (app *App) onDocumentSynced(doc *text.Document) {
 	target, isSettings := app.documentTarget(doc)
 
-	if !isSettings {
+	if isSettings {
+		app.reloadSettings()
+	} else {
 		app.extensions.bindSettings(doc, target, true)
-		return
-	}
-	if err := app.settings.Load(); err != nil {
-		log.Printf("textend: %v", err)
 	}
 }
 

@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/internal/text"
 	"github.com/textend-dev/editor/locales"
 )
@@ -97,63 +95,144 @@ func TestUserDataLayout(t *testing.T) {
 	}
 }
 
-// TestRestoreStartupSettings 验证启动设置出错时由用户决定是否恢复默认值。
-func TestRestoreStartupSettings(t *testing.T) {
-	for _, testCase := range []struct {
-		name              string
-		isRestoreSelected bool
-		isReadOnly        bool
+func TestInvalidSettingsAtStartup(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		button       int
 	}{
-		{name: "quit"},
-		{name: "restore", isRestoreSelected: true},
-		{name: "write denied", isRestoreSelected: true, isReadOnly: true},
+		{"quit", `{"theme":"dark",`, 1},
+		{"restore", `{"theme":"dark",`, 0},
+		{"invalid field", `{"files":{"hotExit":"Off"},"tabs":{"width":240}}`, 0},
 	} {
-		t.Run(testCase.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
 			path := app.settings.Path
-			defaults := app.settings.Current()
-			const invalid = `{"theme":"dark",`
 
-			if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(tc.source), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if testCase.isReadOnly {
-				removeWritePermission(t, path)
-			}
-			loadErr := app.settings.Load()
+			dialogs.confirmResult.Button = tc.button
+			err := app.settings.Load()
 
-			if loadErr == nil {
-				t.Fatal("invalid settings should fail to load")
+			if err == nil || app.resolveSettingsError(err) != (tc.button == 0) {
+				t.Fatalf("unexpected startup decision for button %d, err = %v", tc.button, err)
 			}
-			dialogs.isSettingsRestoreSelected = testCase.isRestoreSelected
-			wantContinue := testCase.isRestoreSelected && !testCase.isReadOnly
+			prompt := dialogs.confirmOptions
 
-			if isContinuing := app.restoreStartupSettings(loadErr); isContinuing != wantContinue {
-				t.Fatalf("continue startup = %t, want %t", isContinuing, wantContinue)
+			if prompt.Message != locales.ErrorInvalidSettings() || !slices.Equal(prompt.Buttons, []string{locales.DialogRestoreDefaults(), locales.DialogQuit()}) ||
+				prompt.CancelButton != 1 || !strings.Contains(prompt.Detail, err.Error()) {
+				t.Fatalf("unexpected prompt: %+v", prompt)
 			}
-			wantPrompts := []bool{true}
+			want := app.settings.Defaults()
 
-			if testCase.isReadOnly {
-				wantPrompts = append(wantPrompts, false)
-			}
-			if !slices.Equal(dialogs.settingsRestorePrompts, wantPrompts) {
-				t.Fatalf("restore options = %v, want %v", dialogs.settingsRestorePrompts, wantPrompts)
+			if got := app.settings.Current(); got != want {
+				t.Fatalf("settings = %+v, want %+v", got, want)
 			}
 			data, err := os.ReadFile(path)
 
-			if err != nil {
-				t.Fatal(err)
+			if err != nil || (tc.button == 1 && string(data) != tc.source) {
+				t.Fatalf("unexpected contents: %q, %v", data, err)
 			}
-			if wantContinue {
-				var saved settings.Config
+			if tc.button == 0 {
+				restarted := New()
+				restarted.settings.Path = path
 
-				if err := json.Unmarshal(data, &saved); err != nil || saved != defaults {
-					t.Fatalf("restored file = %+v, err = %v, want defaults %+v", saved, err, defaults)
+				if err := restarted.settings.Load(); err != nil || restarted.settings.Current() != want || !restarted.settings.HasLastValid() {
+					t.Fatalf("restored settings: %q, %v", data, err)
 				}
-			} else if string(data) != invalid {
-				t.Fatalf("original configuration was changed: %q", data)
 			}
 		})
+	}
+}
+
+func TestStartupSettingsReadError(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.settings.Path = t.TempDir()
+	err := app.settings.Load()
+
+	if err == nil || app.resolveSettingsError(err) || !slices.Equal(dialogs.confirmOptions.Buttons, []string{locales.DialogQuit()}) {
+		t.Fatalf("cannot continue without reading settings: %v, %+v", err, dialogs.confirmOptions)
+	}
+}
+
+func TestSaveInvalidSettings(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.window.hasFocus = func() bool { return true }
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	const valid = `{"files":{"hotExit":"off"}, "tabs":{"width":240}, "custom":true}`
+	doc.Editor.Buffer.Set(valid)
+
+	if err := app.saveActive(nil); err != nil {
+		t.Fatal(err)
+	}
+	before := app.settings.Current()
+
+	for _, source := range []string{
+		`{"files":{"hotExit":"Off"},"editor":{"lineNumbers":false},"tabs":{"width":300}}`,
+		`{"theme":"dark",`,
+	} {
+		doc.Editor.Buffer.Set(source)
+		prompts := 0
+		dialogs.beforeConfirm = func() {
+			prompts++
+			data, err := os.ReadFile(doc.Path)
+
+			if err != nil || string(data) != source || doc.IsDirty() || app.settings.Current() != before {
+				t.Fatalf("before deciding: file = %q, current = %+v, dirty = %v, err = %v", data, app.settings.Current(), doc.IsDirty(), err)
+			}
+		}
+		if err := app.saveActive(nil); err != nil {
+			t.Fatal(err)
+		}
+		prompt := dialogs.confirmOptions
+
+		if prompts != 1 || prompt.Message != locales.ErrorInvalidSettings() || !slices.Equal(prompt.Buttons, []string{locales.DialogRevert(), locales.DialogQuit()}) ||
+			(strings.Contains(source, "Off") && (!strings.Contains(prompt.Detail, "files.hotExit") || !strings.Contains(prompt.Detail, "editor.lineNumbers"))) {
+			t.Fatalf("expected one validation prompt, got %d: %+v", prompts, prompt)
+		}
+		if data, err := os.ReadFile(doc.Path); err != nil || string(data) != valid || doc.Editor.Buffer.String() != valid || doc.IsDirty() || app.settings.Current() != before {
+			t.Fatalf("reverted file = %q, current = %+v, dirty = %v, err = %v", data, app.settings.Current(), doc.IsDirty(), err)
+		}
+	}
+	dialogs.beforeConfirm = nil
+	doc.Editor.Buffer.Set(`{"files":{"hotExit":"onExitAndWindowClose"}}`)
+
+	if err := app.saveActive(nil); err != nil || app.hotExit() != "onExitAndWindowClose" || app.settings.Current().Tabs != app.settings.Defaults().Tabs {
+		t.Fatalf("corrected settings = %+v, err = %v", app.settings.Current(), err)
+	}
+}
+
+func TestSettingsRevertPreservesLaterInput(t *testing.T) {
+	app, dialogs := newTestApp(t)
+	app.window.hasFocus = func() bool { return true }
+	if err := app.openSettingsFile(); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	original := doc.Editor.Buffer.String()
+	app.session.files.dispatch = func(func()) {}
+	doc.Editor.Buffer.Set(`{"theme":`)
+
+	if err := app.saveActive(nil); err != nil {
+		t.Fatal(err)
+	}
+	const draft = `{"theme":"dark"}`
+	doc.Editor.Buffer.Set(draft)
+	app.session.files.flush()
+
+	if disk, err := os.ReadFile(doc.Path); err != nil || string(disk) != original || !doc.IsDirty() || doc.Editor.Buffer.String() != draft || app.committedThemeID() != "light" {
+		t.Fatalf("revert changed later input: file=%q, draft=%q, dirty=%v, err=%v", disk, doc.Editor.Buffer.String(), doc.IsDirty(), err)
+	}
+	if err := app.saveActive(nil); err != nil {
+		t.Fatal(err)
+	}
+	app.session.files.flush()
+
+	if doc.IsDirty() || app.committedThemeID() != "dark" || dialogs.diskChangePrompts != 0 {
+		t.Fatal("saving the new draft after revert must not cause a conflict")
 	}
 }
 
@@ -443,27 +522,50 @@ func TestExternalSettingsMatchingDraftTakesEffect(t *testing.T) {
 	if actual := app.settings.Current().Editor.LineNumbers; actual != "off" || doc.Editor.LineNumbers != editor.LineNumbersOff {
 		t.Errorf("after external save, setting is %q and editor is %v, want line numbers off", actual, doc.Editor.LineNumbers)
 	}
-}
 
-func TestFailedThemeCommandLeavesPaletteAndDraftOpen(t *testing.T) {
-	app, dialogs := newTestApp(t)
-
-	if err := app.openSettingsFile(); err != nil {
+	if err := os.WriteFile(path, []byte(`{"editor":{"lineNumbers":false},"tabs":{"width":224}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc := app.session.activeDoc()
-	const draft = `{"theme":`
-	doc.Editor.Buffer.Set(draft)
-	committed := app.committedThemeID()
-	tester := ui.NewTester(app.View, 900, 600)
-	t.Cleanup(tester.Close)
-	app.openPalette()
+	watcher.notify(t, doc.Path)
 	tester.Frame()
-	tester.Type("theme dark")
-	tester.Key(0, ui.KeyEnter)
 
-	if len(dialogs.errors) != 1 || app.window.overlay.Peek() != overlayPalette || app.committedThemeID() != committed || app.session.activeDoc() != doc || doc.Editor.Buffer.String() != draft || !doc.IsDirty() {
-		t.Fatalf("failed theme command changed the palette, theme, or draft, dialogs=%v", dialogs.errors)
+	if current := app.settings.Current(); current.Editor.LineNumbers != "off" || current.Tabs.Width != 160 || len(dialogs.errors) != 0 || buffer.String() != draft || dialogs.confirmOptions.Message != locales.ErrorInvalidSettings() {
+		t.Fatalf("external change: settings = %+v, errors = %v", current, dialogs.errors)
+	}
+}
+
+func TestThemeCommandSavesIncompleteSettings(t *testing.T) {
+	for _, tc := range []struct{ draft, saved string }{
+		{`{"theme":"light","tabs":{"width":`, `{"theme":"dark","tabs":{"width":`},
+		{`{"theme":`, `{"theme":`},
+	} {
+		app, dialogs := newTestApp(t)
+		app.window.hasFocus = func() bool { return true }
+		if err := app.openSettingsFile(); err != nil {
+			t.Fatal(err)
+		}
+		doc := app.session.activeDoc()
+		original := doc.Editor.Buffer.String()
+		tester := ui.NewTester(app.View, 900, 600)
+		t.Cleanup(tester.Close)
+		tester.Frame()
+		doc.Editor.Buffer.Set(tc.draft)
+		prompts := 0
+		dialogs.beforeConfirm = func() {
+			prompts++
+
+			if data, err := os.ReadFile(doc.Path); err != nil || string(data) != tc.saved || app.committedThemeID() != "light" {
+				t.Fatalf("before revert: file = %q, theme = %q, err = %v", data, app.committedThemeID(), err)
+			}
+		}
+		tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
+		tester.Type("theme dark")
+		tester.Key(0, ui.KeyEnter)
+		tester.Frame()
+
+		if prompts != 1 || len(dialogs.errors) != 0 || app.window.overlay.Peek() != overlayNone || app.window.theme.ID != "light" || app.committedThemeID() != "light" || doc.Editor.Buffer.String() != original || doc.IsDirty() {
+			t.Fatalf("after revert: prompts=%d, draft=%q, theme=%s, errors=%v", prompts, doc.Editor.Buffer.String(), app.window.theme.ID, dialogs.errors)
+		}
 	}
 }
 

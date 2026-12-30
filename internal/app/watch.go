@@ -302,6 +302,9 @@ func (app *App) canShowFileDialog(doc *text.Document) bool {
 
 // checkActiveFile 在标签或窗口激活时复查文件状态并处理待显示的提示。
 func (app *App) checkActiveFile() {
+	if app.hasPendingSettingsError && app.window.hasFocus() {
+		app.reloadSettings()
+	}
 	doc := app.session.activeDoc()
 
 	if doc == nil || doc.Path == "" || app.window.isFileDialogOpen || !app.canShowFileDialog(doc) {

@@ -416,6 +416,42 @@ func (msgs Messages) DialogFileNotFoundTitle() string {
 	return Catalog.Format(msgs.locale, "dialogFileNotFoundTitle", nil)
 }
 
+// DialogInvalidSetting says "Invalid value {value} for {key}. Expected {kind, select, object {a JSON object} boolean {true or false} string {a str…"
+// in the language the app shows.
+func DialogInvalidSetting(value string, key string, kind string, expected string) string {
+	return Catalog.Say("dialogInvalidSetting", map[string]any{"value": value, "key": key, "kind": kind, "expected": expected})
+}
+
+// DialogInvalidSetting says "Invalid value {value} for {key}. Expected {kind, select, object {a JSON object} boolean {true or false} string {a str…"
+// in the language of msgs.
+func (msgs Messages) DialogInvalidSetting(value string, key string, kind string, expected string) string {
+	return Catalog.Format(msgs.locale, "dialogInvalidSetting", map[string]any{"value": value, "key": key, "kind": kind, "expected": expected})
+}
+
+// DialogInvalidSettingsFile says "Could not parse settings.json. {reason}"
+// in the language the app shows.
+func DialogInvalidSettingsFile(reason string) string {
+	return Catalog.Say("dialogInvalidSettingsFile", map[string]any{"reason": reason})
+}
+
+// DialogInvalidSettingsFile says "Could not parse settings.json. {reason}"
+// in the language of msgs.
+func (msgs Messages) DialogInvalidSettingsFile(reason string) string {
+	return Catalog.Format(msgs.locale, "dialogInvalidSettingsFile", map[string]any{"reason": reason})
+}
+
+// DialogInvalidSettingsRoot says "settings.json must contain a JSON object."
+// in the language the app shows.
+func DialogInvalidSettingsRoot() string {
+	return Catalog.Say("dialogInvalidSettingsRoot", nil)
+}
+
+// DialogInvalidSettingsRoot says "settings.json must contain a JSON object."
+// in the language of msgs.
+func (msgs Messages) DialogInvalidSettingsRoot() string {
+	return Catalog.Format(msgs.locale, "dialogInvalidSettingsRoot", nil)
+}
+
 // DialogKeepChanges says "Keep Changes"
 // in the language the app shows.
 func DialogKeepChanges() string {
@@ -584,16 +620,40 @@ func (msgs Messages) DialogRestoreDefaults() string {
 	return Catalog.Format(msgs.locale, "dialogRestoreDefaults", nil)
 }
 
-// DialogRestoreDefaultsWarning says "Restoring defaults will replace settings.json and discard your custom settings."
+// DialogRestoreDefaultsWarning says "Restoring defaults will replace the entire contents of settings.json."
 // in the language the app shows.
 func DialogRestoreDefaultsWarning() string {
 	return Catalog.Say("dialogRestoreDefaultsWarning", nil)
 }
 
-// DialogRestoreDefaultsWarning says "Restoring defaults will replace settings.json and discard your custom settings."
+// DialogRestoreDefaultsWarning says "Restoring defaults will replace the entire contents of settings.json."
 // in the language of msgs.
 func (msgs Messages) DialogRestoreDefaultsWarning() string {
 	return Catalog.Format(msgs.locale, "dialogRestoreDefaultsWarning", nil)
+}
+
+// DialogRevert says "Revert"
+// in the language the app shows.
+func DialogRevert() string {
+	return Catalog.Say("dialogRevert", nil)
+}
+
+// DialogRevert says "Revert"
+// in the language of msgs.
+func (msgs Messages) DialogRevert() string {
+	return Catalog.Format(msgs.locale, "dialogRevert", nil)
+}
+
+// DialogRevertSettings says "Reverting will replace settings.json with the last valid settings."
+// in the language the app shows.
+func DialogRevertSettings() string {
+	return Catalog.Say("dialogRevertSettings", nil)
+}
+
+// DialogRevertSettings says "Reverting will replace settings.json with the last valid settings."
+// in the language of msgs.
+func (msgs Messages) DialogRevertSettings() string {
+	return Catalog.Format(msgs.locale, "dialogRevertSettings", nil)
 }
 
 // DialogSave says "Save"
@@ -1028,6 +1088,18 @@ func (msgs Messages) ErrorExtension() string {
 	return Catalog.Format(msgs.locale, "errorExtension", nil)
 }
 
+// ErrorInvalidSettings says "Invalid Settings"
+// in the language the app shows.
+func ErrorInvalidSettings() string {
+	return Catalog.Say("errorInvalidSettings", nil)
+}
+
+// ErrorInvalidSettings says "Invalid Settings"
+// in the language of msgs.
+func (msgs Messages) ErrorInvalidSettings() string {
+	return Catalog.Format(msgs.locale, "errorInvalidSettings", nil)
+}
+
 // ErrorLoadSettings says "Could Not Load Settings"
 // in the language the app shows.
 func ErrorLoadSettings() string {
@@ -1122,6 +1194,18 @@ func ErrorRestoreSession() string {
 // in the language of msgs.
 func (msgs Messages) ErrorRestoreSession() string {
 	return Catalog.Format(msgs.locale, "errorRestoreSession", nil)
+}
+
+// ErrorRevertSettings says "Could Not Revert Settings"
+// in the language the app shows.
+func ErrorRevertSettings() string {
+	return Catalog.Say("errorRevertSettings", nil)
+}
+
+// ErrorRevertSettings says "Could Not Revert Settings"
+// in the language of msgs.
+func (msgs Messages) ErrorRevertSettings() string {
+	return Catalog.Format(msgs.locale, "errorRevertSettings", nil)
 }
 
 // ErrorSave says "Could not Save"

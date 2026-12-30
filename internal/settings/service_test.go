@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,17 @@ func TestLoadUsesNestedSettingsAndNotifiesOnce(t *testing.T) {
 			t.Errorf("change = (%+v, %+v), want (%+v, %+v)", previous, current, initial, expected)
 		}
 	}
+	if err := service.Load(); err == nil || !strings.Contains(err.Error(), "tabs.position") || !strings.Contains(err.Error(), "editor.lineNumbers") {
+		t.Fatalf("expected both invalid fields, got %v", err)
+	}
+	if service.Current() != initial || changes != 0 || service.HasLastValid() {
+		t.Fatal("无效配置不应生效或成为回退原文")
+	}
+	valid := strings.NewReplacer(`"up"`, `"left"`, `false`, `"on"`).Replace(string(data))
+
+	if err := os.WriteFile(service.Path, []byte(valid), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,31 +71,163 @@ func TestLoadUsesNestedSettingsAndNotifiesOnce(t *testing.T) {
 	}
 }
 
-// TestLoadFieldConstraints 验证同一份固定选项和宽度下限用于读取设置。
 func TestLoadFieldConstraints(t *testing.T) {
 	service := newTestService(t)
-	load := func(source string) Config {
+	load := func(source string, invalid ...string) Config {
 		t.Helper()
 
+		if err := os.WriteFile(service.Path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := service.Load()
+
+		if len(invalid) == 0 {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if problems, ok := errors.AsType[ValidationError](err); !ok || len(problems) != len(invalid) {
+			t.Fatalf("expected errors for %v, got %v", invalid, err)
+		}
+		for _, key := range invalid {
+			if !strings.Contains(err.Error(), key) {
+				t.Fatalf("missing error for %q in %v", key, err)
+			}
+		}
+		return service.Current()
+	}
+	const source = `{"theme":"evening","editor":{"lineNumbers":"relative","fontFamily":"Menlo","noScrollPastEnd":true},"tabs":{"position":"right","width":1},"files":{"hotExit":"off"}}`
+	accepted := load(source)
+
+	if accepted.Editor != (EditorConfig{"Menlo", "relative", true}) || accepted.Tabs != (TabConfig{"right", MinTabWidth}) ||
+		accepted.Files.HotExit != "off" || accepted.Theme != "evening" {
+		t.Fatalf("valid settings not applied: %+v", accepted)
+	}
+	rejected := load(`{"theme":"  ","editor":{"lineNumbers":"Relative","fontFamily":123,"noScrollPastEnd":null},"tabs":{"position":"Right","width":0},"files":{"hotExit":"Off"}}`,
+		"theme", "editor.lineNumbers", "editor.fontFamily", "editor.noScrollPastEnd", "tabs.position", "tabs.width", "files.hotExit")
+
+	if rejected != accepted {
+		t.Fatalf("invalid values changed active settings: %+v", rejected)
+	}
+	if got := load(`{"theme":null,"tabs":[],"editor":false,"files":null}`, "theme", "tabs", "editor", "files"); got != accepted {
+		t.Fatalf("invalid sections reset settings: %+v", got)
+	}
+	if got := load(`{"tabs":{"width":240},"files":{"hotExit":"Off"},"custom":true}`, "files.hotExit"); got != accepted {
+		t.Fatalf("错误字段应阻止本次全部修改：%+v", got)
+	}
+	if got := load(`{}`); got != service.Defaults() {
+		t.Fatalf("missing settings should reset to defaults: %+v", got)
+	}
+}
+
+// TestRevertLatestSource 验证仅调整排版时也更新原文，回退时保留 BOM 和未知字段。
+func TestRevertLatestSource(t *testing.T) {
+	service := newTestService(t)
+	const original = `{"files":{"hotExit":"off"},"custom":1}`
+	const formatted = jsonUTF8BOM + "{\r\n\t\"files\":{\"hotExit\":\"off\"},\r\n\t\"custom\":1\r\n}\r\n"
+	changes := 0
+	service.OnChange = func(_, _ Config) { changes++ }
+
+	for _, source := range []string{original, formatted} {
 		if err := os.WriteFile(service.Path, []byte(source), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := service.Load(); err != nil {
 			t.Fatal(err)
 		}
-		return service.Current()
 	}
-	defaults := service.Defaults()
-	accepted := load(`{"editor":{"lineNumbers":"relative","fontFamily":"Menlo"},"tabs":{"position":"right","width":1},"files":{"hotExit":"onExitAndWindowClose"}}`)
-
-	if accepted.Editor.LineNumbers != "relative" || accepted.Editor.FontFamily != "Menlo" ||
-		accepted.Tabs.Position != "right" || accepted.Tabs.Width != MinTabWidth || accepted.Files.HotExit != "onExitAndWindowClose" {
-		t.Fatalf("有效配置未生效：%+v", accepted)
+	if err := os.Remove(service.Path); err != nil {
+		t.Fatal(err)
 	}
-	rejected := load(`{"editor":{"lineNumbers":"Relative","fontFamily":123},"tabs":{"position":"Right","width":0},"files":{"hotExit":"unknown"}}`)
+	if err := service.Load(); err != nil || !service.HasLastValid() || service.Current().Files.HotExit != "off" {
+		t.Fatalf("暂时缺失文件不应重置配置：%v", err)
+	}
+	if err := os.WriteFile(service.Path, []byte(`{"files":{"hotExit":"Off"},"tabs":{"width":300}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Load(); err == nil || !service.HasLastValid() {
+		t.Fatalf("应拒绝本次修改并保留原文：%v", err)
+	}
+	if err := service.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(service.Path); err != nil || string(data) != formatted {
+		t.Fatalf("未恢复上一次有效原文：%q，%v", data, err)
+	}
+	if changes != 1 || service.Current().Files.HotExit != "off" || service.Current().Tabs != service.Defaults().Tabs {
+		t.Fatalf("回退不应改变设置或重复通知：%+v，%d", service.Current(), changes)
+	}
+}
 
-	if rejected != defaults || service.Defaults() != defaults {
-		t.Fatalf("无效设置应沿用各自的默认值：%+v", rejected)
+// TestRevertOnStartup 验证首次启动没有有效原文时，回退需用户确认且不能覆盖确认期间的修改。
+func TestRevertOnStartup(t *testing.T) {
+	service := newTestService(t)
+
+	if err := os.WriteFile(service.Path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Load(); err == nil || service.HasLastValid() {
+		t.Fatalf("空文件应校验失败：%v", err)
+	}
+	const updated = `{"tabs":`
+
+	if err := os.WriteFile(service.Path, []byte(updated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Revert(); !errors.Is(err, fileio.ErrTargetChanged) {
+		t.Fatalf("未识别磁盘版本变化：%v", err)
+	}
+	if data, err := os.ReadFile(service.Path); err != nil || string(data) != updated {
+		t.Fatalf("覆盖了外部修改：%q，%v", data, err)
+	}
+	if err := service.Load(); err == nil {
+		t.Fatal("未完成的 JSON 应校验失败")
+	}
+	if err := service.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	want, err := canonical(service.Defaults())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(service.Path); err != nil || string(data) != string(want) || !service.HasLastValid() {
+		t.Fatalf("未恢复并记录默认配置：%q，%v", data, err)
+	}
+}
+
+// TestSetRejectsInvalidDisk 验证设置页提交前已被外部改坏的文件仍按整份配置处理。
+func TestSetRejectsInvalidDisk(t *testing.T) {
+	service := newTestService(t)
+
+	if err := service.EnsureFile(); err != nil || !service.HasLastValid() {
+		t.Fatalf("未记录新建文件：%v", err)
+	}
+	if err := service.Set([]Change{{Path: []string{"theme"}, Value: "dark"}}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(service.Path)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	const broken = `{"files":{"hotExit":"Off"}}`
+
+	if err := os.WriteFile(service.Path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = service.Set([]Change{{Path: []string{"tabs", "width"}, Value: 300}})
+
+	if _, ok := errors.AsType[ValidationError](err); !ok || service.Current().Tabs != service.Defaults().Tabs {
+		t.Fatalf("未拒绝本次修改：%+v，%v", service.Current(), err)
+	}
+	if data, err := os.ReadFile(service.Path); err != nil || string(data) != broken {
+		t.Fatalf("未确认就修改了文件：%q，%v", data, err)
+	}
+	if err := service.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(service.Path); err != nil || string(data) != string(want) {
+		t.Fatalf("未恢复上次写入的设置：%q，%v", data, err)
 	}
 }
 
@@ -94,14 +238,10 @@ func TestSettingsRejectNonRegularFile(t *testing.T) {
 	if err := os.Mkdir(service.Path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if service.CanRestoreDefaults() {
-		t.Fatal("a directory must not be eligible for restore")
-	}
 	for name, operation := range map[string]func() error{
-		"Load":            service.Load,
-		"EnsureFile":      service.EnsureFile,
-		"Set":             func() error { return service.Set([]Change{{Path: []string{"theme"}, Value: "dark"}}) },
-		"RestoreDefaults": service.RestoreDefaults,
+		"Load":       service.Load,
+		"EnsureFile": service.EnsureFile,
+		"Set":        func() error { return service.Set([]Change{{Path: []string{"theme"}, Value: "dark"}}) },
 	} {
 		if err := operation(); !errors.Is(err, fileio.ErrNotRegularFile) {
 			t.Errorf("%s: expected a non-regular-file error, got %v", name, err)
@@ -192,7 +332,6 @@ func TestSettingsWritesPreserveDanglingSymlink(t *testing.T) {
 	}{
 		{name: "initialize", write: (*Service).EnsureFile},
 		{name: "change theme", write: func(service *Service) error { return service.Set([]Change{{Path: []string{"theme"}, Value: "dark"}}) }},
-		{name: "restore defaults", write: (*Service).RestoreDefaults},
 	} {
 		t.Run(operation.name, func(t *testing.T) {
 			service := newTestService(t)
@@ -240,7 +379,7 @@ func TestThemeEditKeepsOriginalJSON(t *testing.T) {
 	}
 }
 
-// TestSetGroup 验证未打开配置时只提交用户选择的修改，一次通知，不启用磁盘上其他未确认的值。
+// TestSetGroup 验证未打开配置时也整份应用文件，只通知一次。
 func TestSetGroup(t *testing.T) {
 	service := newTestService(t)
 	const source = `{"tabs":{"width":300},"theme":"pending","custom":1}`
@@ -250,6 +389,7 @@ func TestSetGroup(t *testing.T) {
 	}
 	want := service.Current()
 	want.Tabs = TabConfig{Width: 180, Position: "right"}
+	want.Theme = "pending"
 	notified := 0
 	service.OnChange = func(previous, current Config) {
 		notified++

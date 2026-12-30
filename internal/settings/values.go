@@ -42,15 +42,19 @@ func DraftValues(data []byte, fields []Field) map[string]any {
 	return values
 }
 
+var errNotObject = errors.New("expected an object")
+
 // decodeValues 让磁盘文件和编辑器正文共用相同的 JSON 解析规则。
 func decodeValues(data []byte) (map[string]any, error) {
-	var values map[string]any
+	var root any
 
-	if err := decodeValue(bytes.TrimPrefix(data, []byte(jsonUTF8BOM)), &values); err != nil {
+	if err := decodeValue(bytes.TrimPrefix(data, []byte(jsonUTF8BOM)), &root); err != nil {
 		return nil, err
 	}
-	if values == nil {
-		return nil, errors.New("expected an object")
+	values, ok := root.(map[string]any)
+
+	if !ok {
+		return nil, errNotObject
 	}
 	return values, nil
 }
