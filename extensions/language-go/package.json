@@ -1,0 +1,26 @@
+{
+  "name": "@textend/extension-language-go",
+  "version": "0.1.0",
+  "description": "Syntax highlighting for Go source, module, workspace and checksum files.",
+  "license": "MIT",
+  "author": "Yuki <admin@yuki.sh>",
+  "type": "module",
+  "keywords": ["textend-extension", "language", "go", "golang", "go.mod", "go.work", "go.sum"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/textend-dev/editor.git",
+    "directory": "extensions/language-go"
+  },
+  "exports": "./src/index.ts",
+  "files": ["src", "languages"],
+  "textend": {
+    "id": "language-go",
+    "name": "Go Language Mode"
+  },
+  "devDependencies": {
+    "@textend/core": "^0.3.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

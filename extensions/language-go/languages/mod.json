@@ -1,0 +1,30 @@
+{
+  "lineComments": ["//"],
+  "strings": [
+    { "open": "\"", "close": "\"", "escape": "\\" }
+  ],
+  "identChars": "./-+",
+  "operators": "=>",
+  "brackets": [
+    { "open": "(", "close": ")" },
+    { "open": "[", "close": "]" }
+  ],
+  "autoClose": [
+    { "open": "(", "close": ")" },
+    { "open": "[", "close": "]" },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] }
+  ],
+  "words": {
+    "exclude": "keyword",
+    "go": "keyword",
+    "godebug": "keyword",
+    "ignore": "keyword",
+    "module": "keyword",
+    "replace": "keyword",
+    "require": "keyword",
+    "retract": "keyword",
+    "tool": "keyword",
+    "toolchain": "keyword",
+    "use": "keyword"
+  }
+}

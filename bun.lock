@@ -25,6 +25,16 @@
         "@textend/extension-language-json",
       ],
     },
+    "extensions/language-go": {
+      "name": "@textend/extension-language-go",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@textend/core": "^0.3.0",
+      },
+      "peerDependencies": {
+        "typescript": "^7.0.2",
+      },
+    },
     "extensions/language-json": {
       "name": "@textend/extension-language-json",
       "version": "0.1.0",
@@ -91,6 +101,8 @@
     "@textend/core": ["@textend/core@workspace:packages/core"],
 
     "@textend/extension-json": ["@textend/extension-json@workspace:extensions/json"],
+
+    "@textend/extension-language-go": ["@textend/extension-language-go@workspace:extensions/language-go"],
 
     "@textend/extension-language-json": ["@textend/extension-language-json@workspace:extensions/language-json"],
 

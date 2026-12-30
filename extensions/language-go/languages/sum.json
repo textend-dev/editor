@@ -1,0 +1,6 @@
+{
+  "identChars": "./-+",
+  "strings": [
+    { "open": "h1:", "close": "\n" }
+  ]
+}
