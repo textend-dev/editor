@@ -59,6 +59,61 @@ func TestStatusBarResize(t *testing.T) {
 	}
 }
 
+// TestStatusPickerBorders 切换侧栏位置时，贴边的状态栏浮层与侧栏共用一条分隔线。
+func TestStatusPickerBorders(t *testing.T) {
+	app, callbacks, deliver := serviceSession(t, t.TempDir())
+	defer app.extensions.stop()
+	installService(t, app, callbacks, "eg")
+	app.openFiles("", writeTestFile(t, t.TempDir(), "draft.eg"))
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	deliver()
+	tester.Frame()
+	line := pixelColor(app.window.theme.UI.Border)
+
+	for _, picker := range []struct{ button, panel string }{
+		{serverSummary(app.serverIssues(), false), locales.ServerErrors()},
+		{"UTF-8", locales.PickerReopenAs()},
+		{"LF", locales.PickerLineEndings()},
+		{"Source", locales.PickerLanguage()},
+	} {
+		clickSetting(t, tester, picker.button)
+
+		for _, position := range []string{"left", "right"} {
+			if err := app.settings.Set([]settings.Change{
+				{Path: []string{"tabs", "position"}, Value: position},
+				{Path: []string{"tabs", "width"}, Value: 450},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			widths := []float32{900}
+
+			if picker.panel == locales.ServerErrors() {
+				// 288px 的错误浮层分别与编辑区等宽、覆盖侧栏、完全落在编辑区。
+				widths = []float32{450 + 288, 600, 900}
+			}
+			for _, width := range widths {
+				tester.Resize(width, 600)
+				box, ok := tester.Find(picker.panel)
+
+				if !ok {
+					t.Fatalf("未找到浮层 %s", picker.panel)
+				}
+				frame := tester.Image()
+				left, y := int(box.X+0.5), int(box.Y)+4
+				isBorder := func(x int) bool { return frame.RGBAAt(x, y) == line }
+
+				for _, x := range []int{left, left + int(box.W)} {
+					if isBorder(x-1) == isBorder(x) {
+						t.Errorf("窗口宽 %v，侧栏在 %s 时 %s 在 x=%d 处应只有 1px 边框", width, position, picker.panel, x)
+					}
+				}
+			}
+		}
+		tester.Key(0, ui.KeyEscape)
+	}
+}
+
 func TestEncodingSearchBorder(t *testing.T) {
 	app, _ := newTestApp(t)
 	tester := ui.NewTester(app.View, 900, 600)
