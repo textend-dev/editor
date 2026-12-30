@@ -127,6 +127,66 @@ func TestRelatedExtensions(t *testing.T) {
 	}
 }
 
+// TestRelatedUnlink 仅有开发版时，浮层跟随卸载进度，完成后按需获取正式版清单。
+func TestRelatedUnlink(t *testing.T) {
+	const html = `{"name":"textend-extension-html","version":"1.0.0","textend":{"id":"html","name":"HTML"}}`
+	var calls atomic.Int32
+	respond := make(chan struct{})
+	page, tester := marketTester(t, func(request *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return marketResponse(200, `{"name":"textend-extension-css","version":"1.1.0","textend":{"id":"css","name":"CSS"}}
+				{"name":"textend-extension-xml","version":"1.2.0","textend":{"id":"xml","name":"XML"}}`)
+		}
+		if request.URL.Path != "/combine/npm/textend-extension-html@latest/package.json" {
+			t.Errorf("卸载后只需获取 HTML 清单：%v", request.URL)
+		}
+
+		select {
+		case <-request.Context().Done():
+			return nil, request.Context().Err()
+		case <-respond:
+			return marketResponse(200, html)
+		}
+	})
+	linkRelated(t, page, relatedManifest)
+	linkRelated(t, page, html)
+	callbacks := extensionCallbacks(page.host)
+	count := func(label string) int {
+		var matches int
+
+		for _, text := range tester.Texts() {
+			if text == label {
+				matches++
+			}
+		}
+		return matches
+	}
+	tester.Frame()
+
+	if err := tester.RightClick("HTML"); err != nil {
+		t.Fatal(err)
+	}
+	clickExtension(t, tester, "Unlink Development Folder…")
+	clickExtension(t, tester, "Related…")
+	waitMarket(t, tester, func() bool { return tester.HasExactText("CSS") })
+
+	if count("Uninstalling…") != 2 || calls.Load() != 1 {
+		t.Errorf("列表与配套浮层应同时显示卸载进度：%v", tester.Texts())
+	}
+	receiveExtension(t, callbacks)
+	tester.Frame()
+
+	if !tester.HasExactText("Loading extensions…") || !tester.HasExactText("CSS") || !tester.HasExactText("XML") {
+		t.Fatalf("解除关联后应加载正式版清单：%v", tester.Texts())
+	}
+	close(respond)
+	waitMarket(t, tester, func() bool { return tester.HasExactText("1.0.0") })
+
+	if calls.Load() != 2 || count("Install") != 3 {
+		t.Fatalf("浮层未显示正式版，清单请求 %d 次：%v", calls.Load(), tester.Texts())
+	}
+}
+
 func TestRelatedLoadsMissingOnly(t *testing.T) {
 	var calls atomic.Int32
 	page, tester := marketTester(t, func(request *http.Request) (*http.Response, error) {

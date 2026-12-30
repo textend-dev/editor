@@ -133,17 +133,17 @@ func (app *App) removeExtension(status extension.Status, isUnlink bool) {
 	}
 
 	if isUnlink {
-		operation = unlinkActive
-
-		if status.Source == extension.Release {
-			operation = unlinkInactive
-		}
 		options.Message = locales.DialogUnlinkExtension(name)
 		options.Detail = locales.DialogKeepSource()
 		options.Buttons[0] = locales.DialogUnlink()
 
-		if status.Release.Version != "" {
+		if status.Release.Directory != "" {
 			options.Detail = locales.DialogKeepRelease(status.Release.Version)
+			operation = unlinkActive
+
+			if status.Source == extension.Release {
+				operation = unlinkInactive
+			}
 		}
 	} else {
 		options.Message = locales.DialogUninstallExtension(name)

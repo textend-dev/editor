@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -67,24 +68,21 @@ func (page *extensionsPage) relatedManifest(name string) extension.Manifest {
 }
 
 func (page *extensionsPage) relatedList(names []string) {
-	var missing []string
+	client := page.market.client
+	batch := ui.NewAsyncFunc(func() []string {
+		var missing []string
 
-	// 只在展开时确定这批请求。之后安装状态变化只刷新对应行。
-	for _, name := range names {
-		if page.relatedManifest(name).PackageName == "" && ui.Untrack(func() bool { return page.installedPackage(name).Source == "" }) {
-			missing = append(missing, name)
+		for _, name := range names {
+			if page.relatedManifest(name).PackageName == "" && page.installedPackage(name).Source == "" {
+				missing = append(missing, name)
+			}
 		}
-	}
-	var batch *ui.Async[map[string]extension.Manifest]
-
-	if len(missing) > 0 {
-		client := page.market.client
-		batch = ui.NewAsync[struct{}](nil, func(ctx context.Context, _ struct{}) (map[string]extension.Manifest, error) {
-			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			defer cancel()
-			return marketplace.Related(ctx, client, missing)
-		})
-	}
+		return missing
+	}, func(ctx context.Context, missing []string) (map[string]extension.Manifest, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return marketplace.Related(ctx, client, missing)
+	}, slices.Equal)
 
 	for _, name := range names {
 		ui.DynamicOn(func() extension.Status { return page.installedPackage(name) }, func(status extension.Status) {
@@ -92,17 +90,18 @@ func (page *extensionsPage) relatedList(names []string) {
 				page.relatedRow(status.Selected().Manifest, status)
 				return
 			}
-			if pkg := page.relatedManifest(name); pkg.PackageName != "" {
-				page.relatedRow(pkg, status)
-				return
-			}
-			ui.Loading(func() {
-				relatedPlaceholder(name, locales.ExtensionsLoading, nil)
-			}, func() {
+			loading := func() { relatedPlaceholder(name, locales.ExtensionsLoading, nil) }
+			ui.Loading(loading, func() {
 				ui.Dynamic(func() {
-					if err := batch.Err(); err != nil {
+					var manifests map[string]extension.Manifest
+
+					if pkg := page.relatedManifest(name); pkg.PackageName != "" {
+						page.relatedRow(pkg, status)
+					} else if batch.Err() != nil {
 						relatedPlaceholder(name, locales.ExtensionsRetry, func() { ui.Refresh(batch) })
-					} else if pkg, ok := batch.Get()[name]; ok {
+					} else if ui.IsPending(func() { manifests = batch.Get() }) {
+						loading()
+					} else if pkg, ok := manifests[name]; ok {
 						page.market.related[name] = pkg
 						page.relatedRow(pkg, status)
 					} else {

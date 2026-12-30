@@ -344,6 +344,10 @@ func TestInstalledActions(t *testing.T) {
 	}
 	click("Disabled")
 	click("Unlink Development Folder…")
+
+	if tester.HasExactText("Uninstalling…") {
+		t.Fatal("保留正式版时不应显示卸载进度")
+	}
 	finish()
 
 	if dialogs.confirmOptions.CheckboxLabel != "" || !tester.HasExactText("Disabled") || tester.HasExactText("Development") {
