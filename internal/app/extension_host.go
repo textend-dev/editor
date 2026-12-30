@@ -125,6 +125,7 @@ const (
 	installRelease
 	updateRelease
 	uninstallExtension
+	unlinkActive
 	unlinkInactive
 )
 
@@ -137,6 +138,19 @@ func (operation extensionOperation) switchTarget() extension.Source {
 		return extension.Release
 	}
 	return ""
+}
+
+// replaces 只替换尚未交给加载器的任务。确认解除关联后，不再启动排队中的开发版。
+func (operation extensionOperation) replaces(queued extensionOperation) bool {
+	switch queued {
+	case reloadExtension:
+		return operation != reloadExtension
+	case switchToRelease:
+		return operation == switchToDevelopment
+	case switchToDevelopment:
+		return operation == switchToRelease || operation == unlinkActive
+	}
+	return false
 }
 
 // extensionJob 在主线程排队。轮到该任务时，后台收到上一次操作交付的安装记录。
@@ -153,7 +167,7 @@ func (job *extensionJob) canInterrupt() bool {
 	if job.isDisabling {
 		return false
 	}
-	return job.operation == manageExtension || job.operation == reloadExtension || job.operation.switchTarget() != "" ||
+	return job.operation == unlinkActive || job.operation == reloadExtension || job.operation.switchTarget() != "" ||
 		job.operation == unlinkInactive || job.operation == updateRelease && job.cancel == nil
 }
 
@@ -230,8 +244,7 @@ func (host *extensionHost) run(packageName string, operation extensionOperation,
 			previous.isDisabling = true
 			host.progress.Notify()
 			return
-		case previous.operation != operation && (previous.operation == reloadExtension ||
-			previous.operation.switchTarget() != "" && operation.switchTarget() != "") && host.dequeue(previous):
+		case operation.replaces(previous.operation) && host.dequeue(previous):
 			close(previous.turn)
 			host.forget(previous)
 		case previous.canInterrupt() && host.loader.Interrupt(packageName):

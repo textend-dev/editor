@@ -246,27 +246,26 @@ func (loader *Loader) Switch(ctx context.Context, packageName string, source Sou
 	if err := current.checkSource(source); err != nil {
 		return err
 	}
-	if current.Source == source {
-		// 启动时切换会中断原入口。切回时只恢复被中断的实例，保留仍在运行的实例。
-		if current.IsEnabled && current.state == nil && !current.hasLoadError {
-			return loader.load(ctx, current, false)
-		}
-		return nil
-	}
 	next := current.Installation
 	next.Source = source
 	return loader.changeSource(ctx, packageName, current, next)
 }
 
-// changeSource 一次保存关联和选择。只解除未选中的开发目录时，正式版无需重载。
+// changeSource 一次保存关联和选择。撤销排队中的切换时，安装记录可能没有变化。
 func (loader *Loader) changeSource(ctx context.Context, packageName string, current *entry, next Installation) error {
-	if err := loader.saveIndex(packageName, &next); err != nil {
-		return err
-	}
 	previous := current.Source
-	current.Installation = next
 
+	if current.Installation != next {
+		if err := loader.saveIndex(packageName, &next); err != nil {
+			return err
+		}
+		current.Installation = next
+	}
 	if previous == next.Source {
+		// 切回原版或解除关联时，只恢复被切换中断的启动，不重启已有实例或重试加载失败的入口。
+		if current.IsEnabled && current.state == nil && !current.hasLoadError {
+			return loader.load(ctx, current, false)
+		}
 		return nil
 	}
 	current.resources = nil

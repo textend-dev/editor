@@ -295,8 +295,10 @@ func TestDisableQueuedReload(t *testing.T) {
 	}
 }
 
-// TestQueuedSwitch 切换尚未执行时，切回原版不重启实例，禁用则记住目标版本但不执行入口。
+// TestQueuedSwitch 切换排队时，切回原版或解除关联保留原实例，禁用则记住目标版本但不执行入口。
 func TestQueuedSwitch(t *testing.T) {
+	const unlink = "Unlink Development Folder…"
+
 	for _, test := range []struct {
 		name, command string
 		isStartup     bool
@@ -306,6 +308,8 @@ func TestQueuedSwitch(t *testing.T) {
 		{"reverse", "Switch to Development", false, extension.Development, true},
 		{"reverse during startup", "Switch to Development", true, extension.Development, true},
 		{"disable", "Disable", false, extension.Release, false},
+		{"unlink", unlink, false, extension.Release, true},
+		{"unlink during startup", unlink, true, extension.Release, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app, dialogs := newTestApp(t)
@@ -323,17 +327,29 @@ func TestQueuedSwitch(t *testing.T) {
 			dialogs.openPath = dev
 			app.installExtension(extension.Development)
 			receiveExtension(t, callbacks)
+			current, target := dev, filepath.Join(dir, "extensions", name)
+			command, label := "Switch to Release", "Sample"
+
+			if test.command == unlink {
+				app.extensions.run(name, switchToRelease, func(ctx context.Context, loader *extension.Loader) (string, error) {
+					return name, loader.Switch(ctx, name, extension.Release)
+				}, app.showExtensionError)
+				receiveExtension(t, callbacks)
+				current, target = target, current
+				command, label = "Switch to Development", "Local demo"
+				dialogs.confirmResult.Button = 0
+			}
 
 			if test.isStartup {
 				app.extensions.stop()
 				app.initExtensions(dir)
 				callbacks = extensionCallbacks(app.extensions)
 			} else {
-				writeExtensionFile(t, dev, "index.ts", `throw new Error("unexpected restart")`)
+				writeExtensionFile(t, current, "index.ts", `throw new Error("unexpected restart")`)
 			}
 			host := app.extensions
 			defer host.stop()
-			writeExtensionFile(t, filepath.Join(dir, "extensions", name), "index.ts", `throw new Error("unexpected switch")`)
+			writeExtensionFile(t, target, "index.ts", `throw new Error("unexpected switch")`)
 			app.openExtensions(nil)
 			tester := ui.NewTester(app.View, 920, 560)
 			defer tester.Close()
@@ -347,9 +363,9 @@ func TestQueuedSwitch(t *testing.T) {
 				host.start()
 			}
 			clickExtension(t, tester, "Enabled")
-			clickExtension(t, tester, "Switch to Release")
+			clickExtension(t, tester, command)
 
-			if err := tester.RightClick("Sample"); err != nil {
+			if err := tester.RightClick(label); err != nil {
 				t.Fatal(err)
 			}
 			clickExtension(t, tester, test.command)
@@ -366,6 +382,9 @@ func TestQueuedSwitch(t *testing.T) {
 				status.HasLoadError || len(dialogs.errors) != 0 || len(host.progress.Peek()) != 0 {
 				t.Fatalf("切换结果：%s，启用 %t，运行 %t，错误 %v", status.Source, status.IsEnabled, status.IsActive, dialogs.errors)
 			}
+			if test.command == unlink && status.Development.Directory != "" {
+				t.Fatal("确认解除关联后仍保留开发目录")
+			}
 			restored, err := extension.Open(filepath.Join(dir, "extensions"))
 
 			if err != nil {
@@ -373,7 +392,7 @@ func TestQueuedSwitch(t *testing.T) {
 			}
 			defer restored.Close()
 
-			if saved, ok := restored.Status(name); !ok || saved.Source != test.source || saved.IsEnabled != test.isEnabled {
+			if saved, ok := restored.Status(name); !ok || saved.Installation != status.Installation {
 				t.Fatalf("重启后的选择错误：%+v", saved)
 			}
 		})

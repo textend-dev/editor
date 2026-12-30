@@ -133,7 +133,7 @@ func (app *App) removeExtension(status extension.Status, isUnlink bool) {
 	}
 
 	if isUnlink {
-		operation = manageExtension
+		operation = unlinkActive
 
 		if status.Source == extension.Release {
 			operation = unlinkInactive
