@@ -29,6 +29,8 @@ type registrations struct {
 // background 独占一个脚本环境。定时回调中的动态导入仍使用加载时打开的包目录。
 type background struct {
 	contexts *contexts
+	life     context.Context
+	entry    *moejs.Module
 	root     *os.Root
 	loop     *eventloop.Loop
 	cancel   context.CancelFunc
@@ -41,9 +43,9 @@ func runBackground(ctx context.Context, root *os.Root, manifest Manifest, hooks 
 		return nil, err
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	state := &background{root: root, cancel: cancel, contexts: hooks.contexts}
+	state := &background{root: root, life: lifetime, cancel: cancel, contexts: hooks.contexts}
 	stop := context.AfterFunc(ctx, cancel)
-	err := state.load(lifetime, manifest, hooks)
+	err := state.load(manifest, hooks)
 
 	if !stop() && err == nil {
 		err = ctx.Err()
@@ -58,8 +60,10 @@ func runBackground(ctx context.Context, root *os.Root, manifest Manifest, hooks 
 	return state, nil
 }
 
-// load 入口先独占运行时，执行成功后再把定时器和后续任务交给事件循环。
-func (state *background) load(ctx context.Context, manifest Manifest, hooks registrations) error {
+// 只在入口存在未完成的顶层 await 时订阅同一模块的求值结果。
+var entryImport, entryImportErr = moejs.CompileScript("activation.js", "import('entry')")
+
+func (state *background) load(manifest Manifest, hooks registrations) error {
 	modules := make(map[string]*moejs.Module)
 	compile := func(name string) (*moejs.Module, error) {
 		if module := modules[name]; module != nil {
@@ -75,7 +79,7 @@ func (state *background) load(ctx context.Context, manifest Manifest, hooks regi
 			}
 			source = string(data)
 		}
-		module, err := moejs.CompileWith(name, source, moejs.CompileOptions{TypeScript: true, Context: ctx})
+		module, err := moejs.CompileWith(name, source, moejs.CompileOptions{TypeScript: true, Context: state.life})
 
 		if err != nil {
 			return nil, err
@@ -102,7 +106,7 @@ func (state *background) load(ctx context.Context, manifest Manifest, hooks regi
 	if err != nil {
 		return err
 	}
-	linked, err := moejs.Link(entry, resolve)
+	state.entry, err = moejs.Link(entry, resolve)
 
 	if err != nil {
 		return err
@@ -110,7 +114,12 @@ func (state *background) load(ctx context.Context, manifest Manifest, hooks regi
 	// 资源 URL 只标识当前扩展内的文件，解析时不读盘，也不暴露本地目录。
 	prefix := "textend://" + manifest.ID + "/"
 	var runtime *moejs.Runtime
-	importer := &moejs.Importer{Resolve: resolve, Meta: func(realm *moejs.Realm, module *moejs.Module, meta *moejs.Object) error {
+	importer := &moejs.Importer{Resolve: func(from moejs.Referrer, specifier string) (*moejs.Module, error) {
+		if from == entryImport {
+			return state.entry, nil
+		}
+		return resolve(from, specifier)
+	}, Meta: func(realm *moejs.Realm, module *moejs.Module, meta *moejs.Object) error {
 		if module == modules[core.Name] {
 			if err := state.bindContexts(runtime, realm, meta, manifest.PackageName); err != nil {
 				return err
@@ -139,12 +148,38 @@ func (state *background) load(ctx context.Context, manifest Manifest, hooks regi
 	if err != nil {
 		return err
 	}
-	err = runtime.RunContext(ctx, func(runtime *moejs.Runtime) error {
-		return runtime.Load(linked)
+	stop := context.AfterFunc(state.life, func() { state.loop.Interrupt(state.life.Err()) })
+	defer stop()
+	var result error
+	err = state.loop.Run(func(runtime *moejs.Runtime) error {
+		if err := runtime.Load(state.entry); !errors.Is(err, moejs.ErrModulePending) {
+			state.loop.StopNoWait()
+			return err
+		}
+		if entryImportErr != nil {
+			return entryImportErr
+		}
+		promise, err := runtime.RunScript(entryImport)
+
+		if err != nil {
+			return err
+		}
+		// 等待 Promise 本身不会保持循环存活，例如入口正在等另一个扩展。
+		release := state.loop.Hold()
+		return observePromise(runtime, promise, func(_ moejs.Value, err error) {
+			result = err
+			hooks = registrations{}
+			release(nil)
+			state.loop.StopNoWait()
+		})
 	})
 	// 事件循环只保留空的注册入口，释放对加载器和本次注册结果的引用。
 	hooks = registrations{}
-	return err
+
+	if err != nil {
+		return err
+	}
+	return result
 }
 
 // bind 只向 @textend/core 的 import.meta 提供宿主注册函数。

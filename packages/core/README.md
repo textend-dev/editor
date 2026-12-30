@@ -41,7 +41,7 @@ Use `defineTheme()` for each theme variant and `defineLanguage()` for each docum
 
 Each extension can register one language server. Call `defineLanguageServer()` once with all supported language IDs in `languages` and optional `rootMarkers`. Textend discovers the server’s capabilities over LSP. Declare server options such as `enabled`, `command` and `arguments` as top-level properties in your extension’s `schema.json`.
 
-All four functions return `void`. Textend applies the definitions together once the entry finishes successfully and removes them when the extension stops.
+You can call the four declaration functions before or after a top-level `await` while the entry is loading. Textend applies each extension’s definitions together once its entry succeeds. If another active extension already owns a display language tag or theme ID, the entire registration fails.
 
 ## Read settings and watch for changes
 
@@ -61,7 +61,7 @@ Both contexts provide `onSettingsChange((current, previous) => …)`. Read the i
 
 An extension’s settings remain readable when it’s disabled. If settings are unavailable, `settings()` returns `undefined`. Use `enabled()` to check the user’s choice and `active()` to check whether the background instance is running.
 
-Subscribe with `onChange(callback)` to receive `ready` for an active instance and each successful replacement, or `unavailable` when it stops without a replacement. The subscription takes effect immediately. Events arrive asynchronously. All subscriptions end when your extension stops.
+Subscribe with `onChange(callback)` to receive `ready` for an active instance and each successful replacement, or `unavailable` when it stops without a replacement. The subscription takes effect immediately. Events arrive asynchronously, even while your entry is suspended at a top-level `await`. All subscriptions end when your extension stops.
 
 ## Build the SDK locally
 

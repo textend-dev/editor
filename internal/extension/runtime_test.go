@@ -301,3 +301,72 @@ func TestBackgroundTimerInterrupt(t *testing.T) {
 		})
 	}
 }
+
+// 入口可在自身尚未生效时等待另一个扩展，恢复后仍可注册资源。
+func TestBackgroundAwaitReady(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	store := extensionDir(t, "store", "")
+	addSource(t, loader, store, Development)
+	dir := extensionDir(t, "client", "")
+	writeModes(t, dir, `
+		import { useExtension } from '@textend/core';
+		const self = useExtension();
+		const store = useExtension('textend-extension-store');
+		let count = 0;
+		const event = await new Promise(resolve => store.onChange(value => {
+			count++;
+			resolve(value);
+		}));
+		if (self.active() || !store.active()) throw Error('invalid activation state');
+		if (event !== 'ready') throw Error('unexpected notification');
+		export function run() { return count + ':' + self.active(); }
+	`+registerJavaScript)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	name, err := loader.Add(ctx, dir, Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Enable(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	if len(checkStatus(t, loader, name, Development, true, false).Languages()) != 1 {
+		t.Fatal("registration after await was lost")
+	}
+	checkContext(t, loader, name, "1:true")
+}
+
+func TestBackgroundAsyncFailure(t *testing.T) {
+	loader := openPackages(t, t.TempDir())
+	dir := extensionDir(t, "client", "")
+	writeModes(t, dir, registerJavaScript+`
+		import { useExtension } from '@textend/core';
+		useExtension('textend-extension-store').onChange(() => {});
+		await new Promise(resolve => setTimeout(resolve, 1));
+		throw Error('initialization failed');
+	`)
+	name, err := loader.Add(t.Context(), dir, Development)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loader.Enable(t.Context(), name); err == nil || !strings.Contains(err.Error(), "initialization failed") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	status := checkStatus(t, loader, name, Development, false, true)
+
+	if len(status.Languages()) != 0 || len(loader.contexts.views) != 0 {
+		t.Fatal("failed entry kept registrations or subscriptions")
+	}
+	writeFile(t, dir, "main.ts", languageImport+`
+		if (globalThis.started) throw Error('evaluated twice');
+		globalThis.started = true;
+		await new Promise(resolve => setTimeout(resolve, 1));
+	`+registerJavaScript)
+
+	if err := loader.Enable(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(t, loader, name, Development, true, false)
+}
