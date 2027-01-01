@@ -31,6 +31,7 @@ func (app *App) bindServers(page *textPage, mode language.Mode) {
 			})
 		}
 	}
+	page.modeID = mode.ID
 	page.binding = app.session.services.Bind(page.binding, page.doc.Editor, page.doc.Path, mode, providers...)
 }
 

@@ -248,7 +248,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 	}
 
 	content := ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill),
-		style.PaddingStart(pageInset), style.Align(style.Center), style.Overflow(style.Clip),
+		style.Align(style.Center), style.Overflow(style.Clip),
 		style.Cursor(style.CursorPointer), style.Background(background)).
 		OnHover(func(isHovered bool) {
 			if isHovered {
@@ -266,6 +266,10 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		}).
 		ContextMenu(func(menu *ui.Menu) { app.tabMenu(menu, item, listRow.Index()) }).
 		Children(func() {
+			ui.Icon(func() *ui.SVG {
+				app.window.revision.Get()
+				return item.icon()
+			}).Style(style.Size(controlHeight, 16), style.NoShrink(true), style.TextColor(labelColor))
 			ui.Text(func() string {
 				app.window.revision.Get()
 				return item.content.title()
@@ -342,14 +346,14 @@ func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 
 func (app *App) tabAdd() {
 	ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill), style.NoShrink(true),
-		style.PaddingStart(pageInset), style.Gap(8), style.Align(style.Center),
+		style.Align(style.Center),
 		style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted),
 		style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text))).
 		Label(locales.MenuNewTab).
 		OnClick(func() { _ = app.newFile(nil) }).
 		Children(func() {
-			ui.Icon(iconPlus).Style(style.Size(tabIconSize, tabIconSize))
+			ui.Icon(iconPlus).Style(style.Size(controlHeight, 16), style.NoShrink(true))
 			ui.Text(locales.MenuNewTab).Style(style.FontSize(12))
 		})
 }

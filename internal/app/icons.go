@@ -12,6 +12,20 @@ var (
 	closeSVG []byte
 	//go:embed icons/add-line.svg
 	addSVG []byte
+	//go:embed icons/file-text-line.svg
+	fileTextSVG []byte
+	//go:embed icons/file-code-line.svg
+	fileCodeSVG []byte
+	//go:embed icons/file-settings-line.svg
+	fileSettingsSVG []byte
+	//go:embed icons/stack-line.svg
+	stackSVG []byte
+	//go:embed icons/file-check-line.svg
+	fileCheckSVG []byte
+	//go:embed icons/settings-3-line.svg
+	settingsSVG []byte
+	//go:embed icons/puzzle-line.svg
+	extensionsSVG []byte
 	//go:embed icons/alert-line.svg
 	alertSVG []byte
 	//go:embed icons/arrow-down-s-line.svg
@@ -35,6 +49,13 @@ var (
 var (
 	iconClose             = ui.MustParseSVG(closeSVG)
 	iconPlus              = ui.MustParseSVG(addSVG)
+	iconFileText          = ui.MustParseSVG(fileTextSVG)
+	iconFileCode          = ui.MustParseSVG(fileCodeSVG)
+	iconFileSettings      = ui.MustParseSVG(fileSettingsSVG)
+	iconStack             = ui.MustParseSVG(stackSVG)
+	iconFileCheck         = ui.MustParseSVG(fileCheckSVG)
+	iconSettings          = ui.MustParseSVG(settingsSVG)
+	iconExtensions        = ui.MustParseSVG(extensionsSVG)
 	iconWarning           = ui.MustParseSVG(alertSVG)
 	iconChevronDown       = ui.MustParseSVG(arrowDownSVG)
 	iconSearch            = ui.MustParseSVG(searchSVG)
@@ -45,3 +66,26 @@ var (
 	iconMore              = ui.MustParseSVG(moreSVG)
 	iconGrip              = ui.MustParseSVG(gripSVG)
 )
+
+func (tab *tab) icon() *ui.SVG {
+	switch page := tab.content.(type) {
+	case *settingsPage:
+		return iconSettings
+	case *extensionsPage:
+		return iconExtensions
+	case *textPage:
+		switch page.modeID {
+		case "", "plaintext":
+			return iconFileText
+		case "go.mod":
+			return iconFileSettings
+		case "go.work":
+			return iconStack
+		case "go.sum":
+			return iconFileCheck
+		default:
+			return iconFileCode
+		}
+	}
+	return nil
+}

@@ -33,6 +33,7 @@ type tabContent interface {
 type textPage struct {
 	doc           *text.Document
 	binding       *language.Binding
+	modeID        string   // 当前生效的语言模式，未绑定模式时为空。
 	manualMode    *modeKey // nil 表示按文件名自动匹配。
 	pendingSaveAs int      // 未命名文档从开始选址到保存结束的另存请求数。
 }

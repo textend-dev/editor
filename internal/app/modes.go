@@ -140,18 +140,17 @@ func (app *App) bindLanguage(page *textPage) bool {
 	return isModeChanged || !slices.Equal(previous, page.binding.Connections())
 }
 
-// refreshModes 对所有文本页重新匹配，焦点文档的语言变化时同步状态栏。
+// refreshModes 重新绑定所有文本页后，一次刷新侧栏图标和状态栏。
 func (app *App) refreshModes() {
-	active := app.session.layout.current()
+	hasChanges := false
 
 	for item := range app.session.layout.all {
-		page, ok := item.content.(*textPage)
+		if page, ok := item.content.(*textPage); ok && app.bindLanguage(page) {
+			hasChanges = true
+		}
+	}
 
-		if !ok {
-			continue
-		}
-		if app.bindLanguage(page) && item == active {
-			app.invalidateWindow()
-		}
+	if hasChanges {
+		app.invalidateWindow()
 	}
 }
