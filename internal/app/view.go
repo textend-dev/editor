@@ -109,7 +109,11 @@ func (app *App) mountTab(target *tab) {
 	}, func(isActive, _ bool) {
 		if isActive {
 			app.window.activeContent = &area
-			app.window.focusContent()
+
+			// 在搜索结果中关闭当前标签时，下一页接替显示，输入仍留在搜索框。
+			if !app.window.sidebar.isSearchFocused.Peek() {
+				app.window.focusContent()
+			}
 		}
 	})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -11,10 +12,17 @@ import (
 )
 
 const (
+	tabExpandedMin    = 3 * controlHeight
+	editorMinWidth    = 150
 	tabIconSize       = 14
 	tabEdgeFadeWidth  = 16
 	tabHoverFadeWidth = 56
 )
+
+// sidebarWidth 缩窗时只限制实际占用的宽度，放大后仍按设置展开。
+func sidebarWidth(width int, available float32) int {
+	return max(tabExpandedMin, min(width, int(available)-editorMinWidth))
+}
 
 // isSidebarRight 让侧栏和分隔线一起响应标签位置的变化。
 func (app *App) isSidebarRight() bool {
@@ -22,35 +30,95 @@ func (app *App) isSidebarRight() bool {
 	return app.settings.Current().Tabs.Position == "right"
 }
 
-// tabSidebar 绘制垂直标签侧栏，位置和宽度由 tabs.position 与 tabs.width 决定。
+// tabSidebar 只有固定和折叠会改变编辑区宽度。悬停和搜索共用原列表，向内覆盖编辑区。
 func (app *App) tabSidebar() {
+	bar := &tabBar{
+		isPeeking:       ui.NewSignal(false),
+		isSearchFocused: ui.NewSignal(false),
+		query:           ui.NewSignal(""),
+		selected:        ui.NewSignal(-1),
+		hovered:         ui.NewSignal[*tab](nil),
+		scroll:          ui.NewScrollState(),
+	}
+	app.window.sidebar = bar
+	isPinned := func() bool {
+		app.window.revision.Get()
+		return !app.session.layout.isCollapsed
+	}
+	bar.isExpanded = ui.NewMemo(func() bool {
+		return isPinned() || bar.isPeeking.Get() || bar.isSearching()
+	})
+	bar.isFiltered = ui.NewMemo(func() bool { return bar.searchTerm() != "" })
+	bar.chosen = ui.NewSelector(bar.selected)
+	bar.items = ui.NewMemoFunc(func() []*tab { return app.tabMatches(bar.searchTerm()) }, slices.Equal)
+	ctx := ui.Current()
+	size := ctx.Size()
 	preview := ui.NewSignal(0)
 	width := func() float32 {
-		if value := preview.Get(); value != 0 {
-			return float32(value)
+		value := preview.Get()
+
+		if value == 0 {
+			app.window.revision.Get()
+			value = app.settings.Current().Tabs.Width
 		}
-		app.window.revision.Get()
-		return float32(app.settings.Current().Tabs.Width)
+		return float32(sidebarWidth(value, size.Get().Width))
 	}
-	order := func() int {
+	bar.slotWidth = func() float32 {
+		if isPinned() {
+			return width()
+		}
+		return controlHeight
+	}
+	edge := func() style.Attr {
+		if app.isSidebarRight() {
+			return style.Right(0)
+		}
+		return style.Left(0)
+	}
+	ui.Box().Style(style.Order(func() int {
 		if app.isSidebarRight() {
 			return 1
 		}
 		return 0
-	}
-	ui.Column().
-		Style(style.Order(order), style.Width(width), style.Height(style.Fill), style.NoShrink(true),
-			style.Background(style.Palette.Surface)).
-		KeepFocus().
+	}), style.Width(bar.slotWidth), style.NoShrink(true))
+	active := ctx.WindowActive()
+	ui.Watch(func() bool { return active.Get() && bar.hovered.Get() != nil }, func(over, _ bool) {
+		if over && !bar.isExpanded.Peek() {
+			ui.OnCleanup(ctx.After(200*time.Millisecond, func() { bar.isPeeking.Set(true) }))
+		}
+	})
+	ui.Watch(active.Get, func(on, _ bool) {
+		if !on {
+			bar.isPeeking.Set(false)
+		}
+	})
+	bar.panel = ui.Column().Style(style.Position(style.Absolute), style.Dynamic(edge), style.Top(0), style.Bottom(0),
+		style.Width(func() float32 {
+			if bar.isExpanded.Get() {
+				return width()
+			}
+			return controlHeight
+		}), style.ZIndex(1), style.Background(style.Palette.Surface), style.Shadow(func() style.BoxShadow {
+			if !isPinned() && bar.isExpanded.Get() {
+				return style.BoxShadow{Y: 2, Blur: 16, Color: style.RGBA(0, 0, 0, 0.08)}
+			}
+			return style.BoxShadow{}
+		})).
+		OnHover(func(over bool) {
+			if !over {
+				bar.isPeeking.Set(false)
+			}
+		}).
 		Children(func() {
-			app.tabList()
-			app.tabAdd()
+			app.tabSearch(bar, isPinned)
+			app.tabList(bar)
+			app.tabAdd(bar)
 			app.tabDivider(style.Background(style.Palette.Border))
 		})
-	app.sidebarGrip(width, preview)
+	ui.Show(isPinned, func() { app.sidebarGrip(width, preview) })
 }
 
-// sidebarGrip 在侧栏与正文交界处接收拖动，命中宽度与 MyGo 分屏一致。仅在拖动时限制指针行程。
+// sidebarGrip 在侧栏与正文交界处接收拖动，命中宽度与 MyGo 分屏一致。
 func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
 	const grip = 6
 	position := func() style.Attr {
@@ -74,6 +142,8 @@ func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
 				painter.Fill(ui.Rect{X: line, Y: bounds.Y, W: 1, H: bounds.H}, style.Palette.Accent, 0)
 			}
 		}).
+		// 拖到手柄时就地结束，避免被列表外的松手逻辑当作移到首尾。
+		OnDrop(func(*tab, ui.Point) {}).
 		OnPointer(func(event ui.PointerEvent) {
 			if event.Button != 0 {
 				return
@@ -92,7 +162,7 @@ func (app *App) sidebarGrip(width func() float32, preview *ui.Signal[int]) {
 				if app.isSidebarRight() {
 					delta = -delta
 				}
-				preview.Set(max(settings.MinTabWidth, min(startWidth+delta, int(size.Get().Width))))
+				preview.Set(sidebarWidth(startWidth+delta, size.Get().Width))
 			case ui.PointerCancel:
 				preview.Set(0)
 			case ui.PointerRelease:
@@ -129,19 +199,12 @@ func (app *App) tabDivider(background style.Attr) {
 }
 
 // tabList 绘制纵向滚动、支持拖拽重排的标签列表。活动标签变化时自动滚进视口。
-func (app *App) tabList() {
-	items := func() []*tab {
-		app.window.revision.Get()
-		return app.session.layout.tabs()
-	}
-	hovered := ui.NewSignal[*tab](nil)
-	var list *ui.ListElement[*tab, *tab]
-	list = ui.List(items, func(item *tab) *tab { return item }, func(item *tab, row ui.ListRow) {
-		// 沿侧栏竖直拖出列表时，仍可把标签放到开头或末尾。
-		app.tabRow(item, row, hovered).Drag(item).OnDragMissed(func(at ui.Point) {
-			bounds := list.Bounds()
+func (app *App) tabList(bar *tabBar) {
+	bar.list = ui.List(bar.items.Get, func(item *tab) *tab { return item }, func(item *tab, row ui.ListRow) {
+		app.tabRow(bar, item, row).Drag(item).OnDragMissed(func(at ui.Point) {
+			bounds := bar.list.Bounds()
 
-			if at.X < bounds.X || at.X >= bounds.X+bounds.W {
+			if bar.isFiltered.Peek() || at.X < bounds.X || at.X >= bounds.X+bounds.W {
 				return
 			}
 			if at.Y < bounds.Y {
@@ -154,21 +217,75 @@ func (app *App) tabList() {
 		RowHeight(controlHeight).
 		Style(style.Grow(1), style.Width(style.Fill), style.ZIndex(1)).
 		KeepFocus()
-	list.Scrollbars(false)
-	app.sidebarDrop(list)
+	bar.list.Scrollbars(false).TrackScroll(bar.scroll)
+	app.sidebarDrop(bar)
+	ui.Show(func() bool { return len(bar.items.Get()) == 0 }, func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Top(controlHeight), style.Bottom(controlHeight),
+			style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center)).PassThrough(true).Children(func() {
+			ui.Text(locales.TabNoMatches).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		})
+	})
+	type results struct {
+		query string
+		items []*tab
+	}
+	ui.WatchFunc(func() results {
+		return results{bar.query.Get(), bar.items.Get()}
+	}, func(current, previous results) {
+		index := bar.selected.Peek()
 
-	ui.Watch(func() *tab {
+		// 修改搜索词时由 searchChanged 选首项。仅结果变化时跟随原标签。
+		if current.query != previous.query || index < 0 || index >= len(previous.items) {
+			return
+		}
+		next := slices.Index(current.items, previous.items[index])
+
+		if next < 0 {
+			next = max(0, min(index, len(current.items)-1))
+		}
+		bar.selected.Set(next)
+	}, nil)
+	type selection struct {
+		item *tab
+		root pane
+	}
+	layout := &app.session.layout
+	ui.Watch(func() selection {
 		app.window.revision.Get()
-		return app.session.layout.current()
-	}, func(item, _ *tab) {
-		if index := slices.Index(app.session.layout.tabs(), item); index >= 0 {
-			list.ScrollTo(index, 0)
+		return selection{layout.current(), layout.visible()}
+	}, func(current, previous selection) {
+		if current.item == previous.item {
+			return
+		}
+		// 关闭原标签或在当前组内重新分屏时，焦点变化不结束搜索。
+		if bar.isSearching() && previous.item != nil {
+			if group := layout.groupFor(previous.item); group != nil && (group != layout.active || previous.root == current.root) {
+				bar.reset()
+			}
+		}
+		if bar.query.Peek() == "" {
+			bar.reveal(current.item)
 		}
 	})
 }
 
+func (bar *tabBar) reveal(item *tab) {
+	if index := slices.Index(bar.items.Peek(), item); index >= 0 {
+		bar.list.ScrollTo(index, 0)
+	}
+}
+
 // tabRow 返回可拖动的标签内容，侧栏分隔线和分屏标识留在列表行上。
-func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) ui.Element {
+func (app *App) tabRow(bar *tabBar, item *tab, listRow ui.ListRow) ui.Element {
+	hovered := bar.hovered
+	clearHover := func() {
+		if hovered.Peek() == item {
+			hovered.Set(nil)
+		}
+	}
+	// 行被关闭或过滤掉时，MyGo 不会向已卸载的行发送 OnHover(false)。
+	ui.OnCleanup(clearHover)
+	isChosen := func() bool { return bar.chosen.Is(listRow.Index()) }
 	doc := item.document()
 	group := ui.NewMemo(func() *tabGroup {
 		app.window.revision.Get()
@@ -178,8 +295,11 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		app.window.revision.Get()
 		return item == app.session.layout.current()
 	}
-	showsClose := func() bool {
+	isFocusedOrHovered := func() bool {
 		return hovered.Get() == item || isFocused()
+	}
+	showsClose := func() bool {
+		return !bar.isFiltered.Get() && isFocusedOrHovered()
 	}
 	isActive := func() bool {
 		app.window.revision.Get()
@@ -188,6 +308,9 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 	background := func() style.Color {
 		if isActive() {
 			return style.Palette.Background
+		}
+		if isChosen() {
+			return style.Palette.SurfaceHover
 		}
 		if owner := group.Get(); owner != nil && owner.root.contains(hovered.Get()) {
 			return style.Palette.SurfaceHover
@@ -227,7 +350,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		case hovered.Get() == item && isActive() && !isFocused():
 			colors := app.window.theme.UI
 			return colors.Text.Mix(colors.TextMuted, 0.5)
-		case showsClose():
+		case isFocusedOrHovered():
 			return style.Palette.Text
 		default:
 			return style.Palette.TextMuted
@@ -253,43 +376,70 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		OnHover(func(isHovered bool) {
 			if isHovered {
 				hovered.Set(item)
-			} else if hovered.Peek() == item {
+			} else {
+				clearHover()
+			}
+		}).
+		OnPress(func(down bool) {
+			if down && !bar.isExpanded.Peek() {
 				hovered.Set(nil)
 			}
 		}).
-		OnClick(func() { app.selectTab(item) }).
+		OnClick(func() { app.chooseTab(bar, item) }).
 		Tooltip(func() string {
 			if isReadOnly() {
 				return locales.TabReadOnly()
 			}
-			return ""
+			return item.searchName()
 		}).
-		ContextMenu(func(menu *ui.Menu) { app.tabMenu(menu, item, listRow.Index()) }).
+		ContextMenu(func(menu *ui.Menu) {
+			if !bar.isFiltered.Peek() {
+				app.tabMenu(menu, item, listRow.Index())
+			}
+		}).
 		Children(func() {
 			ui.Icon(func() *ui.SVG {
 				app.window.revision.Get()
 				return item.icon()
 			}).Style(style.Size(controlHeight, 16), style.NoShrink(true), style.TextColor(labelColor))
-			ui.Text(func() string {
-				app.window.revision.Get()
-				return item.content.title()
-			}).Style(style.NoWrap(true), style.Grow(1), style.FontSize(12),
-				style.TextColor(labelColor), style.Strikethrough(func() bool {
+			ui.Show(bar.isExpanded.Get, func() {
+				ui.Text(func() string {
 					app.window.revision.Get()
-					return doc != nil && doc.Missing
-				}), style.WavyUnderline(isReadOnly), style.UnderlineOffset(2),
-				style.DecorationColor(func() style.Color {
-					if isReadOnly() {
-						return style.Palette.Text
+					return item.content.title()
+				}).Style(style.NoWrap(true), style.NoShrink(true), style.FontSize(12),
+					style.TextColor(labelColor), style.Strikethrough(func() bool {
+						app.window.revision.Get()
+						return doc != nil && doc.Missing
+					}), style.WavyUnderline(isReadOnly), style.UnderlineOffset(2),
+					style.DecorationColor(func() style.Color {
+						if isReadOnly() {
+							return style.Palette.Text
+						}
+						return style.Color{}
+					}))
+				ui.Text(func() string {
+					if !bar.isFiltered.Get() {
+						return ""
 					}
-					return style.Color{}
-				}))
-			// 渐变和关闭按钮叠在文字上，文字按整行宽度排版。
-			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
-				style.Width(fadeWidth), style.Height(controlHeight), style.Dynamic(gradient)).
-				PassThrough(true)
-			ui.Show(showsClose, func() { app.tabClose(item) })
+					// 另存为可能改变重名关系，但搜索结果仍是原来的一组标签。
+					app.window.revision.Get()
+					return bar.qualifier(item)
+				}).Style(style.MarginStart(6), style.NoWrap(true), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+				// 渐变和关闭按钮叠在文字上，文字按整行宽度排版。
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
+					style.Width(fadeWidth), style.Height(controlHeight), style.Dynamic(gradient)).
+					PassThrough(true)
+				ui.Show(showsClose, func() { app.tabClose(item) })
+			})
+			ui.Show(isChosen, func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Width(2), style.Height(controlHeight), style.Left(0), style.Background(style.Palette.Accent)).PassThrough(true)
+			})
 		})
+	// MyGo 的高亮只遍历当前控件的文字，列表内的可点击行各自绑定。
+	content.HighlightText(&ui.TextHighlight{
+		Terms: func() []string { return []string{bar.searchTerm()} },
+		Color: style.Palette.Accent.Alpha(0.18),
+	})
 	app.tabDivider(style.Background(divider))
 	return content
 }
@@ -344,8 +494,8 @@ func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 	}
 }
 
-func (app *App) tabAdd() {
-	ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill), style.NoShrink(true),
+func (app *App) tabAdd(bar *tabBar) {
+	ui.Row().KeepFocus().Style(style.Height(controlHeight), style.Width(style.Fill), style.NoShrink(true),
 		style.Align(style.Center),
 		style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted),
@@ -354,6 +504,6 @@ func (app *App) tabAdd() {
 		OnClick(func() { _ = app.newFile(nil) }).
 		Children(func() {
 			ui.Icon(iconPlus).Style(style.Size(controlHeight, 16), style.NoShrink(true))
-			ui.Text(locales.MenuNewTab).Style(style.FontSize(12))
+			ui.Show(bar.isExpanded.Get, func() { ui.Text(locales.MenuNewTab).Style(style.FontSize(12)) })
 		})
 }

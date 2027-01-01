@@ -12,6 +12,7 @@ import (
 type window struct {
 	native           *mygo.Window
 	activeContent    *ui.Element
+	sidebar          *tabBar
 	theme            theme.Variant
 	previewThemeID   func() string
 	revision         *ui.Signal[uint64]

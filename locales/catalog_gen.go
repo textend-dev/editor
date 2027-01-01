@@ -2516,6 +2516,18 @@ func (msgs Messages) SettingsWidthDescription() string {
 	return Catalog.Format(msgs.locale, "settingsWidthDescription", nil)
 }
 
+// TabClearSearch says "Clear search"
+// in the language the app shows.
+func TabClearSearch() string {
+	return Catalog.Say("tabClearSearch", nil)
+}
+
+// TabClearSearch says "Clear search"
+// in the language of msgs.
+func (msgs Messages) TabClearSearch() string {
+	return Catalog.Format(msgs.locale, "tabClearSearch", nil)
+}
+
 // TabClose says "Close"
 // in the language the app shows.
 func TabClose() string {
@@ -2564,6 +2576,30 @@ func (msgs Messages) TabCloseOthers() string {
 	return Catalog.Format(msgs.locale, "tabCloseOthers", nil)
 }
 
+// TabNoMatches says "No matching tabs"
+// in the language the app shows.
+func TabNoMatches() string {
+	return Catalog.Say("tabNoMatches", nil)
+}
+
+// TabNoMatches says "No matching tabs"
+// in the language of msgs.
+func (msgs Messages) TabNoMatches() string {
+	return Catalog.Format(msgs.locale, "tabNoMatches", nil)
+}
+
+// TabPin says "Pin tab bar"
+// in the language the app shows.
+func TabPin() string {
+	return Catalog.Say("tabPin", nil)
+}
+
+// TabPin says "Pin tab bar"
+// in the language of msgs.
+func (msgs Messages) TabPin() string {
+	return Catalog.Format(msgs.locale, "tabPin", nil)
+}
+
 // TabReadOnly says "You don't have permission to edit this file."
 // in the language the app shows.
 func TabReadOnly() string {
@@ -2586,6 +2622,30 @@ func TabRemoveFromSplit() string {
 // in the language of msgs.
 func (msgs Messages) TabRemoveFromSplit() string {
 	return Catalog.Format(msgs.locale, "tabRemoveFromSplit", nil)
+}
+
+// TabSearch says "Search tabs…"
+// in the language the app shows.
+func TabSearch() string {
+	return Catalog.Say("tabSearch", nil)
+}
+
+// TabSearch says "Search tabs…"
+// in the language of msgs.
+func (msgs Messages) TabSearch() string {
+	return Catalog.Format(msgs.locale, "tabSearch", nil)
+}
+
+// TabUnpin says "Unpin tab bar"
+// in the language the app shows.
+func TabUnpin() string {
+	return Catalog.Say("tabUnpin", nil)
+}
+
+// TabUnpin says "Unpin tab bar"
+// in the language of msgs.
+func (msgs Messages) TabUnpin() string {
+	return Catalog.Format(msgs.locale, "tabUnpin", nil)
 }
 
 // TabUnsplit says "Unsplit"

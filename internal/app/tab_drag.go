@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,11 +24,17 @@ func (layout *tabLayout) sidebarInsertion(offset float32) (int, int) {
 }
 
 // sidebarDrop 让排序和分屏共用同一个拖动源。列表自动滚动时按当前滚动位置计算落点。
-func (app *App) sidebarDrop(list *ui.ListElement[*tab, *tab]) {
-	scroll := ui.NewScrollState()
-	list.TrackScroll(scroll)
+func (app *App) sidebarDrop(bar *tabBar) {
+	list := bar.list
+	scroll := bar.scroll
 	var pointerY float32
 	var isOver bool
+	list.OnDropOperation(func(*tab, transfer.Offer) transfer.Operation {
+		if bar.isFiltered.Peek() {
+			return transfer.None
+		}
+		return transfer.Move
+	})
 	list.OnDragOver(func(_ *tab, over bool) {
 		isOver = over
 		list.Repaint()
@@ -54,11 +61,18 @@ func (app *App) sidebarDrop(list *ui.ListElement[*tab, *tab]) {
 	})
 }
 
-// splitEdgeAt 只在其他标签的外侧 20% 范围内分屏。角落按横纵相对距离选择较近的一边。
-func splitEdgeAt(item, target *tab, bounds ui.Rect, at ui.Point) splitEdge {
+// splitEdgeAt 按目标页可见部分的外侧 20% 判断分屏。角落按横纵相对距离选择较近的一边。
+func (bar *tabBar) splitEdgeAt(item, target *tab, bounds ui.Rect, at ui.Point) splitEdge {
 	if item == target {
 		return noSplit
 	}
+	// 临时展开的侧栏只影响落点，预览和分屏仍平分原区域。
+	covered := bounds.Intersect(bar.panel.Bounds())
+
+	if covered.X == bounds.X {
+		bounds.X += covered.W
+	}
+	bounds.W -= covered.W
 	x := (at.X - bounds.X) / bounds.W
 	y := (at.Y - bounds.Y) / bounds.H
 	nearest := min(x, 1-x, y, 1-y)
@@ -81,12 +95,13 @@ func splitEdgeAt(item, target *tab, bounds ui.Rect, at ui.Point) splitEdge {
 func (app *App) paneDrop(area ui.Element, target *tab) {
 	var isOver bool
 	var preview splitEdge
+	bar := app.window.sidebar
 	area.OnDragOver(func(_ *tab, over bool) {
 		isOver = over
 		area.Repaint()
 	})
 	area.OnDragMove(func(item *tab, at ui.Point) {
-		if edge := splitEdgeAt(item, target, area.Bounds(), at); edge != preview {
+		if edge := bar.splitEdgeAt(item, target, area.Bounds(), at); edge != preview {
 			preview = edge
 			area.Repaint()
 		}
@@ -112,11 +127,10 @@ func (app *App) paneDrop(area ui.Element, target *tab) {
 		painter.Fill(bounds, style.Palette.Accent.Alpha(0.16), 0)
 	})
 	area.OnDrop(func(item *tab, at ui.Point) {
-		edge := splitEdgeAt(item, target, area.Bounds(), at)
-
-		if edge == noSplit {
-			app.selectTab(item)
+		if edge := bar.splitEdgeAt(item, target, area.Bounds(), at); edge == noSplit {
+			app.chooseTab(bar, item)
 		} else if app.session.layout.split(item, target, edge) {
+			bar.isSearchFocused.Set(false)
 			app.session.notify()
 		}
 	})

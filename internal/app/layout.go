@@ -28,8 +28,9 @@ func (tab *tab) document() *text.Document {
 
 // tabLayout 按侧栏顺序保存各组，活动组决定窗口显示的布局。
 type tabLayout struct {
-	groups []*tabGroup
-	active *tabGroup
+	isCollapsed bool
+	groups      []*tabGroup
+	active      *tabGroup
 }
 
 // tabGroup 只在分屏时记录组内焦点，切换到后台后仍然保留。

@@ -219,11 +219,17 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 	})
 }
 
-// advancePickerRow 在选择器选项间循环移动键盘选中态。
+// 未选中时，首次按上键从末项开始，下键从首项开始。
 func advancePickerRow(selected *ui.Signal[int], count, delta int) {
-	if count > 0 {
-		selected.Set((selected.Peek() + count + delta) % count)
+	if count == 0 {
+		return
 	}
+	index := selected.Peek()
+
+	if index < 0 && delta < 0 {
+		index = 0
+	}
+	selected.Set((index + count + delta) % count)
 }
 
 func pickerRow(name, description string, isActive bool, isSelected func() bool, onClick func()) ui.Element {

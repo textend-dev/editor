@@ -35,6 +35,9 @@ func resetCaretBlink(doc *text.Document) {
 
 // newFile 创建或复用空白标签，同时重置光标闪烁。
 func (app *App) newFile(*mygo.Window) error {
+	if bar := app.window.sidebar; bar != nil {
+		bar.reset()
+	}
 	current := app.session.activeDoc()
 	doc := app.session.openUntitled()
 

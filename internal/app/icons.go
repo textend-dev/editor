@@ -12,6 +12,8 @@ var (
 	closeSVG []byte
 	//go:embed icons/add-line.svg
 	addSVG []byte
+	//go:embed icons/pushpin-line.svg
+	pinSVG []byte
 	//go:embed icons/file-text-line.svg
 	fileTextSVG []byte
 	//go:embed icons/file-code-line.svg
@@ -49,6 +51,7 @@ var (
 var (
 	iconClose             = ui.MustParseSVG(closeSVG)
 	iconPlus              = ui.MustParseSVG(addSVG)
+	iconPin               = ui.MustParseSVG(pinSVG)
 	iconFileText          = ui.MustParseSVG(fileTextSVG)
 	iconFileCode          = ui.MustParseSVG(fileCodeSVG)
 	iconFileSettings      = ui.MustParseSVG(fileSettingsSVG)

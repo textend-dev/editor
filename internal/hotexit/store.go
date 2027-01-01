@@ -19,9 +19,10 @@ import (
 // State 是恢复一次启动所需的全部标签元数据（不含正文字符串）。
 type State struct {
 	// Active 是活动组在 Groups 中的下标。
-	Active int
-	Groups []Group
-	Tabs   []Tab
+	Active        int
+	TabsCollapsed bool
+	Groups        []Group
+	Tabs          []Tab
 }
 
 // Group 记录一棵布局树。只有分屏组合需要单独保存组内焦点。

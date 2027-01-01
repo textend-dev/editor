@@ -10,8 +10,9 @@ import (
 // saveGroups 按顶层顺序记录全部布局及各自的焦点。
 func (layout *tabLayout) saveGroups() hotexit.State {
 	state := hotexit.State{
-		Active: slices.Index(layout.groups, layout.active),
-		Groups: make([]hotexit.Group, len(layout.groups)),
+		TabsCollapsed: layout.isCollapsed,
+		Active:        slices.Index(layout.groups, layout.active),
+		Groups:        make([]hotexit.Group, len(layout.groups)),
 	}
 
 	for index, group := range layout.groups {
@@ -44,7 +45,7 @@ func restoreLayout(state *hotexit.State, tabs map[string]*tab) (tabLayout, error
 	if state.Active < 0 || state.Active >= len(state.Groups) {
 		return tabLayout{}, fmt.Errorf("session: invalid active group %d", state.Active)
 	}
-	layout := tabLayout{groups: make([]*tabGroup, len(state.Groups))}
+	layout := tabLayout{isCollapsed: state.TabsCollapsed, groups: make([]*tabGroup, len(state.Groups))}
 
 	for index, saved := range state.Groups {
 		root, err := restorePane(saved.Root, tabs)

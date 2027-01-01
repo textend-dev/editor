@@ -30,9 +30,14 @@ func dragTabs(t *testing.T, count int) (*tabLayout, []*tab, *ui.Tester) {
 	return layout, items, tester
 }
 
+// tabRowTop 跳过固定在列表上方的一行工具栏。
+func tabRowTop(index int) int {
+	return (index + 1) * controlHeight
+}
+
 // tabCenter 返回侧栏指定行的拖动起点，避开关闭按钮。
 func tabCenter(index int) ui.Point {
-	return ui.Point{X: 48, Y: float32(index*controlHeight + controlHeight/2)}
+	return ui.Point{X: 48, Y: float32(tabRowTop(index) + controlHeight/2)}
 }
 
 // TestDragTabBetweenPanes 验证每次只拆分落点所在的叶子，移入和重新排列都聚焦被拖动的文档。
@@ -80,12 +85,12 @@ func TestDragGroupAndSwitchFocus(t *testing.T) {
 	tester.Drag(tabCenter(1), ui.Point{X: 940, Y: 300})
 	tester.ClickAt(tabCenter(0))
 	root := layout.visible()
-	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 120})
+	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 150})
 
 	if layout.current() != first || layout.visible() != root || !slices.Equal(layout.tabs(), []*tab{other, first, second}) {
 		t.Fatal("dragging a background member must move the whole group without changing focus")
 	}
-	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 6})
+	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 36})
 
 	if !slices.Equal(layout.tabs(), items) || layout.visible() != root || !first.document().Editor.Focused() {
 		t.Fatal("dragging the focused member should preserve focus and restore the original order")
@@ -239,15 +244,57 @@ func TestDragTabCancel(t *testing.T) {
 // TestDragTabSidebarEdge 在调宽手柄上松手不重排，越过列表底边仍可移到末尾。
 func TestDragTabSidebarEdge(t *testing.T) {
 	layout, items, tester := dragTabs(t, 3)
-	tester.Drag(tabCenter(1), ui.Point{X: 159, Y: 15})
 
-	if !slices.Equal(layout.tabs(), items) {
-		t.Fatal("dropping on the resize handle reordered the tabs")
+	// 工具栏和第一行上半部对应的调宽手柄都不应接收排序。
+	for _, y := range []float32{15, 36} {
+		tester.Drag(tabCenter(1), ui.Point{X: 159, Y: y})
+
+		if !slices.Equal(layout.tabs(), items) {
+			t.Fatalf("dropping on the resize handle at y=%g reordered the tabs", y)
+		}
 	}
 	tester.Drag(tabCenter(1), ui.Point{X: 48, Y: 615})
 
 	if !slices.Equal(layout.tabs(), []*tab{items[0], items[2], items[1]}) || layout.current() != items[0] {
 		t.Fatal("dropping below the list should move the tab to the end without focusing it")
+	}
+}
+
+func TestDragFilteredTabs(t *testing.T) {
+	layout, items, tester := dragTabs(t, 3)
+	clickSetting(t, tester, locales.TabSearch())
+	tester.Type("1.txt")
+
+	// 唯一结果在完整列表中位于中间，拖回本行或拖出列表都不能移动它。
+	for _, y := range []float32{55, 15, 615} {
+		tester.Drag(tabCenter(0), ui.Point{X: 48, Y: y})
+
+		if !slices.Equal(layout.tabs(), items) {
+			t.Errorf("筛选时在 y=%g 松手改变了标签顺序", y)
+		}
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type(".txt")
+
+	// 所有标签都匹配时，对比清空前后同一位置的插入线。
+	end := ui.Point{X: 48, Y: 210}
+	drop := func() bool {
+		before := tester.Image().RGBAAt(10, tabRowTop(3))
+		tester.Press(tabCenter(0), 0)
+		tester.MoveTo(end)
+		marker := tester.Image().RGBAAt(10, tabRowTop(3)) != before
+		tester.Release(end)
+		return marker
+	}
+
+	if drop() || !slices.Equal(layout.tabs(), items) {
+		t.Fatal("有搜索词时不应显示插入线或重排标签")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+
+	if !tester.Focused(locales.TabSearch()) || !drop() || !slices.Equal(layout.tabs(), []*tab{items[1], items[2], items[0]}) {
+		t.Fatal("删空搜索词后应立即恢复插入线和排序")
 	}
 }
 

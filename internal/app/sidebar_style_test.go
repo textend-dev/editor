@@ -167,6 +167,49 @@ func TestExtensionToolbarFocus(t *testing.T) {
 	check(locales.ExtensionsSort(), 0, 2*controlHeight)
 }
 
+// Retina 下按钮越过内容区半个逻辑像素就会遮住半条底线。
+func TestTabSearchBorder(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.SetScale(2)
+	line := pixelColor(app.window.theme.UI.Accent)
+
+	for _, side := range []string{"left", "right"} {
+		if err := app.settings.Set([]settings.Change{
+			{Path: []string{"tabs", "position"}, Value: side},
+			{Path: []string{"tabs", "width"}, Value: 80},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tester.Frame()
+		clickSetting(t, tester, locales.TabSearch())
+		field, _ := tester.Find(locales.TabSearch())
+		panel := app.window.sidebar.panel.Bounds()
+
+		if panel.W != 90 || field.X != panel.X+30 || field.W != 30 || field.H != 30 || app.settings.Current().Tabs.Width != 80 {
+			t.Fatalf("%s 侧栏最窄时搜索栏应三等分且保留配置值，侧栏 %v，输入框 %v", side, panel, field)
+		}
+		search, action := field.X-controlHeight/2, field.X+field.W+controlHeight/2
+		check := func(x float32) {
+			t.Helper()
+			tester.MoveTo(ui.Point{X: x, Y: controlHeight / 2})
+			frame := tester.Image()
+
+			for y := 2 * (controlHeight - 1); y < 2*controlHeight; y++ {
+				if got := frame.RGBAAt(int(2*x), y); got != line {
+					t.Errorf("%s 搜索栏在 (%v, %d) 的底线颜色为 %v，期望 %v", side, 2*x, y, got, line)
+				}
+			}
+		}
+		check(search)
+		check(action)
+		tester.Type("tab")
+		check(action)
+		tester.Key(0, ui.KeyEscape)
+	}
+}
+
 // TestSidebarResize 验证两侧整条边缘都能调宽，悬停时只改变分隔线，松手才保存。
 func TestSidebarResize(t *testing.T) {
 	for _, position := range []string{"left", "right"} {
@@ -185,8 +228,7 @@ func TestSidebarResize(t *testing.T) {
 				edge, direction = 740, -1
 			}
 			line := min(edge, edge-direction)
-			accent := app.window.theme.UI.Accent
-			highlight := color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
+			highlight := pixelColor(app.window.theme.UI.Accent)
 			checkWidth := func(want int) {
 				t.Helper()
 
@@ -241,6 +283,22 @@ func TestSidebarResize(t *testing.T) {
 			if got := app.session.activeDoc().Editor.Buffer.String(); got != "draft!" {
 				t.Fatalf("调整宽度后编辑器丢失焦点或正文，得到 %q", got)
 			}
+			tester.Drag(start, ui.Point{X: start.X - float32(direction*100), Y: 250})
+			checkWidth(90)
+
+			if app.settings.Current().Tabs.Width != 90 {
+				t.Fatal("拖到最窄后应保存 90px")
+			}
+			start.X = float32(edge - direction*70)
+			tester.Drag(start, ui.Point{X: start.X + float32(direction*760), Y: 250})
+			checkWidth(750)
+			tester.Resize(600, 600)
+
+			if bounds, ok := tester.Find(locales.EditorLabel()); !ok || bounds.W != 150 || app.settings.Current().Tabs.Width != 750 {
+				t.Fatalf("缩窗应为编辑区保留 150px 且不改写侧栏宽度，实际 %v，配置 %d", bounds, app.settings.Current().Tabs.Width)
+			}
+			tester.Resize(900, 600)
+			checkWidth(750)
 		})
 	}
 }
@@ -324,16 +382,16 @@ func TestSplitSidebarAppearance(t *testing.T) {
 		colors := app.window.theme.UI
 		muted := colors.TextMuted.Mix(colors.Surface, 0.4)
 		hover := func(row int) {
-			tester.MoveTo(ui.Point{X: float32(left + 40), Y: float32(row*controlHeight + controlHeight/2)})
+			tester.MoveTo(ui.Point{X: float32(left + 40), Y: tabCenter(row).Y})
 		}
 		hover(2)
 		frame := tester.Image()
 		checkRow := func(row int, background, divider style.Color, hasClose bool) {
 			t.Helper()
-			top := row * controlHeight
+			top := tabRowTop(row)
 			checkPixel := func(x, y int, want style.Color) {
 				t.Helper()
-				expected := color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}
+				expected := pixelColor(want)
 
 				if actual := frame.RGBAAt(x, y); actual != expected {
 					t.Fatalf("row %d at (%d,%d) = %v, want %v", row, x, y, actual, expected)
