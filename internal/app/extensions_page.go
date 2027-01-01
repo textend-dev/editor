@@ -187,9 +187,10 @@ func (page *extensionsPage) isBusy() bool { return page.host == nil || page.host
 // toolbar 选中标签的下方与搜索框相接，安装入口固定在最右侧。
 func (page *extensionsPage) toolbar() {
 	pageTabs(locales.ExtensionsInstalled, locales.ExtensionsMarket, page.isMarket, func() {
-		ui.Row().Label(locales.ExtensionsAdd).Disabled(page.isBusy).Style(
+		ui.Row().Label(locales.ExtensionsAdd).Disabled(page.isBusy).FocusRing(false).Style(
 			style.Width(controlHeight), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 			style.BorderWidth(0, 0, 1, 1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.FocusVisible(style.TextColor(style.Palette.Accent)),
 		).Children(func() { ui.Icon(iconPlus).Style(style.Width(16), style.Height(16)) }).Menu(func(menu *ui.Menu) {
 			menu.Item(locales.ExtensionsInstall()).OnClick(func() { page.install(extension.Release) })
 			menu.Item(locales.ExtensionsLoadDevelopment()).OnClick(func() { page.install(extension.Development) })
@@ -205,9 +206,9 @@ func (page *extensionsPage) searchBar(isMarket bool) {
 		query, label = page.market.text, locales.ExtensionsMarketSearch
 	}
 	input := pageSearch(query, label, page.searchChanged, func() {
-		ui.Row().Label(locales.ExtensionsSort).Menu(page.sortMenu).Style(
+		ui.Row().Label(locales.ExtensionsSort).FocusRing(false).Menu(page.sortMenu).Style(
 			style.Width(controlHeight), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
-			style.Cursor(style.CursorPointer), style.Hover(style.TextColor(style.Palette.Accent)),
+			style.Cursor(style.CursorPointer), style.Hover(style.TextColor(style.Palette.Accent)), style.FocusVisible(style.TextColor(style.Palette.Accent)),
 		).Children(func() { ui.Icon(iconExtensionSort).Style(style.Width(16), style.Height(16)) })
 	})
 

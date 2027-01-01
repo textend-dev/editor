@@ -13,6 +13,118 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+func pixelColor(c style.Color) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func TestEncodingSearchBorder(t *testing.T) {
+	app, _ := newTestApp(t)
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	clickSetting(t, tester, "UTF-8")
+	line := pixelColor(app.window.theme.UI.Border)
+	check := func(hasResults bool) {
+		t.Helper()
+		panel, ok := tester.Find(locales.PickerReopenAs())
+
+		if !ok {
+			t.Fatal("编码选择器已关闭")
+		}
+		frame := tester.Image()
+		x, y := int(panel.Center().X), int(panel.Y)+controlHeight
+
+		if (frame.RGBAAt(x, y) == line) != hasResults || frame.RGBAAt(x, int(panel.Y+panel.H)-1) != line {
+			t.Errorf("有匹配项=%v，搜索栏只应在有结果时画分隔线，选择器应始终保留下边框", hasResults)
+		}
+	}
+	tester.Type("utf")
+	check(true)
+	tester.Type("notfound")
+	check(false)
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+	check(true)
+}
+
+func TestSettingsRestoreAlignment(t *testing.T) {
+	installChinesePack(t)
+	app, _ := newTestApp(t)
+
+	if err := app.settings.Set([]settings.Change{{Path: []string{"editor", "lineNumbers"}, Value: "relative"}}); err != nil {
+		t.Fatal(err)
+	}
+	tester := ui.NewTester(app.View, 900, 700)
+	defer tester.Close()
+	tester.SetLocale("zh")
+	defer tester.SetLocale("")
+	tester.Key(ui.Cmd, ui.KeyComma)
+	clickSetting(t, tester, locales.SettingsSearch())
+	name := locales.SettingsRestore(locales.SettingsLineNumbers(), "On")
+	button, ok := tester.Find(name)
+	label, _ := tester.AccessByRole(ui.RoleText, locales.SettingsLineNumbers())
+	left := float32(app.settings.Current().Tabs.Width)
+
+	if !ok || button.X != left || button.W != 28 || button.H != 28 || label.Bounds.X != left+28 {
+		t.Fatalf("恢复按钮 %v 与字段 %v 的位置或尺寸错误", button, label.Bounds)
+	}
+	frame := tester.Image()
+	x, y := int(left)+15, int(button.Center().Y)
+
+	if frame.RGBAAt(x-1, y) != frame.RGBAAt(x, y) || frame.RGBAAt(x, y) == frame.RGBAAt(x+1, y) {
+		t.Error("非默认标记应与搜索图标共用中心线")
+	}
+	clickSetting(t, tester, locales.SettingsFontFamily())
+	tester.Key(0, ui.KeyTab)
+	frame = tester.Image()
+	x, y = int(label.Bounds.X), int(button.Y)+4
+
+	if !tester.Focused(name) || frame.RGBAAt(x+1, y) != frame.RGBAAt(x, y) {
+		t.Error("恢复按钮取得键盘焦点时不应在字段上绘制外框")
+	}
+	tester.Key(0, ui.KeyEnter)
+
+	if app.settings.Current().Editor.LineNumbers != "on" {
+		t.Error("回车未恢复默认行号模式")
+	}
+}
+
+func TestExtensionToolbarFocus(t *testing.T) {
+	app, _ := newTestApp(t)
+	app.initExtensions(t.TempDir())
+	defer app.extensions.stop()
+	app.openExtensions(nil)
+	tester := ui.NewTester(app.View, 900, 700)
+	defer tester.Close()
+	tester.SetSystemMenus(true)
+
+	check := func(name string, mods ui.Modifiers, bottom int) {
+		t.Helper()
+		clickSetting(t, tester, locales.ExtensionsSearch())
+		tester.Key(mods, ui.KeyTab)
+		button, ok := tester.Find(name)
+
+		if !ok || !tester.Focused(name) || button.W != 30 || button.H != 30 {
+			t.Fatalf("键盘应聚焦 30×30 的 %s 按钮，实际范围 %v", name, button)
+		}
+		frame := tester.Image()
+		y := bottom - 1
+
+		for x := int(button.X) - 4; x < int(button.X+button.W); x++ {
+			if frame.RGBAAt(x, y) != frame.RGBAAt(int(button.Center().X), y) {
+				t.Fatalf("%s 的焦点框覆盖了底线 (%d, %d)", name, x, y)
+			}
+		}
+		tester.Key(0, ui.KeyEnter)
+
+		if len(tester.Menu()) == 0 {
+			t.Fatalf("回车未打开 %s 菜单", name)
+		}
+		tester.CloseMenu()
+	}
+	check(locales.ExtensionsAdd(), ui.Shift, controlHeight)
+	check(locales.ExtensionsSort(), 0, 2*controlHeight)
+}
+
 // TestSidebarResize 验证两侧整条边缘都能调宽，悬停时只改变分隔线，松手才保存。
 func TestSidebarResize(t *testing.T) {
 	for _, position := range []string{"left", "right"} {

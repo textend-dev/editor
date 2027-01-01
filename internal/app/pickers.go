@@ -90,6 +90,7 @@ func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items
 		width = max(width, pickerLabelWidth(item.Label)+2*pageInset+2)
 	}
 	selected := ui.NewSignal(initial)
+	chosen := ui.NewSelector(selected)
 	apply := func(index int) {
 		_ = items[index].Run(nil)
 		app.closeOverlay()
@@ -109,7 +110,7 @@ func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items
 
 				for index, item := range items {
 					rows[index] = pickerRow(item.Label, item.Doc, item.IsActive,
-						func() bool { return selected.Get() == index }, func() { apply(index) })
+						func() bool { return chosen.Is(index) }, func() { apply(index) })
 				}
 				revealOverlayRow(selected, rows)
 			})
@@ -147,6 +148,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 	}
 	query := ui.NewSignal("")
 	selected := ui.NewSignal(initial)
+	chosen := ui.NewSelector(selected)
 	matches := ui.NewMemoFunc(func() []text.EncodingInfo {
 		filter := strings.ToLower(strings.TrimSpace(query.Get()))
 		filtered := make([]text.EncodingInfo, 0, len(encodings))
@@ -169,6 +171,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 			ui.Row().Style(
 				style.Height(controlHeight), style.Width(style.Fill), style.Padding(0, pageInset), style.Align(style.Center),
 				style.Background(style.Palette.Background), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border),
+				style.When(func() bool { return len(matches.Get()) == 0 }, style.BorderColor(style.Transparent)),
 			).Children(func() {
 				ui.TextInputBase(query).Placeholder(locales.PickerSearchEncodings()).OnChange(func() {
 					selected.Set(0)
@@ -201,7 +204,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 
 					for index, encoding := range options {
 						rows[index] = pickerRow(encoding.ID, encodingDescription(encoding.Description), encoding.ID == currentLabel,
-							func() bool { return selected.Get() == index }, func() { apply(encoding.ID) })
+							func() bool { return chosen.Is(index) }, func() { apply(encoding.ID) })
 					}
 					revealOverlayRow(selected, rows)
 				})

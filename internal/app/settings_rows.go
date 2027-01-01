@@ -130,9 +130,11 @@ func (page *settingsPage) renderRow(group settingGroup, row settingRow, width fu
 					}
 					return locales.SettingsRestore(field.title(), defaultText)
 				}
-				ui.Box().Label(name).Tooltip(name).Focusable().OnClick(func() { commit(field.Default) }).Style(
+				// 在 28px 命中区内将中心移到 15px，与搜索图标对齐。
+				ui.Box().Label(name).Tooltip(name).Focusable().FocusRing(false).OnClick(func() { commit(field.Default) }).Style(
 					style.Position(style.Absolute), style.Left(-28), style.Top(-4), style.Size(28, 28),
-					style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.TextColor(style.Palette.Accent),
+					style.PaddingLeft(2), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+					style.TextColor(style.Palette.Accent), style.FocusVisible(style.TextColor(style.Palette.AccentHover)),
 				).Children(func() {
 					ui.Show(func() bool { return hover.Get() || line.FocusWithin() }, func() {
 						ui.Icon(iconRestore).Style(style.Size(14, 14))
