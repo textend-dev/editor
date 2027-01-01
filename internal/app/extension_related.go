@@ -48,7 +48,7 @@ func (page *extensionsPage) relatedButton(names []string, details ui.Element, wi
 			panel.Label(locales.ExtensionsRelatedTitle).Focusable().FocusRing(false).KeepFocus().AutoFocus().OnFocusLeave(func() { open.Set(false) }).Style(
 				style.Width(func() float32 { return min(320, width()-2*pageInset) }), style.MaxHeight(320),
 				style.Radius(0), style.Padding(0), style.Gap(0), style.FontSize(12), style.TextColor(style.Palette.Text))
-			ui.Row().Style(style.Width(style.Fill), style.Height(tabRowHeight), style.NoShrink(true), style.Align(style.Center),
+			ui.Row().Style(style.Width(style.Fill), style.Height(controlHeight), style.NoShrink(true), style.Align(style.Center),
 				style.PaddingX(pageInset), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 				ui.Text(locales.ExtensionsRelatedTitle).Style(style.FontWeight(600))
 			})
@@ -114,7 +114,7 @@ func (page *extensionsPage) relatedList(names []string) {
 }
 
 func relatedLine(name, packageName string, content func()) {
-	ui.Row().Style(style.Width(style.Fill), style.Height(tabRowHeight), style.NoShrink(true), style.PaddingX(pageInset),
+	ui.Row().Style(style.Width(style.Fill), style.Height(controlHeight), style.NoShrink(true), style.PaddingX(pageInset),
 		style.Align(style.Center), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover))).Children(func() {
 		ui.Text(name).Tooltip(packageName).Style(style.SingleLine(true))
 		content()

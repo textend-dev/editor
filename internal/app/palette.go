@@ -179,7 +179,7 @@ func (app *App) renderPalette() {
 				}
 				rows := make([]ui.Element, len(resolution.Items))
 				ui.ScrollView().Scrollbars(false).Style(
-					style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(tabRowHeight), style.Width(style.Fill),
+					style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(controlHeight), style.Width(style.Fill),
 					style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 				).Children(func() {
 					for index, item := range resolution.Items {
@@ -192,7 +192,7 @@ func (app *App) renderPalette() {
 			})
 
 			ui.Row().Style(
-				style.Height(statusBarHeight), style.Width(style.Fill), style.PaddingX(paletteInset), style.Gap(6), style.Align(style.Center),
+				style.Height(controlHeight), style.Width(style.Fill), style.PaddingX(paletteInset), style.Gap(6), style.Align(style.Center),
 				style.Background(style.Palette.Background), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
 				ui.Text(">").Style(style.FontSize(12), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Accent))
@@ -226,7 +226,7 @@ func paletteRow(item paletteItem, isSelected func() bool, onClick func()) ui.Ele
 	}
 
 	return ui.Row().OnClick(onClick).Style(
-		style.Height(tabRowHeight), style.Shrink(0), style.PaddingX(paletteInset), style.Align(style.Center), style.Cursor(style.CursorPointer),
+		style.Height(controlHeight), style.Shrink(0), style.PaddingX(paletteInset), style.Align(style.Center), style.Cursor(style.CursorPointer),
 		style.Background(func() style.Color {
 			if isSelected() {
 				return style.Palette.SurfaceHover

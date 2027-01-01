@@ -170,13 +170,13 @@ func TestSplitSidebarAppearance(t *testing.T) {
 		colors := app.window.theme.UI
 		muted := colors.TextMuted.Mix(colors.Surface, 0.4)
 		hover := func(row int) {
-			tester.MoveTo(ui.Point{X: float32(left + 40), Y: float32(row*tabRowHeight + tabRowHeight/2)})
+			tester.MoveTo(ui.Point{X: float32(left + 40), Y: float32(row*controlHeight + controlHeight/2)})
 		}
 		hover(2)
 		frame := tester.Image()
 		checkRow := func(row int, background, divider style.Color, hasClose bool) {
 			t.Helper()
-			top := row * tabRowHeight
+			top := row * controlHeight
 			checkPixel := func(x, y int, want style.Color) {
 				t.Helper()
 				expected := color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}
@@ -186,10 +186,10 @@ func TestSplitSidebarAppearance(t *testing.T) {
 				}
 			}
 			checkPixel(left+1, top, background)
-			checkPixel(left+sidebarWidth-2, top+tabRowHeight-1, background)
+			checkPixel(left+sidebarWidth-2, top+controlHeight-1, background)
 			checkPixel(edge, top, divider)
-			checkPixel(edge, top+tabRowHeight-1, divider)
-			button := ui.Rect{X: float32(left + sidebarWidth - tabCloseSize), Y: float32(top), W: tabCloseSize, H: tabRowHeight}
+			checkPixel(edge, top+controlHeight-1, divider)
+			button := ui.Rect{X: float32(left + sidebarWidth - controlHeight), Y: float32(top), W: controlHeight, H: controlHeight}
 			isVisible := false
 
 			for _, node := range tester.AccessAll() {

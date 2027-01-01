@@ -73,7 +73,7 @@ func settingsTable(field settingField, value func() any, commit func(any), paneW
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinHeight(tabRowHeight), style.PaddingLeft(settingsIndent), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinHeight(controlHeight), style.PaddingLeft(settingsIndent), style.Align(style.Center)).Children(func() {
 			label()
 			ui.Box().Label(locales.SettingsAddItem).Tooltip(locales.SettingsAddItem).FocusBind(focus, -1).
 				OnClick(add).Style(tableButton()).Children(func() {
@@ -82,13 +82,13 @@ func settingsTable(field settingField, value func() any, commit func(any), paneW
 		})
 		ui.DynamicOn(count, func(length int) {
 			if length == 0 {
-				ui.Row().Style(style.Height(tabRowHeight), style.PaddingLeft(tabRowHeight+12), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Height(controlHeight), style.PaddingLeft(controlHeight+12), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.SettingsNone).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 				})
 				return
 			}
 			ui.Column().Role(ui.RoleTable).Label(field.title).Description(field.description).TrackScroll(scroll).Style(
-				style.Width(style.Fill), style.Height(tabRowHeight+settingsTableRowHeight*min(length, settingsTableRows)),
+				style.Width(style.Fill), style.Height(controlHeight+settingsTableRowHeight*min(length, settingsTableRows)),
 				style.Overflow(style.ScrollBoth), style.NoShrink(true),
 			).Children(func() {
 				layout.header(columns)
@@ -125,7 +125,7 @@ type tableColumns struct {
 
 // tableLayout 用类型决定每列的最小宽度和剩余空间占比，首尾操作区一直保留原有宽度。
 func tableLayout(columns []settingField, paneWidth func() float32, scroll *ui.ScrollState) tableColumns {
-	tracks := []style.Track{style.Fixed(tabRowHeight)}
+	tracks := []style.Track{style.Fixed(controlHeight)}
 	offsets := make([]float32, len(columns)+1)
 
 	for index, column := range columns {
@@ -143,8 +143,8 @@ func tableLayout(columns []settingField, paneWidth func() float32, scroll *ui.Sc
 		offsets[index+1] = offsets[index] + size
 		tracks = append(tracks, track)
 	}
-	tracks = append(tracks, style.Fixed(tabRowHeight))
-	minimum := offsets[len(columns)] + 2*tabRowHeight
+	tracks = append(tracks, style.Fixed(controlHeight))
+	minimum := offsets[len(columns)] + 2*controlHeight
 	width := func() float32 { return paneWidth() - 2*pageInset }
 	return tableColumns{
 		grid:   style.Of(style.Columns(style.Tracks(tracks...)), style.Width(func() float32 { return max(minimum, width()) }), style.NoShrink(true)),
@@ -155,7 +155,7 @@ func tableLayout(columns []settingField, paneWidth func() float32, scroll *ui.Sc
 
 // step 翻页时扣除两侧操作区和固定列。出现横向滚动时所有列均已收至最小宽度。
 func (layout tableColumns) step() float32 {
-	room := layout.width() - 2*tabRowHeight
+	room := layout.width() - 2*controlHeight
 
 	if layout.pinned() {
 		room -= layout.offsets[1]
@@ -182,7 +182,7 @@ func (layout tableColumns) reveal(key, previous int) {
 		if layout.pinned() {
 			left -= layout.offsets[1]
 		}
-		x = min(left, max(x, right-layout.width()+2*tabRowHeight))
+		x = min(left, max(x, right-layout.width()+2*controlHeight))
 	}
 	layout.scroll.ScrollTo(x, min(top, max(layout.scroll.Y(), bottom)))
 }
@@ -192,7 +192,7 @@ func (layout tableColumns) cell(index int, kind settings.Kind) ui.Element {
 	cell := ui.Row().Style(style.Align(style.Center), style.Overflow(style.Clip))
 
 	if index == 0 {
-		cell.Style(style.When(layout.pinned, style.Position(style.Sticky), style.Left(tabRowHeight), style.Background(style.Palette.Background)))
+		cell.Style(style.When(layout.pinned, style.Position(style.Sticky), style.Left(controlHeight), style.Background(style.Palette.Background)))
 	}
 
 	switch kind {
@@ -206,7 +206,7 @@ func (layout tableColumns) cell(index int, kind settings.Kind) ui.Element {
 
 // header 固定在滚动区域顶部，左右翻页仅改变本表的横向位置。
 func (layout tableColumns) header(columns []settingField) {
-	ui.Box().Role(ui.RoleRow).Style(layout.grid, style.Height(tabRowHeight), style.Position(style.Sticky), style.Top(0),
+	ui.Box().Role(ui.RoleRow).Style(layout.grid, style.Height(controlHeight), style.Position(style.Sticky), style.Top(0),
 		style.ZIndex(2), style.Background(style.Palette.Background), style.TextColor(style.Palette.TextMuted)).Children(func() {
 		layout.arrow(false)
 
@@ -252,6 +252,6 @@ func tableEdge(isRight bool) ui.Element {
 
 // tableButton 添加和翻页按钮共用图标位置与点击区域。
 func tableButton() style.Attr {
-	return style.Of(style.Size(tabRowHeight, tabRowHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+	return style.Of(style.Size(controlHeight, controlHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted), style.Hover(style.TextColor(style.Palette.Accent)))
 }

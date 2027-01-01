@@ -90,7 +90,7 @@ type arrayDrag struct {
 func (actions *arrayActions) grip(index int) ui.Element {
 	label := func() string { return locales.SettingsMoveItem(strconv.Itoa(index + 1)) }
 	return ui.Box().Drag(arrayDrag{actions, index}).Label(label).Tooltip(func() string { return label() + " (Alt + ↑ / ↓)" }).Style(
-		style.Size(tabRowHeight, tabRowHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+		style.Size(controlHeight, controlHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 		style.Cursor(style.CursorGrab), style.TextColor(style.Palette.TextMuted), style.Hover(style.TextColor(style.Palette.Text)),
 	).Children(func() { ui.Icon(iconGrip).Style(style.Size(tabIconSize, tabIconSize)) })
 }
@@ -99,7 +99,7 @@ func (actions *arrayActions) grip(index int) ui.Element {
 func (actions *arrayActions) removeButton(index int) ui.Element {
 	label := func() string { return locales.SettingsRemoveItem(strconv.Itoa(index + 1)) }
 	return ui.Box().Focusable().Label(label).Tooltip(label).OnClick(func() { actions.remove(index) }).Style(
-		style.Size(tabRowHeight, tabRowHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+		style.Size(controlHeight, controlHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted), style.Hover(style.TextColor(style.Palette.Text)),
 	).Children(func() { ui.Icon(iconClose).Style(style.Size(tabIconSize, tabIconSize)) })
 }
@@ -204,11 +204,11 @@ func arrayEditor(field settingField, items func() []any, commit func(any)) {
 	actions := newArrayActions(items, commit, focus, 1)
 	window := ui.Current().Size()
 	ui.Column().Style(style.Width(style.Fill), style.Overflow(style.Scroll), style.Height(func() float32 {
-		return min(float32(count()*tabRowHeight), 180, window.Get().Height*0.32)
+		return min(float32(count()*controlHeight), 180, window.Get().Height*0.32)
 	})).Children(func() {
 		ui.DynamicOn(count, func(length int) {
 			for index := range length {
-				row := ui.Row().Style(style.Width(style.Fill), style.Height(tabRowHeight), style.NoShrink(true), style.Align(style.Center),
+				row := ui.Row().Style(style.Width(style.Fill), style.Height(controlHeight), style.NoShrink(true), style.Align(style.Center),
 					style.Hover(style.Background(style.Palette.SurfaceHover)), style.FocusWithin(style.Background(style.Palette.Selection)))
 				actions.bind(row, index)
 				row.Children(func() {
@@ -235,7 +235,7 @@ func arrayEditor(field settingField, items func() []any, commit func(any)) {
 		})
 	})
 	ui.Row().Label(locales.SettingsAddItem).FocusBind(focus, -1).Style(
-		style.Width(style.Fill), style.Height(tabRowHeight), style.Align(style.Center), style.Gap(8), style.PaddingX(8),
+		style.Width(style.Fill), style.Height(controlHeight), style.Align(style.Center), style.Gap(8), style.PaddingX(8),
 		style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer), style.FontSize(12),
 		style.When(func() bool { return count() > 0 }, style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border)),
 		style.Hover(style.Background(style.Palette.SurfaceHover)),

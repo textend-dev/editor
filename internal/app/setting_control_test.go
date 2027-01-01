@@ -28,7 +28,7 @@ func TestSettingControlText(t *testing.T) {
 	t.Cleanup(tester.Close)
 	initial, ok := tester.AccessNamed(field.Title)
 
-	if !ok || initial.Placeholder != "System Monospace" || initial.Bounds.H != tabRowHeight || !tester.HasExactText("A") || !tester.HasExactText("B") {
+	if !ok || initial.Placeholder != "System Monospace" || initial.Bounds.H != controlHeight || !tester.HasExactText("A") || !tester.HasExactText("B") {
 		t.Fatalf("初始输入框错误：%+v", initial)
 	}
 	if err := tester.Click(field.Title); err != nil {
@@ -152,7 +152,7 @@ func TestSettingControlChoices(t *testing.T) {
 	if err := tester.Click("Position"); err != nil {
 		t.Fatal(err)
 	}
-	if trigger, _ := tester.AccessNamed("Position"); !trigger.Expanded || trigger.Bounds.W != 200 || trigger.Bounds.H != tabRowHeight || !tester.HasExactText("右侧") {
+	if trigger, _ := tester.AccessNamed("Position"); !trigger.Expanded || trigger.Bounds.W != 200 || trigger.Bounds.H != controlHeight || !tester.HasExactText("右侧") {
 		t.Fatalf("菜单未展开或控件宽高错误：%+v", trigger)
 	}
 	tester.Key(0, ui.KeyDown)

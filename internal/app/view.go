@@ -7,6 +7,8 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
+const controlHeight = 30
+
 // View 挂载标签侧栏、编辑器、状态栏和浮层。
 func (app *App) View() {
 	window := ui.Current()
@@ -38,7 +40,7 @@ func (app *App) mainColumn() {
 			}, func(root pane) { app.mountPane(root) })
 		})
 		ui.Show(func() bool { return app.window.overlay.Get() == overlayPalette }, func() {
-			ui.Box().Style(style.Height(statusBarHeight), style.Width(style.Fill))
+			ui.Box().Style(style.Height(controlHeight), style.Width(style.Fill))
 			app.renderPalette()
 		}, app.statusBar)
 	})

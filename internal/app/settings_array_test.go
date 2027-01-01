@@ -43,7 +43,7 @@ func testArrayEditor(t *testing.T, item settings.Field, initial []any) (*ui.Test
 	anchor, _ := tester.Find("Arguments")
 	add, ok := tester.Find("Add item")
 
-	if !ok || anchor.H != tabRowHeight || anchor.W != add.W+2 {
+	if !ok || anchor.H != controlHeight || anchor.W != add.W+2 {
 		t.Fatalf("预览行或面板宽度错误：%v，%v", anchor, add)
 	}
 	if current, _ := tester.Find("Below"); current != below {

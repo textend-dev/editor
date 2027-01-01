@@ -87,7 +87,7 @@ func (app *App) renderChoicePicker(anchor ui.Element, label func() string, items
 		if item.IsActive {
 			initial = index
 		}
-		width = max(width, pickerLabelWidth(item.Label)+2*tabLabelPadding+2)
+		width = max(width, pickerLabelWidth(item.Label)+2*pageInset+2)
 	}
 	selected := ui.NewSignal(initial)
 	apply := func(index int) {
@@ -143,7 +143,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 			initial = index
 		}
 		labels := pickerLabelWidth(encoding.ID) + pickerLabelWidth(encodingDescription(encoding.Description))
-		width = max(width, labels+pickerColumnGap+2*tabLabelPadding+2)
+		width = max(width, labels+pickerColumnGap+2*pageInset+2)
 	}
 	query := ui.NewSignal("")
 	selected := ui.NewSignal(initial)
@@ -167,7 +167,7 @@ func (app *App) renderEncodingPicker(anchor ui.Element) {
 	app.attachPicker(anchor, locales.PickerReopenAs, width, func(panel ui.Element) {
 		panel.Children(func() {
 			ui.Row().Style(
-				style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Align(style.Center),
+				style.Height(controlHeight), style.Width(style.Fill), style.Padding(0, pageInset), style.Align(style.Center),
 				style.Background(style.Palette.Background), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border),
 			).Children(func() {
 				ui.TextInputBase(query).Placeholder(locales.PickerSearchEncodings()).OnChange(func() {
@@ -239,7 +239,7 @@ func pickerRow(name, description string, isActive bool, isSelected func() bool, 
 		}
 	})
 	attrs := []style.Attr{
-		style.Height(tabRowHeight), style.Width(style.Fill), style.Padding(0, tabLabelPadding), style.Gap(pickerColumnGap),
+		style.Height(controlHeight), style.Width(style.Fill), style.Padding(0, pageInset), style.Gap(pickerColumnGap),
 		style.Align(style.Center), style.Cursor(style.CursorPointer), background, textColor,
 	}
 	metaColor, metaOpacity := style.Palette.TextMuted, float32(1)

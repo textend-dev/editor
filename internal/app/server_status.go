@@ -86,7 +86,7 @@ func serverSummary(issues []serverIssue, isBusy bool) string {
 func (app *App) serverStatus() {
 	const iconWidth = 14
 	const gap = 6
-	const buttonWidth = 2*tabLabelPadding + iconWidth
+	const buttonWidth = 2*pageInset + iconWidth
 	slot := ui.Row().Style(style.Width(0), style.Grow(1), style.MinWidth(buttonWidth), style.Height(style.Fill))
 	size := slot.Size()
 	issues := ui.NewMemoFunc(app.serverIssues, slices.Equal)
@@ -107,7 +107,7 @@ func (app *App) serverStatus() {
 			button := ui.Row().Role(ui.RoleButton).Label(label).Tooltip(label).OnClick(func() {
 				app.toggleStatusPicker(overlayServers)
 			}).Style(
-				style.Height(style.Fill), style.Align(style.Center), style.PaddingX(tabLabelPadding), style.Gap(gap),
+				style.Height(style.Fill), style.Align(style.Center), style.PaddingX(pageInset), style.Gap(gap),
 				style.Cursor(style.CursorPointer), style.TextColor(style.Palette.Danger), style.FontSize(12),
 				style.When(isBusy, style.TextColor(style.Palette.TextMuted)),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),

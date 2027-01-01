@@ -10,7 +10,7 @@ const pageInset = 8
 // pageTabs 设置和扩展页共用两项水平标签栏，右侧操作由各页面提供。
 func pageTabs(first, second func() string, active *ui.Signal[bool], actions func()) {
 	border := style.BorderColor(style.Palette.Border)
-	ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill), style.NoShrink(true), style.Background(style.Palette.Surface)).Children(func() {
+	ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill), style.NoShrink(true), style.Background(style.Palette.Surface)).Children(func() {
 		tab := func(label func() string, isSecond bool) {
 			ui.Row().Label(label).OnClick(func() { active.Set(isSecond) }).Style(
 				style.Height(style.Fill), style.PaddingX(pageInset), style.Align(style.Center), style.Cursor(style.CursorPointer), border,
@@ -35,7 +35,7 @@ func pageTabs(first, second func() string, active *ui.Signal[bool], actions func
 // pageSearch 让搜索图标与当前页面的分组标题对齐。
 func pageSearch(query *ui.Signal[string], label func() string, changed, actions func()) *ui.TextInputElement {
 	var input *ui.TextInputElement
-	ui.Row().Style(style.Height(tabRowHeight), style.NoShrink(true), style.Width(style.Fill), style.PaddingLeft(pageInset), style.Align(style.Center), style.Gap(6),
+	ui.Row().Style(style.Height(controlHeight), style.NoShrink(true), style.Width(style.Fill), style.PaddingLeft(pageInset), style.Align(style.Center), style.Gap(6),
 		style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
 		input = ui.TextInputBase(query)

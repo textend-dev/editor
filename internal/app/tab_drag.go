@@ -15,7 +15,7 @@ func (layout *tabLayout) sidebarInsertion(offset float32) (int, int) {
 		for range group.all {
 			row++
 		}
-		if offset < float32(start+row)*tabRowHeight/2 {
+		if offset < float32(start+row)*controlHeight/2 {
 			return index, start
 		}
 	}
@@ -42,7 +42,7 @@ func (app *App) sidebarDrop(list *ui.ListElement[*tab, *tab]) {
 		}
 		top := bounds.Y - scroll.Y()
 		_, row := app.session.layout.sidebarInsertion(pointerY - top)
-		line := top + float32(row)*tabRowHeight
+		line := top + float32(row)*controlHeight
 
 		if line >= bounds.Y && line <= bounds.Y+bounds.H {
 			painter.Fill(ui.Rect{X: bounds.X, Y: min(line, bounds.Y+bounds.H-2), W: bounds.W, H: 2}, style.Palette.Accent, 0)

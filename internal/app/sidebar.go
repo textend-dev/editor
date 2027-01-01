@@ -11,10 +11,7 @@ import (
 )
 
 const (
-	tabRowHeight      = 30
-	tabCloseSize      = 30
 	tabIconSize       = 14
-	tabLabelPadding   = 8
 	tabEdgeFadeWidth  = 16
 	tabHoverFadeWidth = 56
 )
@@ -154,7 +151,7 @@ func (app *App) tabList() {
 			}
 		})
 	}).
-		RowHeight(tabRowHeight).
+		RowHeight(controlHeight).
 		Style(style.Grow(1), style.Width(style.Fill), style.ZIndex(1)).
 		KeepFocus()
 	list.Scrollbars(false)
@@ -250,8 +247,8 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 		return doc != nil && doc.Editor.ReadOnly
 	}
 
-	content := ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill),
-		style.PaddingStart(tabLabelPadding), style.Align(style.Center), style.Overflow(style.Clip),
+	content := ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill),
+		style.PaddingStart(pageInset), style.Align(style.Center), style.Overflow(style.Clip),
 		style.Cursor(style.CursorPointer), style.Background(background)).
 		OnHover(func(isHovered bool) {
 			if isHovered {
@@ -285,7 +282,7 @@ func (app *App) tabRow(item *tab, listRow ui.ListRow, hovered *ui.Signal[*tab]) 
 				}))
 			// 渐变和关闭按钮叠在文字上，文字按整行宽度排版。
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
-				style.Width(fadeWidth), style.Height(tabRowHeight), style.Dynamic(gradient)).
+				style.Width(fadeWidth), style.Height(controlHeight), style.Dynamic(gradient)).
 				PassThrough(true)
 			ui.Show(showsClose, func() { app.tabClose(item) })
 		})
@@ -304,7 +301,7 @@ func (app *App) tabClose(item *tab) {
 		return app.canCloseTab(item)
 	})
 	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Right(0),
-		style.Size(tabCloseSize, tabRowHeight), style.Align(style.Center), style.Justify(style.Center),
+		style.Size(controlHeight, controlHeight), style.Align(style.Center), style.Justify(style.Center),
 		style.Cursor(style.CursorPointer), style.Opacity(func() float32 {
 			if canClose.Get() {
 				return 0.55
@@ -344,8 +341,8 @@ func (app *App) tabMenu(menu *ui.Menu, item *tab, index int) {
 }
 
 func (app *App) tabAdd() {
-	ui.Row().Style(style.Height(tabRowHeight), style.Width(style.Fill), style.NoShrink(true),
-		style.PaddingStart(tabLabelPadding), style.Gap(8), style.Align(style.Center),
+	ui.Row().Style(style.Height(controlHeight), style.Width(style.Fill), style.NoShrink(true),
+		style.PaddingStart(pageInset), style.Gap(8), style.Align(style.Center),
 		style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 		style.Cursor(style.CursorPointer), style.TextColor(style.Palette.TextMuted),
 		style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text))).

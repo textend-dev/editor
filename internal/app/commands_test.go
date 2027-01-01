@@ -198,7 +198,7 @@ func TestPaletteClickKeepsTypingInQuery(t *testing.T) {
 		t.Fatal("missing command palette")
 	}
 	// 分别点击命令说明和候选栏的右侧留白。
-	for _, pointerY := range []float32{panel.Y + 5, panel.Y + panel.H - statusBarHeight - tabRowHeight/2} {
+	for _, pointerY := range []float32{panel.Y + 5, panel.Y + panel.H - controlHeight - controlHeight/2} {
 		tester.ClickAt(ui.Point{X: panel.X + panel.W - 8, Y: pointerY})
 
 		if !tester.Focused("Command palette query") {

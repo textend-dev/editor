@@ -11,8 +11,6 @@ import (
 	"github.com/textend-dev/editor/locales"
 )
 
-const statusBarHeight = 30
-
 func (app *App) statusBar() {
 	// 切到界面页时文档状态项会先卸载，选择器可能收不到失焦通知。
 	ui.Watch(func() *editor.Buffer {
@@ -24,7 +22,7 @@ func (app *App) statusBar() {
 		}
 	})
 	ui.Row().KeepFocus().Style(
-		style.Height(statusBarHeight), style.Width(style.Fill), style.Gap(4), style.Align(style.Center),
+		style.Height(controlHeight), style.Width(style.Fill), style.Gap(4), style.Align(style.Center),
 		style.Background(style.Palette.Surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
 	).Children(func() {
 		app.serverStatus()
@@ -121,7 +119,7 @@ func (app *App) languageWidth() float32 {
 	width := 88
 
 	for _, mode := range app.modes {
-		width = max(width, pickerLabelWidth(mode.Language.Name)+2*tabLabelPadding+4+12)
+		width = max(width, pickerLabelWidth(mode.Language.Name)+2*pageInset+4+12)
 	}
 	return float32(width)
 }

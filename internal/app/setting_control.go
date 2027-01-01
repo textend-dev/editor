@@ -106,7 +106,7 @@ func settingBinding[T comparable](read func() T, commit func(any)) (*ui.Signal[T
 // settingControlStyle 使用父列的宽度，悬停和聚焦只变底色。
 func settingControlStyle() style.Attr {
 	return style.Of(
-		style.Width(style.Fill), style.Height(tabRowHeight), style.PaddingX(8), style.Gap(6),
+		style.Width(style.Fill), style.Height(controlHeight), style.PaddingX(8), style.Gap(6),
 		style.Align(style.Center), style.FontSize(14), style.Overflow(style.Clip),
 		style.Background(style.Palette.Surface), style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.FocusWithin(style.Background(style.Palette.Selection)),
@@ -166,7 +166,7 @@ func settingSelect(field settingField, selected *ui.Signal[string], save func(an
 		for _, choice := range field.Choices {
 			label := func() string { return field.config.text(choice.Title) }
 			selectBox.Item(choice.Value).Label(label).FocusRing(false).Style(
-				style.Height(tabRowHeight), style.Width(style.Fill), style.PaddingX(8), style.Align(style.Center),
+				style.Height(controlHeight), style.Width(style.Fill), style.PaddingX(8), style.Align(style.Center),
 				style.Cursor(style.CursorPointer), style.Focused(style.Background(style.Palette.SurfaceHover)),
 				style.Checked(style.TextColor(style.Palette.Accent)),
 			).Children(func() {

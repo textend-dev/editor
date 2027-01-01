@@ -32,7 +32,7 @@ func dragTabs(t *testing.T, count int) (*tabLayout, []*tab, *ui.Tester) {
 
 // tabCenter 返回侧栏指定行的拖动起点，避开关闭按钮。
 func tabCenter(index int) ui.Point {
-	return ui.Point{X: 48, Y: float32(index*tabRowHeight + tabRowHeight/2)}
+	return ui.Point{X: 48, Y: float32(index*controlHeight + controlHeight/2)}
 }
 
 // TestDragTabBetweenPanes 验证每次只拆分落点所在的叶子，移入和重新排列都聚焦被拖动的文档。
