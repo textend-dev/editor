@@ -9,12 +9,54 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/textend-dev/editor/internal/settings"
 	"github.com/textend-dev/editor/locales"
 )
 
 func pixelColor(c style.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+// TestStatusBarResize 状态项从左侧逐个隐藏。正在操作的按钮离开可视区时，焦点回到正文。
+func TestStatusBarResize(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	if err := app.settings.Set([]settings.Change{{Path: []string{"tabs", "width"}, Value: 450}}); err != nil {
+		t.Fatal(err)
+	}
+	doc := app.session.activeDoc()
+	doc.SetLanguage(&editor.Language{Name: "Go Workspace"})
+	tester := ui.NewTester(app.View, 900, 600)
+	defer tester.Close()
+	tester.Type("draft")
+	tester.Key(ui.Cmd, ui.KeyA)
+	selection := doc.Editor.Selection()
+	mode, ok := tester.Find("Go Workspace")
+
+	if !ok || mode.X+mode.W != 900 {
+		t.Fatalf("语言按钮未贴右对齐：%v", mode)
+	}
+	for _, button := range []string{"UTF-8", "LF"} {
+		clickSetting(t, tester, button)
+		tester.Resize(600, 600)
+		tester.Frame()
+
+		if app.window.overlay.Peek() != overlayNone || !doc.Editor.Focused() || selection != doc.Editor.Selection() {
+			t.Fatalf("%s 隐藏后未关闭浮层或未保留正文焦点和选区", button)
+		}
+		if item, ok := tester.AccessNamed(button); ok && (!item.Offscreen || item.Focusable) {
+			t.Fatalf("%s 仍可见或能取得键盘焦点", button)
+		}
+		if current, ok := tester.Find("Go Workspace"); !ok || current.W != mode.W || current.X+current.W != 600 {
+			t.Fatalf("缩窄后语言按钮未保留完整宽度或未贴右对齐：%v", current)
+		}
+		tester.Resize(900, 600)
+
+		if current, ok := tester.AccessNamed(button); !ok || current.Offscreen || app.window.overlay.Peek() != overlayNone {
+			t.Fatalf("放大后应恢复 %s 按钮并保持浮层关闭", button)
+		}
+	}
 }
 
 func TestEncodingSearchBorder(t *testing.T) {

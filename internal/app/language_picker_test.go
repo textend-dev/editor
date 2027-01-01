@@ -52,10 +52,10 @@ func TestLanguagePickerAndPalette(t *testing.T) {
 	state.ReadOnly = true
 	tester := ui.NewTester(app.View, 900, 600)
 	defer tester.Close()
-	spaces, ok := tester.Find("Spaces: 2")
+	plain, ok := tester.Find("Plain Text")
 
 	if !ok {
-		t.Fatal("未找到语言按钮左侧的缩进状态项")
+		t.Fatal("未找到状态栏的语言模式按钮")
 	}
 	if err := tester.Click("Plain Text"); err != nil {
 		t.Fatal(err)
@@ -70,8 +70,8 @@ func TestLanguagePickerAndPalette(t *testing.T) {
 		items[0].Label != "Plain Text" || items[0].IsActive || items[1].Label != "Lua" || !items[1].IsActive {
 		t.Fatalf("状态栏选择 Lua 后命令面板未同步：%+v", items)
 	}
-	if current, ok := tester.Find("Spaces: 2"); !ok || current != spaces {
-		t.Fatalf("语言切换导致相邻状态项移动：%v → %v", spaces, current)
+	if lua, ok := tester.Find("Lua"); !ok || lua.W >= plain.W || lua.X+lua.W != plain.X+plain.W {
+		t.Fatalf("切换到 Lua 后，语言模式按钮应缩短且右端保持原位：%v → %v", plain, lua)
 	}
 	tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tester.Type("language ")

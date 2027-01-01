@@ -87,10 +87,11 @@ func (app *App) serverStatus() {
 	const iconWidth = 14
 	const gap = 6
 	const buttonWidth = 2*pageInset + iconWidth
-	slot := ui.Row().Style(style.Width(0), style.Grow(1), style.MinWidth(buttonWidth), style.Height(style.Fill))
-	size := slot.Size()
 	issues := ui.NewMemoFunc(app.serverIssues, slices.Equal)
 	hasIssues := func() bool { return len(issues.Get()) != 0 }
+	slot := ui.Row().Style(style.Width(0), style.Grow(1), style.Height(style.Fill),
+		style.When(hasIssues, style.MinWidth(buttonWidth), style.Margin(0, statusItemGap, 0, 0)))
+	size := slot.Size()
 	isOpen := func() bool { return app.window.overlay.Get() == overlayServers }
 	ui.Watch(hasIssues, func(isVisible, _ bool) {
 		if !isVisible && app.window.overlay.Peek() == overlayServers {

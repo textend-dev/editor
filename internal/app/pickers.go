@@ -63,6 +63,12 @@ func revealOverlayRow(selected *ui.Signal[int], rows []ui.Element) {
 // attachPicker 紧贴状态项上方打开选择器，最右侧的语言菜单向左展开。
 func (app *App) attachPicker(anchor ui.Element, label func() string, width int, build func(ui.Element)) {
 	kind := app.window.overlay.Peek()
+	// 缩窄后状态项可能已换到下一行，浮层不能继续留在屏幕上。
+	ui.Watch(anchor.InView(ui.InViewOptions{}).Get, func(isVisible, wasVisible bool) {
+		if wasVisible && !isVisible && app.window.overlay.Peek() == kind {
+			app.closeOverlay()
+		}
+	})
 	align := style.Start
 
 	if kind == overlayLanguage {
