@@ -9,15 +9,11 @@
 
 ## Introduction
 
-Textend focuses on plain text editing. It uses a native interface and runs without a WebView or an external scripting runtime.
+Textend uses a native UI and doesn't rely on a WebView. You can install extensions to change the display language and theme or add the features you need.
 
-Extensions let you change the display language and theme or add support for the programming languages you use.
+For example, language mode extensions provide syntax highlighting, bracket matching, and automatic indentation. Language service extensions support code completion, diagnostics, and **Go to Definition**.
 
-Language mode extensions provide syntax highlighting, bracket matching, and automatic indentation. These features work without a language server.
-
-For code completion, diagnostics, and **Go to Definition**, install a compatible language service extension.
-
-You can choose and install your own language servers and the runtimes they need.
+You can choose your own language server and install it along with its dependencies. The editor itself runs without external scripts and doesn't require Node.js.
 
 ## Download and installation
 
@@ -75,6 +71,8 @@ On macOS, `Mod` means `Cmd`. On Windows and Linux, `Mod` means `Ctrl`.
 - `Mod+,` opens the Settings tab.
 - `Mod+Shift+P` opens the command palette.
 
+Type a file name or path at the top of the tab bar and press Enter to switch to the selected tab. You can also drag a search result to the edge of the editor to split the view without clearing the search.
+
 Open **Tools → Extensions…** and select **Marketplace**. Find the extension you want and click **Install**.
 
 To switch to Chinese, install the **中文** language pack. Press `Mod+,` to open Settings. Under **Application**, set **Display Language** to **中文**.
@@ -112,6 +110,9 @@ Creating a `.dmg` requires macOS. Building a Windows installer on macOS or Linux
 - [x] Tab bar
   - [x] Tab context menu
   - [x] Tab drag-and-drop reordering
+  - [x] Tab icons
+  - [x] Tab search
+  - [x] Collapsible tab bar with hover-to-expand and pinning
   - [x] Resizable sidebar
   - [x] Nested split views
   - [x] File status indicators

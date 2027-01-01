@@ -9,15 +9,11 @@
 
 ## 介绍
 
-Textend 专注于纯文本编辑。它采用原生界面，不依赖 WebView 或外部脚本运行时。
+Textend 使用原生 UI，不依赖 WebView。你可以通过安装扩展更换界面语言和主题，或添加自己需要的功能。
 
-通过扩展，你可以更换界面语言和主题，也可以让 Textend 支持你常用的编程语言。
+例如，语言模式（language mode）扩展提供语法高亮、括号匹配和自动缩进。语言服务（language service）扩展支持代码补全、诊断和「转到定义」。
 
-语言模式（language mode）扩展提供语法高亮、括号匹配和自动缩进。这些功能不依赖语言服务器（language server）。
-
-如需代码补全、诊断或「转到定义」等功能，可以安装配套的语言服务（language service）扩展。
-
-你可以自行选择并安装语言服务器及其所需的运行时。
+你可以自行选择并安装语言服务器（language server）及其所需的环境，编辑器本身不依赖外部脚本，因此不强制绑定 Node.js 运行时。
 
 ## 下载与安装
 
@@ -75,6 +71,8 @@ curl -fsSL https://raw.githubusercontent.com/textend-dev/editor/master/scripts/i
 - `Mod+,` 打开「设置」标签页。
 - `Mod+Shift+P` 打开命令面板。
 
+在标签栏顶部输入文件名或路径，按回车切换到选中的标签页。也可以将搜索结果拖到编辑区边缘分屏，分屏后会保留搜索词。
+
 打开「Tools」→「Extensions…」，选择「Marketplace」。找到要安装的扩展后，点击「Install」。
 
 如需切换到中文界面，请先安装「中文」语言包。按 `Mod+,` 打开设置。在「Application」中找到「Display Language」，选择「中文」。
@@ -112,6 +110,9 @@ bun scripts/build.ts windows/amd64
 - [x] 标签栏
   - [x] 标签页右键菜单
   - [x] 标签页拖拽排序
+  - [x] 标签页图标
+  - [x] 标签页搜索
+  - [x] 标签栏折叠、悬停展开与固定
   - [x] 拖拽调整侧栏宽度
   - [x] 嵌套分屏
   - [x] 文件状态标记
