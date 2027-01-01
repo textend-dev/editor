@@ -88,8 +88,9 @@ func (doc *Binding) refresh() {
 
 		// MyGo 先请求自动补全，再通知 OnEdit。等本次输入结束，确保 didChange 排在查询之前。
 		state.OnCompletion = func(input editor.CompletionRequest) {
+			generation := doc.completionGeneration
 			doc.services.Dispatch(func() {
-				if doc.off != nil && state.OnCompletion != nil {
+				if generation == doc.completionGeneration && doc.off != nil && state.OnCompletion != nil && state.Focused() {
 					doc.complete(input)
 				}
 			})
@@ -171,6 +172,14 @@ func (doc *Binding) ranges(feature string, proc *process) {
 		}
 		return func() { doc.folding.set(doc.state, ranges) }
 	})
+}
+
+// CancelCompletion 在正文失焦时取消排队和在途的补全请求，已显示的菜单由 MyGo 处理。
+func (doc *Binding) CancelCompletion() {
+	if doc != nil {
+		doc.completionGeneration++
+		doc.cancelQuery("completion")
+	}
 }
 
 // complete 并发请求，按注册顺序合并仍在服务当前文档的候选。

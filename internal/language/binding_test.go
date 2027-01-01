@@ -293,6 +293,70 @@ func focusedEditor(t *testing.T, state *editor.State) *ui.Tester {
 	return tester
 }
 
+// TestCompletionFocus 控制请求和结果的交付顺序，模拟补全期间切走又切回。
+func TestCompletionFocus(t *testing.T) {
+	fixture := newServerFixture(t)
+	state := &editor.State{Buffer: editor.NewBuffer("")}
+	doc := fixture.bind(filepath.Join(t.TempDir(), "demo"), state, fixture.provider("ready"))
+	tester := ui.NewTester(func() {
+		editor.View(state).Label("Editor").OnFocus(func(isFocused bool) {
+			if !isFocused {
+				doc.CancelCompletion()
+			}
+		})
+		ui.Box().Focusable().Label("Other")
+	}, 640, 480)
+	defer tester.Close()
+	fixture.await(func() bool { return state.OnCompletion != nil })
+	focus := func(label string) {
+		t.Helper()
+
+		if err := tester.Focus(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	focus("Editor")
+	tester.Type("r")
+	start := fixture.next()
+	focus("Other")
+	start()
+
+	if doc.pending["completion"] != nil {
+		t.Fatal("失焦后仍发出了排队的补全请求")
+	}
+	focus("Editor")
+	tester.Type("e")
+	start = fixture.next()
+	focus("Other")
+	focus("Editor")
+	start()
+
+	if doc.pending["completion"] != nil {
+		t.Fatal("切回后仍发出了失焦前排队的补全请求")
+	}
+	tester.Type("a")
+	fixture.await(func() bool { return doc.pending["completion"] != nil })
+	deliver := fixture.next()
+	focus("Other")
+	focus("Editor")
+	deliver()
+	tester.Frame()
+	tester.Key(0, ui.KeyEnter)
+
+	if got := state.Buffer.String(); got != "rea\n" {
+		t.Fatalf("切回后按 Enter 应换行，实际正文为 %q", got)
+	}
+	tester.Key(ui.Ctrl, ui.KeySpace)
+	fixture.await(func() bool {
+		tester.Frame()
+		return tester.HasExactText("ready")
+	})
+
+	if err := tester.Click("ready"); err != nil || state.Buffer.String() != "rea\nready" {
+		t.Fatal("无法点击新请求返回的候选", err, state.Buffer.String())
+	}
+}
+
 // TestCompletionAfterRestart 交付前重启的服务器不能贡献旧候选。
 func TestCompletionAfterRestart(t *testing.T) {
 	fixture := newServerFixture(t)

@@ -19,6 +19,7 @@ type Binding struct {
 	connections             []*Connection
 	off                     func()
 	pending                 map[string]context.CancelFunc
+	completionGeneration    uint64
 	completions             []completionBatch
 	completionCaret         int
 	completionMenu          *editor.CompletionMenu

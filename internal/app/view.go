@@ -81,7 +81,11 @@ func (app *App) mountPane(root pane) ui.Size {
 // mount 复用文档的编辑器状态和撤销历史。
 func (page *textPage) mount() ui.Element {
 	page.binding.ResumeDiagnostics()
-	return editor.View(page.doc.Editor).Label(locales.EditorLabel)
+	return editor.View(page.doc.Editor).Label(locales.EditorLabel).OnFocus(func(isFocused bool) {
+		if !isFocused {
+			page.binding.CancelCompletion()
+		}
+	})
 }
 
 // mountTab 双向同步当前标签和键盘焦点。文本和界面共用同一套聚焦与拖放规则。
